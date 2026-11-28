@@ -147,6 +147,18 @@
   .cal .d:hover { background:var(--sc); }
   .cal .d.today { outline:1px solid var(--p); }
   .cal .d.on { background:var(--p); color:#fff; }
+  /* 귀국 일정 날짜: 숫자 아래 작은 "귀국" */
+  .cal .d { position:relative; }
+  .cal .d.ret::after { content:'귀국'; position:absolute; left:0; right:0; bottom:1px; font-size:9px; line-height:1; color:var(--err); font-weight:700; }
+  .cal .d.on.ret::after { color:#fff; }
+  .rettg { display:flex; align-items:center; gap:12px; width:100%; min-height:48px; margin-top:8px; padding:4px 0; text-align:left; border-top:1px solid var(--sc); }
+  .rettg .box { width:22px; height:22px; border-radius:4px; border:2px solid var(--o); display:grid; place-items:center; color:#fff; flex:none; }
+  .rettg .box svg.i { width:18px; height:18px; visibility:hidden; }
+  .rettg.on .box { background:var(--p); border-color:var(--p); }
+  .rettg.on .box svg.i { visibility:visible; }
+  .rettg b { display:block; font-size:15px; }
+  .rettg small { display:block; font-size:12px; color:var(--sv); line-height:1.5; }
+  .rtag { display:inline-block; font-size:11.5px; font-weight:700; padding:1px 6px; border-radius:4px; background:var(--errc, #FFDAD6); color:#410002; margin-left:6px; vertical-align:2px; }
   .cal .d.past { color:var(--ov); }
   .cal .d.past.on { color:#fff; }
   .opts .btn { height:44px; border-radius:4px; border:1px solid var(--ov); font-size:14px; }
@@ -212,6 +224,7 @@
     </div>
     <ul>
       <li><b>순서 바꾸기</b>: 일정을 길게(약 0.45초) 누르면 살짝 떠오르고, 위아래로 끌어 놓으면 순서가 바뀝니다. 날짜·시간은 그대로입니다.</li>
+      <li><b>귀국 표시</b>: 두 번째 일정부터 날짜 달력 아래에 "이 날 귀국해요"가 나옵니다. 귀국 일정은 하나만이고, 타임라인에 "귀국" 꼬리표가 붙으며 면세 화면의 귀국일이 이를 따릅니다.</li>
       <li>제목은 필수입니다. 비우고 저장하면 안내가 뜹니다.</li>
       <li>취소하면 일정이 만들어지지 않고 보던 화면이 그대로 남습니다.</li>
       <li>수정 화면에서 바꾼 내용이 있을 때 뒤로 가면 버릴지 묻고, 삭제는 한 번 더 확인합니다.</li>
@@ -233,6 +246,7 @@ const P = {
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
   expand: 'M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z',
+  check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   left: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   right: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
 };
@@ -271,15 +285,15 @@ function newDraft() {
   if (h > 23) { d.setDate(d.getDate() + 1); h = 9; }
   // 다음 일정은 마지막 일정 다음 시간을 기본으로(같은 날)
   const last = sorted().at(-1);
-  if (last && at(last) >= now.getTime() && last.hour < 23) return { title: '', date: last.date, hour: last.hour + 1, minute: last.minute || 0, place: '', placeInfo: null, alarm: null, memo: '' };
-  return { title: '', date: ymd(d), hour: h, minute: 0, place: '', placeInfo: null, alarm: null, memo: '' };
+  if (last && at(last) >= now.getTime() && last.hour < 23) return { title: '', date: last.date, hour: last.hour + 1, minute: last.minute || 0, place: '', placeInfo: null, alarm: null, memo: '', ret: false };
+  return { title: '', date: ymd(d), hour: h, minute: 0, place: '', placeInfo: null, alarm: null, memo: '', ret: false };
 }
 // 새 일정은 무엇이든 썼으면, 수정은 처음 값과 달라졌으면 "바뀐 내용 있음"
-const snap = (d) => JSON.stringify([d.title.trim(), d.date, d.hour, d.minute, d.place.trim(), d.alarm, d.memo.trim()]);
+const snap = (d) => JSON.stringify([d.title.trim(), d.date, d.hour, d.minute, d.place.trim(), d.alarm, d.memo.trim(), !!d.ret]);
 const dirty = () => draft && (draft.editId ? snap(draft) !== ui.orig : (draft.title.trim() || draft.place.trim() || draft.memo.trim() || draft.alarm !== null));
 function draftFrom(it) {
   return { editId: it.id, title: it.title, date: it.date, hour: it.hour, minute: it.minute || 0, place: it.place ? it.place.name : '',
-    placeInfo: it.place && it.place.address ? { ...it.place } : null, alarm: it.alarm, memo: it.memo };
+    placeInfo: it.place && it.place.address ? { ...it.place } : null, alarm: it.alarm, memo: it.memo, ret: !!it.ret };
 }
 const sorted = () => order.map((id) => items.find((x) => x.id === id)).filter(Boolean);
 // 새 일정(또는 시간을 바꾼 일정)은 지금 순서에서 처음으로 더 늦은 일정 앞에 넣는다
@@ -307,7 +321,7 @@ function render() {
       const when = `${it.date !== lastDay ? dateLabel(d) + ' · ' : ''}${timeLabel(it.hour, it.minute)}`;
       lastDay = it.date;
       h += `<div class="${cls}" data-id="${it.id}">
-        <button class="btn tl-text" data-act="edit" data-id="${it.id}"><span class="when">${when}</span><span class="ti">${esc(it.title)}</span>${it.place ? `<span class="wh">${ic('pin')}${esc(it.place.name)}</span>` : ''}</button>
+        <button class="btn tl-text" data-act="edit" data-id="${it.id}"><span class="when">${when}</span><span class="ti">${esc(it.title)}${it.ret ? '<span class="rtag">귀국</span>' : ''}</span>${it.place ? `<span class="wh">${ic('pin')}${esc(it.place.name)}</span>` : ''}</button>
         <div class="tl-node"><button class="btn dot" data-act="edit" data-id="${it.id}" aria-label="${esc(it.title)} 수정"><i></i></button></div></div>`;
     });
     h += `<div class="tail"><div></div><div class="ln"></div></div>
@@ -336,7 +350,7 @@ function sheetHtml() {
     <div class="sheet-body">
       <div class="row">${ic('title')}<div class="f"><label for="fTitle">제목 (필수)</label><input id="fTitle" maxlength="50" placeholder="예: 센소지 구경" value="${esc(draft.title)}" class="${ui.titleErr ? 'bad' : ''}">${ui.titleErr ? '<div class="err">제목을 입력해 주세요</div>' : ''}</div></div>
       <div class="row">${ic('cal')}<div class="f"><span class="lb">날짜·시간</span><div class="dt">
-        <button class="btn flat${ui.open.date ? ' open' : ''}" id="fDate" data-act="fold" data-f="date" aria-expanded="${ui.open.date}">${ic('cal')}<span class="v" id="vDate">${dateLabel(dayOf(draft.date))}</span><span class="chev">${ic('expand')}</span></button>
+        <button class="btn flat${ui.open.date ? ' open' : ''}" id="fDate" data-act="fold" data-f="date" aria-expanded="${ui.open.date}">${ic('cal')}<span class="v" id="vDate">${dateLabel(dayOf(draft.date))}${draft.ret ? ' · 귀국' : ''}</span><span class="chev">${ic('expand')}</span></button>
         <div class="fold${ui.open.date ? ' open' : ''}" id="fold-date"><div class="in"><div class="pane" id="calBox">${calHtml()}</div></div></div>
         <button class="btn flat${ui.open.time ? ' open' : ''}" id="fTime" data-act="fold" data-f="time" aria-expanded="${ui.open.time}">${ic('clock')}<span class="v" id="vTime">${timeLabel(draft.hour, draft.minute)}</span><span class="chev">${ic('expand')}</span></button>
         <div class="fold${ui.open.time ? ' open' : ''}" id="fold-time"><div class="in"><div class="pane">${wheelHtml()}</div></div></div>
@@ -356,15 +370,25 @@ function sheetHtml() {
 
 const alarmPassed = () => draft.alarm !== null && at(draft) - draft.alarm * 60000 <= Date.now();
 
+// 귀국 일정: 하나만. 지금 쓰는 일정이 귀국이면 그 날짜, 아니면 다른 귀국 일정의 날짜
+const otherRet = () => items.find((x) => x.ret && x.id !== draft.editId);
+const retDate = () => (draft.ret ? draft.date : otherRet() ? otherRet().date : null);
+function retToggleHtml() {
+  // 첫 일정(다른 일정이 하나도 없을 때)에는 보이지 않는다
+  if (!items.some((x) => x.id !== draft.editId)) return '';
+  const o = otherRet();
+  const note = draft.ret ? '면세 화면의 귀국일이 이 일정 날짜를 따라요.' : o ? `지금 귀국 일정: ${esc(o.title)} · ${dateLabel(dayOf(o.date))}. 고르면 이 일정으로 바뀌어요.` : '면세 화면의 귀국일로 쓰여요. 귀국 일정은 하나만 둘 수 있어요.';
+  return `<button class="btn rettg${draft.ret ? ' on' : ''}" data-act="retToggle" role="switch" aria-checked="${!!draft.ret}"><span class="box">${ic('check')}</span><span><b>이 날 귀국해요</b><small>${note}</small></span></button>`;
+}
 function calHtml() {
   const m = ui.calMonth || dayOf(draft.date), first = new Date(m.getFullYear(), m.getMonth(), 1), days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
   const today = new Date(); today.setHours(0, 0, 0, 0);
   let cells = W.map((w) => `<div class="w">${w}</div>`).join('') + '<div></div>'.repeat(first.getDay());
   for (let i = 1; i <= days; i++) {
     const d = new Date(m.getFullYear(), m.getMonth(), i), k = ymd(d);
-    cells += `<div class="d${k === draft.date ? ' on' : ''}${sameDay(d, today) ? ' today' : ''}${d < today ? ' past' : ''}" data-act="pickDate" data-d="${k}" role="button" aria-label="${dateLabel(d)}">${i}</div>`;
+    cells += `<div class="d${k === retDate() ? ' ret' : ''}${k === draft.date ? ' on' : ''}${sameDay(d, today) ? ' today' : ''}${d < today ? ' past' : ''}" data-act="pickDate" data-d="${k}" role="button" aria-label="${dateLabel(d)}">${i}</div>`;
   }
-  return `<div class="cal-h"><button class="btn" data-act="mon" data-m="-1" aria-label="이전 달">${ic('left')}</button>${m.getFullYear()}년 ${m.getMonth() + 1}월<button class="btn" data-act="mon" data-m="1" aria-label="다음 달">${ic('right')}</button></div><div class="cal">${cells}</div>`;
+  return `<div class="cal-h"><button class="btn" data-act="mon" data-m="-1" aria-label="이전 달">${ic('left')}</button>${m.getFullYear()}년 ${m.getMonth() + 1}월<button class="btn" data-act="mon" data-m="1" aria-label="다음 달">${ic('right')}</button></div><div class="cal">${cells}</div>${retToggleHtml()}`;
 }
 
 // 휠 피커: 칸 높이 40, 위아래 여백 80이라 가운데 줄이 고른 값
@@ -388,6 +412,7 @@ function initWheel() {
     col.scrollTop = idx[k] * WH; markWheel(col, idx[k]);
     let raf = 0;
     col.onscroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+      if (!draft || !col.isConnected) return; // 카드를 닫은 뒤 늦게 온 스크롤은 무시
       const i = Math.max(0, Math.min(WHEEL[k].length - 1, Math.round(col.scrollTop / WH)));
       markWheel(col, i);
       const cur = wheelIndex(); if (cur[k] === i) return;
@@ -400,7 +425,7 @@ function initWheel() {
 }
 // 고른 값은 선택기를 닫지 않고 바로 표시
 function showValues() {
-  $('vDate').textContent = dateLabel(dayOf(draft.date));
+  $('vDate').textContent = dateLabel(dayOf(draft.date)) + (draft.ret ? ' · 귀국' : '');
   $('vTime').textContent = timeLabel(draft.hour, draft.minute);
   $('alarmNote').hidden = !alarmPassed();
 }
@@ -450,7 +475,8 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 async function save() {
   draft.title = draft.title.trim();
   if (!draft.title) { ui.titleErr = true; render(); $('fTitle').focus(); return; }
-  const it = { id: 's' + ++seq, seq, title: draft.title, date: draft.date, hour: draft.hour, minute: draft.minute,
+  if (draft.ret) items.forEach((x) => { x.ret = false; });
+  const it = { id: 's' + ++seq, seq, title: draft.title, date: draft.date, hour: draft.hour, minute: draft.minute, ret: !!draft.ret,
     place: placeOf(draft), alarm: draft.alarm, memo: draft.memo.trim() };
   const before = sorted();
   const appendsAtEnd = before.length > 0 && !before.some((x) => at(x) > at(it));
@@ -482,7 +508,8 @@ function update() {
   if (!draft.title) { ui.titleErr = true; render(); $('fTitle').focus(); return; }
   const it = items.find((x) => x.id === draft.editId);
   const timeChanged = it.date !== draft.date || it.hour !== draft.hour || (it.minute || 0) !== draft.minute;
-  Object.assign(it, { title: draft.title, date: draft.date, hour: draft.hour, minute: draft.minute, place: placeOf(draft), alarm: draft.alarm, memo: draft.memo.trim() });
+  if (draft.ret) items.forEach((x) => { x.ret = false; });
+  Object.assign(it, { ret: !!draft.ret, title: draft.title, date: draft.date, hour: draft.hour, minute: draft.minute, place: placeOf(draft), alarm: draft.alarm, memo: draft.memo.trim() });
   if (timeChanged) placeByTime(it);
   draft = null; ui.titleErr = false; ui.editedId = it.id; render();
   // 날짜·시간을 바꿔 자리가 옮겨졌으면 그 줄이 보이게 스크롤
@@ -515,6 +542,7 @@ $('screen').addEventListener('click', (e) => {
   if (a === 'closePop') { ui.pop = null; render(); }
   if (a === 'mon') { ui.calMonth.setMonth(ui.calMonth.getMonth() + (+el.dataset.m)); $('calBox').innerHTML = calHtml(); }
   if (a === 'pickDate') { draft.date = el.dataset.d; $('calBox').innerHTML = calHtml(); showValues(); }
+  if (a === 'retToggle') { draft.ret = !draft.ret; $('calBox').innerHTML = calHtml(); showValues(); }
   if (a === 'pickAlarm') { draft.alarm = el.dataset.a === 'null' ? null : +el.dataset.a; ui.pop = null; render(); }
   if (a === 'picker') { ui.picker = true; ui.pickSel = null; render(); }
   if (a === 'pickerClose') { ui.picker = false; render(); toast('쓰던 내용은 그대로예요'); }
@@ -609,7 +637,7 @@ $('sample').onclick = () => {
     { title: '스카이트리 전망대', date: d0, hour: 18, place: { ...PLACES[1] }, alarm: 10, memo: '예약 번호 TS-2041' },
     { title: '츠키지 아침 식사', date: ymd(d1), hour: 7, minute: 45, place: { ...PLACES[2] }, alarm: null, memo: '' },
     { title: '긴자 쇼핑', date: ymd(d1), hour: 13, place: { name: '긴자 거리' }, alarm: null, memo: '면세 여권 챙기기' },
-    { title: '공항 이동', date: ymd(d2), hour: 9, alarm: 60, memo: '' },
+    { title: '공항 이동', date: ymd(d2), hour: 9, alarm: 60, memo: '', ret: true },
   ];
   S.forEach((x) => { const it = { id: 's' + ++seq, seq, place: null, minute: 0, ...x }; items.push(it); placeByTime(it); });
   draft = null; resetUi(); render();

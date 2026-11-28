@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbler/domain/duty_free/receipt_parser.dart';
+import 'package:tripbler/providers/duty_free/duty_free_provider.dart';
+import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/screens/duty_free_screen.dart';
 import 'package:tripbler/screens/receipt_review_screen.dart';
 import 'package:tripbler/services/duty_free/receipt_scan_service.dart';
 import 'package:tripbler/services/ocr_service.dart';
 
 import '../helpers/duty_free_screen_harness.dart';
+import '../helpers/memory_schedule_storage.dart';
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
@@ -111,6 +115,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(deleted, ['photo1.jpg', 'photo2.jpg']);
     expect(find.byType(DutyFreeScreen), findsOneWidget);
+  });
+
+  testWidgets('여행이 없으면 통화를 읽지 못했을 때 고를 때까지 추가를 막는다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          dutyFreeStorageServiceProvider.overrideWithValue(
+            MemoryDutyFreeStorage(),
+          ),
+          scheduleStorageServiceProvider.overrideWithValue(
+            MemoryScheduleStorage(),
+          ),
+        ],
+        child: MaterialApp(
+          home: ReceiptReviewScreen(
+            receipt: ParsedReceipt(
+              store: 'Shop',
+              date: sampleReceipt.date,
+              currency: null,
+              total: null,
+              lines: const [ReceiptLine(name: '가방', amount: 1000)],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(ReceiptReviewScreen.currencyNeededMessage),
+      findsOneWidget,
+    );
+    expect(_key('receipt-currency-guessed'), findsNothing);
+    expect(tester.widget<FilledButton>(_key('receipt-add')).onPressed, isNull);
+
+    await tester.tap(_key('receipt-currency'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KRW').last);
+    await tester.pumpAndSettle();
+    expect(find.text(ReceiptReviewScreen.currencyNeededMessage), findsNothing);
+    expect(
+      tester.widget<FilledButton>(_key('receipt-add')).onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('읽지 못해도 사진을 지운다', (tester) async {

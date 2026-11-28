@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/duty_free/duty_free_item.dart';
+import '../../models/duty_free/duty_free_travel.dart';
 
 /// 면세 저장소를 열거나 쓰지 못했다.
 class DutyFreeStorageException implements Exception {
@@ -14,7 +15,7 @@ class DutyFreeStorageException implements Exception {
   String toString() => 'DutyFreeStorageException: $message';
 }
 
-/// 산 물건·나이·추가한 영수증을 기기(shared_preferences)에 저장한다.
+/// 여행·산 물건·나이·추가한 영수증·지난 여행 요약을 기기(shared_preferences)에 저장한다.
 ///
 /// 형식이 틀린 항목은 버리고 나머지는 살린다. 상품명·금액은 로그에 남기지 않는다.
 class DutyFreeStorageService {
@@ -49,8 +50,10 @@ class DutyFreeStorageService {
 
   static String encode(DutyFreeTrip trip) => jsonEncode({
     'adult': trip.adult,
+    if (trip.travel != null) 'travel': trip.travel!.toJson(),
     'items': [for (final i in trip.items) i.toJson()],
     'receiptKeys': trip.receiptKeys.toList(),
+    'pastTrips': [for (final p in trip.pastTrips) p.toJson()],
   });
 
   static DutyFreeTrip decode(String raw) {
@@ -61,22 +64,56 @@ class DutyFreeStorageService {
       return DutyFreeTrip.empty;
     }
     if (json is! Map) return DutyFreeTrip.empty;
-    final items = json['items'];
+    final rawItems = json['items'];
     final keys = json['receiptKeys'];
+    final rawPast = json['pastTrips'];
     final seen = <String>{};
+    final items = [
+      if (rawItems is List)
+        for (final e in rawItems)
+          if (DutyFreeItem.fromJson(e) case final item?)
+            if (seen.add(item.id)) item,
+    ];
+    final pastIds = <String>{};
     return DutyFreeTrip(
       adult: json['adult'] != false,
-      items: [
-        if (items is List)
-          for (final e in items)
-            if (DutyFreeItem.fromJson(e) case final item?)
-              if (seen.add(item.id)) item,
-      ],
+      travel: DutyFreeTravel.fromJson(json['travel']) ?? _legacyTravel(items),
+      items: items,
       receiptKeys: {
         if (keys is List)
           for (final k in keys)
             if (k is String) k,
       },
+      pastTrips: [
+        if (rawPast is List)
+          for (final e in rawPast)
+            if (PastDutyFreeTrip.fromJson(e) case final past?)
+              if (pastIds.add(past.id)) past,
+      ],
+    );
+  }
+
+  /// 여행 정보가 없던 예전 저장값에 산 물건이 있으면 그 물건으로 여행을 만든다: 가장 많이
+  /// 쓴 원화가 아닌 통화의 나라(없으면 일본), 시작일은 가장 이른 구매일, 귀국일은 없음.
+  static DutyFreeTravel? _legacyTravel(List<DutyFreeItem> items) {
+    if (items.isEmpty) return null;
+    final counts = <String, int>{};
+    for (final i in items) {
+      if (TravelCountry.byCurrency(i.currency) == null) continue;
+      counts[i.currency] = (counts[i.currency] ?? 0) + 1;
+    }
+    final currency = counts.isEmpty
+        ? null
+        : counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    final country =
+        (currency == null ? null : TravelCountry.byCurrency(currency)) ??
+        TravelCountry.all.first;
+    final first = items
+        .map((i) => i.purchasedAt)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    return DutyFreeTravel(
+      countries: [country.code],
+      startedAt: DateTime(first.year, first.month, first.day),
     );
   }
 }

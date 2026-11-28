@@ -14,6 +14,7 @@ import 'package:tripbler/screens/main_screen.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 import 'package:tripbler/services/local_storage_service.dart';
 import 'package:tripbler/widgets/bottom_tab_bar.dart';
+import 'package:tripbler/widgets/duty_free/duty_free_travel_parts.dart';
 import 'package:tripbler/widgets/navigation/app_top_bar.dart';
 
 import '../crypto/crypto_test.dart' show makeApi, FiatApi;
@@ -126,10 +127,10 @@ void main() {
         expect(find.byType(ScheduleScreen), findsOneWidget);
         expect(find.text(ScheduleScreen.emptyMessage), findsOneWidget);
       } else {
-        // 면세 탭은 실제 면세 화면이다(duty-free.md). 산 물건이 없으면 한도가 그대로 남는다.
+        // 면세 탭은 실제 면세 화면이다(duty-free.md). 여행이 없으면 여행 없음 화면.
         expect(find.byType(ComingSoonScreen), findsNothing);
         expect(find.byType(DutyFreeScreen), findsOneWidget);
-        expect(find.text('남은 한도 \$800'), findsOneWidget);
+        expect(find.text(DutyFreeNoTripView.title), findsOneWidget);
       }
       expect(tester.widget<AppTopBar>(find.byType(AppTopBar)).title, title);
       expect(tester.getSize(bottomMenuBackground).width, 10);

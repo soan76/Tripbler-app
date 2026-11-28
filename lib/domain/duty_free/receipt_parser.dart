@@ -63,7 +63,7 @@ class ReceiptParser {
   const ReceiptParser();
 
   static final RegExp _price = RegExp(
-    r'([¥￥$€₩])?\s*([0-9OolI][0-9OolI,.]*)\s*(円|원)?\s*[*※]?\s*$',
+    r'(NT\$|[¥￥$€₩฿])?\s*([0-9OolI][0-9OolI,.]*)\s*(円|원|บาท)?\s*[*※]?\s*$',
   );
   static final RegExp _date = RegExp(
     r'(20\d{2})\s*[./年-]\s*(\d{1,2})\s*[./月-]\s*(\d{1,2})',
@@ -243,8 +243,11 @@ class ReceiptParser {
     return ParsedReceipt(
       store: store,
       date: date,
-      // 위안 영수증일 수 있으면 통화를 모름으로 두고 검토 화면에서 고르게 한다.
-      currency: yuan ? null : _currency(symbols),
+      // 위안 영수증일 수 있으면 통화를 모름으로 두고 검토 화면에서 고르게 한다. 대만 영수증도
+      // `元`을 쓰지만 `NT$`가 보이면 대만 달러로 정한다.
+      currency: symbols.contains(r'NT$')
+          ? 'TWD'
+          : (yuan ? null : _currency(symbols)),
       total: total,
       lines: lines,
     );
@@ -308,6 +311,8 @@ class ReceiptParser {
           return 'EUR';
         case '₩' || '원':
           return 'KRW';
+        case '฿' || 'บาท':
+          return 'THB';
       }
     }
     return null;

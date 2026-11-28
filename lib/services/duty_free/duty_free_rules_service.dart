@@ -27,7 +27,14 @@ class DutyFreeRulesService {
       taxRate: 0.2,
       selfReportDiscount: 0.3,
       krwPerUsd: 1390,
-      usdPerUnit: const {'JPY': 0.0067, 'USD': 1, 'EUR': 1.08, 'KRW': 1 / 1390},
+      usdPerUnit: const {
+        'JPY': 0.0067,
+        'TWD': 0.031,
+        'THB': 0.028,
+        'USD': 1,
+        'EUR': 1.08,
+        'KRW': 1 / 1390,
+      },
       checkedAt: checkedAt,
       isExample: true,
     );

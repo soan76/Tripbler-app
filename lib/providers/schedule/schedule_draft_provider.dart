@@ -17,6 +17,7 @@ class ScheduleDraft {
     this.pickedPlace,
     this.alarm = ScheduleAlarm.none,
     this.memo = '',
+    this.isReturn = false,
     this.titleError = false,
     this.isSaving = false,
     this.saveFailed = false,
@@ -42,6 +43,7 @@ class ScheduleDraft {
           : null,
       alarm: item.alarm,
       memo: item.memo,
+      isReturn: item.isReturn,
       editing: item,
     );
   }
@@ -64,6 +66,9 @@ class ScheduleDraft {
   final ScheduledPlace? pickedPlace;
   final ScheduleAlarm alarm;
   final String memo;
+
+  /// "이 날 귀국해요"를 켰는지. 저장하면 다른 일정의 귀국 표시는 꺼진다.
+  final bool isReturn;
 
   /// 저장하려 했는데 제목이 비어 있었는지.
   final bool titleError;
@@ -96,7 +101,8 @@ class ScheduleDraft {
     return title.trim().isNotEmpty ||
         placeText.trim().isNotEmpty ||
         memo.trim().isNotEmpty ||
-        alarm != ScheduleAlarm.none;
+        alarm != ScheduleAlarm.none ||
+        isReturn;
   }
 
   /// 저장했을 때 결과가 같은지 비교하는 값(앞뒤 공백은 저장 때 빠지므로 무시한다).
@@ -110,6 +116,7 @@ class ScheduleDraft {
     pickedPlace?.longitude,
     alarm,
     memo.trim(),
+    isReturn,
   );
 
   /// 고른 알림 시각이 이미 지났는지. 일정 저장은 막지 않는다.
@@ -135,6 +142,7 @@ class ScheduleDraft {
     bool clearPickedPlace = false,
     ScheduleAlarm? alarm,
     String? memo,
+    bool? isReturn,
     bool? titleError,
     bool? isSaving,
     bool? saveFailed,
@@ -150,6 +158,7 @@ class ScheduleDraft {
       pickedPlace: clearPickedPlace ? null : (pickedPlace ?? this.pickedPlace),
       alarm: alarm ?? this.alarm,
       memo: memo ?? this.memo,
+      isReturn: isReturn ?? this.isReturn,
       titleError: titleError ?? this.titleError,
       isSaving: isSaving ?? this.isSaving,
       saveFailed: saveFailed ?? this.saveFailed,
@@ -258,6 +267,10 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
 
   void setMemo(String memo) => _update((d) => d.copyWith(memo: memo));
 
+  /// "이 날 귀국해요"를 켜고 끈다.
+  void setReturn(bool isReturn) =>
+      _update((d) => d.copyWith(isReturn: isReturn));
+
   /// 저장한다. 새 일정은 추가하고, 수정 중이면 같은 id·만든 시각으로 바꿔 저장한다.
   /// 성공하면 작성을 끝내고(state null) 저장한 일정을 돌려준다.
   ///
@@ -282,6 +295,7 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
       alarm: draft.alarm,
       memo: ScheduleItem.limitMemo(draft.memo),
       createdAt: editing?.createdAt ?? now,
+      isReturn: draft.isReturn,
     );
     state = draft.copyWith(
       isSaving: true,

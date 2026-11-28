@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/schedule/schedule_order.dart';
+import '../../domain/schedule/schedule_return.dart';
 import '../../models/schedule/schedule_data.dart';
 import '../../models/schedule/schedule_item.dart';
 import '../../services/schedule/schedule_backup_store.dart';
@@ -92,12 +93,14 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
     }
   }
 
-  /// 새 일정을 지금 순서에서 처음으로 더 늦은 일정 앞에 넣는다.
+  /// 새 일정을 지금 순서에서 처음으로 더 늦은 일정 앞에 넣는다. 귀국 일정이면 다른 일정의
+  /// 귀국 표시를 끈다.
   Future<void> add(ScheduleItem item) => _change(
     (d) => ScheduleData(
       items: ScheduleOrder.insert(d.items, item),
       archived: d.archived,
     ),
+    keepReturnId: item.isReturn ? item.id : null,
   );
 
   /// 여러 일정을 차례로 [add]와 같은 규칙으로 넣는다(백업에서 되살리기). 한 번에 저장한다.
@@ -110,7 +113,7 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
   });
 
   /// 같은 id의 일정을 [item]으로 바꾼다. 날짜·시간을 바꿨으면 자리를 다시 찾고, 아니면 그대로.
-  /// 그 id가 없으면 [StateError].
+  /// 귀국 일정으로 바꿨으면 다른 일정의 귀국 표시를 끈다. 그 id가 없으면 [StateError].
   Future<void> update(ScheduleItem item) => _change(
     (d) => ScheduleData(
       items:
@@ -118,6 +121,7 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
           (throw StateError('수정할 일정이 없습니다.')),
       archived: d.archived,
     ),
+    keepReturnId: item.isReturn ? item.id : null,
   );
 
   /// [id] 일정을 지운다. 그 id가 없으면 [StateError].
@@ -171,13 +175,26 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
   });
 
   /// 앞의 저장이 끝난 뒤 그때 상태에서 [change]로 다음 값을 만들어 저장하고 반영한다.
-  Future<void> _change(ScheduleData Function(ScheduleData data) change) {
+  ///
+  /// 귀국 표시는 하나만 남긴다: [keepReturnId] 일정, 없으면 지금 귀국 일정, 그것도 없으면
+  /// 순서상 처음 귀국 일정. 되살리기·보관함 꺼내기로 들어온 일정은 지금 귀국 일정에 양보한다.
+  Future<void> _change(
+    ScheduleData Function(ScheduleData data) change, {
+    String? keepReturnId,
+  }) {
     final run = _queue.then((_) async {
       if (!ref.mounted) return;
       if (!state.isReady) {
         throw StateError('일정을 불러오기 전에는 바꿀 수 없습니다.');
       }
-      final next = change(state.data);
+      final changed = change(state.data);
+      final next = ScheduleData(
+        items: ScheduleReturn.keepOne(
+          changed.items,
+          keepId: keepReturnId ?? ScheduleReturn.find(state.items)?.id,
+        ),
+        archived: changed.archived,
+      );
       await _storage.save(next);
       if (!ref.mounted) return;
       _apply(next);

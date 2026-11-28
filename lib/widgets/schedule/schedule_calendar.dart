@@ -14,10 +14,14 @@ class ScheduleCalendar extends StatefulWidget {
     required this.selected,
     required this.today,
     required this.onSelected,
+    this.returnDay,
   });
 
   final DateTime selected;
   final DateTime today;
+
+  /// 숫자 아래에 작은 "귀국"을 표시할 날. 없으면 null.
+  final DateTime? returnDay;
 
   /// 날짜를 골랐을 때. null이면 누를 수 없다(저장 중).
   final ValueChanged<DateTime>? onSelected;
@@ -142,6 +146,9 @@ class _ScheduleCalendarState extends State<ScheduleCalendar> {
     final isSelected = ScheduleLabels.isSameDay(day, widget.selected);
     final isToday = ScheduleLabels.isSameDay(day, today);
     final isPast = day.isBefore(today);
+    final returnDay = widget.returnDay;
+    final isReturn =
+        returnDay != null && ScheduleLabels.isSameDay(day, returnDay);
     final color = isSelected
         ? colorScheme.onPrimary
         : isPast
@@ -161,7 +168,8 @@ class _ScheduleCalendarState extends State<ScheduleCalendar> {
       button: true,
       enabled: pick != null,
       selected: isSelected,
-      label: ScheduleLabels.date(day, today: today),
+      label:
+          '${ScheduleLabels.date(day, today: today)}${isReturn ? ', 귀국' : ''}',
       // 아래 InkWell의 의미 정보를 이 이름으로 바꾸므로 누르기 동작도 여기서 넘긴다.
       onTap: pick,
       excludeSemantics: true,
@@ -187,11 +195,29 @@ class _ScheduleCalendarState extends State<ScheduleCalendar> {
                   child: Center(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${day.day}',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: color),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${day.day}',
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodyMedium?.copyWith(color: color),
+                          ),
+                          // 귀국 일정 날짜: 숫자 아래 작은 "귀국".
+                          if (isReturn)
+                            Text(
+                              '귀국',
+                              key: const ValueKey('schedule-calendar-return'),
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: isSelected
+                                        ? colorScheme.onPrimary
+                                        : colorScheme.error,
+                                    height: 1,
+                                  ),
+                            ),
+                        ],
                       ),
                     ),
                   ),

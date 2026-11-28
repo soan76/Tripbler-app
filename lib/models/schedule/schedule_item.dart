@@ -106,6 +106,7 @@ class ScheduleItem {
     required this.memo,
     required this.createdAt,
     this.place,
+    this.isReturn = false,
   });
 
   /// 글자(grapheme) 수 한도.
@@ -140,6 +141,24 @@ class ScheduleItem {
   final String memo;
   final DateTime createdAt;
 
+  /// 귀국 일정인지(docs/mockups/schedule.md 2-3절). 타임라인 전체에서 하나만 둔다.
+  /// 면세 화면의 귀국일이 이 일정의 날짜를 따른다.
+  final bool isReturn;
+
+  /// 귀국 표시만 바꾼 같은 일정.
+  ScheduleItem withReturn(bool value) => value == isReturn
+      ? this
+      : ScheduleItem(
+          id: id,
+          title: title,
+          startsAt: startsAt,
+          place: place,
+          alarm: alarm,
+          memo: memo,
+          createdAt: createdAt,
+          isReturn: value,
+        );
+
   /// 일정이 끝났다고 보는지. 끝나는 시각이 없으므로 시작 1시간 뒤를 끝으로 본다.
   bool isPast(DateTime now) =>
       startsAt.add(const Duration(hours: 1)).isBefore(now);
@@ -159,6 +178,7 @@ class ScheduleItem {
     'alarm': alarm.name,
     'memo': memo,
     'createdAt': createdAt.toIso8601String(),
+    if (isReturn) 'isReturn': true,
   };
 
   /// 형식이 틀리면 null. 한도를 넘은 제목·메모는 버리지 않고 글자 기준으로 자른다.
@@ -174,6 +194,7 @@ class ScheduleItem {
     );
     final rawPlace = json['place'];
     final place = ScheduledPlace.tryParse(rawPlace);
+    final isReturn = json['isReturn'] ?? false;
     if (id is! String || id.isEmpty) return null;
     if (title is! String) return null;
     final limitedTitle = limitTitle(title);
@@ -181,6 +202,7 @@ class ScheduleItem {
     if (memo is! String) return null;
     if (startsAt == null || createdAt == null || alarm == null) return null;
     if (rawPlace != null && place == null) return null;
+    if (isReturn is! bool) return null;
     return ScheduleItem(
       id: id,
       title: limitedTitle,
@@ -189,6 +211,7 @@ class ScheduleItem {
       alarm: alarm,
       memo: _limit(memo, memoMaxLength),
       createdAt: createdAt,
+      isReturn: isReturn,
     );
   }
 
@@ -204,6 +227,8 @@ class ScheduleItem {
       'alarm': json['alarm'] ?? ScheduleAlarm.none.name,
       'startsAt': _date(json['startsAt'])?.toIso8601String(),
       'createdAt': _date(json['createdAt'])?.toIso8601String(),
+      // false는 저장할 때 빼므로 없는 값과 같다.
+      'isReturn': json['isReturn'] == false ? null : json['isReturn'],
     };
     return _sameJson(toJson(), normalized);
   }

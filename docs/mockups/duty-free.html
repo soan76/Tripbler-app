@@ -136,6 +136,30 @@
   .dlg .acts { display:flex; justify-content:flex-end; gap:8px; }
   .dlg .acts .btn { height:44px; padding:0 14px; border-radius:4px; color:var(--p); font-weight:500; }
   .dlg .acts .btn.danger { color:var(--err); }
+  /* 여행 */
+  .trip-empty { padding:56px 28px 24px; text-align:center; }
+  .trip-empty h2 { margin:0 0 8px; font-size:20px; }
+  .trip-empty p { margin:0 0 20px; color:var(--sv); font-size:14px; line-height:1.6; }
+  .trip-empty .btn.start { width:100%; height:48px; border-radius:4px; background:var(--p); color:#fff; font-size:15px; font-weight:500; }
+  .linkrow { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:56px; padding:0 20px; border-top:1px solid var(--sc); border-bottom:1px solid var(--sc); font-size:15px; text-align:left; }
+  .linkrow small { color:var(--sv); }
+  .endbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:12px 12px 8px 20px; background:var(--pc); color:var(--onpc); font-size:14px; line-height:1.5; border-bottom:1px solid var(--sc); }
+  .endbar .t { flex:1 1 100%; }
+  .endbar .btn { height:40px; padding:0 12px; border-radius:4px; font-weight:700; color:var(--p); }
+  .endbar .btn.fill { background:var(--p); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips .btn { height:40px; padding:0 14px; border-radius:4px; border:1px solid var(--o); font-size:14px; }
+  .chips .btn.on { background:var(--pc); border-color:var(--p); color:var(--onpc); font-weight:700; }
+  .chips .btn .no { font-size:11px; margin-left:4px; color:var(--p); }
+  .opt { display:flex; gap:12px; align-items:flex-start; width:100%; text-align:left; padding:12px 20px; border-top:1px solid var(--ov); }
+  .opt .rd { width:20px; height:20px; border-radius:50%; border:2px solid var(--o); flex:none; margin-top:2px; display:grid; place-items:center; }
+  .opt.on .rd { border-color:var(--p); }
+  .opt.on .rd::after { content:''; width:10px; height:10px; border-radius:50%; background:var(--p); }
+  .opt b { display:block; font-size:15px; }
+  .opt span.d { display:block; font-size:12.5px; color:var(--sv); margin-top:2px; line-height:1.5; }
+  .sumbox { padding:4px 20px 12px; font-size:13.5px; color:var(--sv); line-height:1.7; }
+  .sumbox b { color:var(--on); }
+  .sh-f .btn.danger { background:var(--err); border-color:var(--err); color:#fff; }
   .toast { position:absolute; left:50%; bottom:96px; transform:translateX(-50%); background:#2E3135; color:#fff; font-size:13px; padding:10px 14px; border-radius:4px; z-index:30; white-space:nowrap; opacity:0; transition:opacity .2s; pointer-events:none; }
 
   .panel { width:380px; font-size:14px; line-height:1.6; }
@@ -158,8 +182,11 @@
     <p>샘플 상태를 고르면 바로 바뀝니다. 입력·삭제·영수증 추가는 이 페이지 안에서만 동작합니다(실제 저장 없음). 설계는 <code>duty-free.md</code>에 있습니다.</p>
     <div class="scen" id="scen"></div>
     <label>촬영할 영수증 <select id="rcpt"><option value="dq">돈키호테(주류·불확실한 줄 포함)</option><option value="dfs">출국 면세점 영수증</option></select></label>
+    <label><input type="checkbox" id="noRet"> 일정에 귀국 일정이 없음</label>
     <label><input type="checkbox" id="small"> 작은 화면(폭 320 · 높이 640)</label>
     <ul>
+      <li><b>여행</b>: 여행 나라(기본 하나, 다른 나라 추가는 선택)와 귀국일을 정합니다. 귀국일은 일정의 귀국 일정에서 가져오거나 직접 고릅니다.</li>
+      <li><b>여행 마치기</b>: 귀국일이 지나면 위에 "여행을 마쳤나요?"가 뜹니다. 기본은 지난 여행에 요약을 남기고, 완전히 지울 수도 있습니다.</li>
       <li>일반 물품 한도와 별도 기준(주류·담배·향수)을 나눠 계산합니다.</li>
       <li>같은 영수증을 다시 찍으면 중복 경고가 뜹니다(가게·날짜·합계가 같을 때).</li>
       <li>영수증은 "항목별로" 또는 "합계 한 줄로" 중 하나만 넣어 이중 합산을 막습니다.</li>
@@ -183,8 +210,11 @@ const usd = (n) => '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 })
 
 // ---------- 예시 기준(실제 기준 아님) ----------
 const RULES = { country: '한국', basisDate: '2026-11-01', general: 800, liquor: { bottles: 2, liters: 2, usd: 400 }, tobacco: { packs: 10 }, perfume: { ml: 100 }, taxRate: 0.2, selfReportCut: 0.3, krwPerUsd: 1390 };
-const RATES = { JPY: 0.0067, USD: 1, EUR: 1.08, KRW: 1 / 1390 };
-const SYM = { JPY: '¥', USD: '$', EUR: '€', KRW: '₩' };
+const RATES = { JPY: 0.0067, TWD: 0.031, THB: 0.028, USD: 1, EUR: 1.08, KRW: 1 / 1390 };
+const SYM = { JPY: '¥', TWD: 'NT$', THB: '฿', USD: '$', EUR: '€', KRW: '₩' };
+const COUNTRIES = { JP: { name: '일본', cur: 'JPY' }, TW: { name: '대만', cur: 'TWD' }, TH: { name: '태국', cur: 'THB' }, US: { name: '미국', cur: 'USD' }, FR: { name: '프랑스', cur: 'EUR' } };
+// 일정 화면의 귀국 일정(목업 샘플). 패널의 "일정에 귀국 일정이 없음"을 켜면 null
+const schedReturn = (offset) => ($('noRet').checked ? null : { title: '공항 이동 · 귀국', date: dayAdd(offset) });
 const CATS = { general: '일반', liquor: '주류', tobacco: '담배', perfume: '향수' };
 const WHERE = { local: '현지 상점', dfs: '출국 면세점', inflight: '기내 면세' };
 const money = (x) => `${SYM[x.cur]}${Math.round(x.amount).toLocaleString('en-US')} ${x.cur}`;
@@ -195,6 +225,7 @@ let seq = 0;
 const I = (cat, name, amount, cur, where, d, extra) => ({ id: 'i' + ++seq, cat, name, qty: 1, vol: 0, amount, cur, where, date: dayAdd(d), ...extra });
 const base = () => [I('general', '가죽 가방', 38000, 'JPY', 'local', -2), I('general', '선크림 세트', 120, 'USD', 'dfs', -5)];
 const SCEN = {
+  notrip: { name: '여행 없음', items: () => [], trip: null },
   none: { name: '구매 없음', items: () => [] },
   within: { name: '한도 이내', items: base },
   near: { name: '한도 근접', items: () => [...base(), I('general', '손목시계', 55000, 'JPY', 'local', -1)] },
@@ -202,10 +233,21 @@ const SCEN = {
   sep: { name: '별도 제한 초과', items: () => [...base(), I('liquor', '위스키 700mL', 6800, 'JPY', 'local', -1, { qty: 3, vol: 0.7 }), I('perfume', '향수 50mL', 89, 'EUR', 'inflight', 0, { vol: 50 })] },
   stale: { name: '환율 오래됨', items: base, stale: true },
   nobasis: { name: '계산 불가', items: base, nobasis: true },
+  multi: { name: '여러 나라', items: () => [...base(), I('general', '펑리수 선물 세트', 2400, 'TWD', 'local', 0)], trip: { countries: ['JP', 'TW'], retOffset: 2 } },
+  ended: { name: '귀국일 지남', items: base, trip: { countries: ['JP'], retOffset: -1 } },
 };
+const PAST = () => [{ id: 'p1', countries: ['TH'], from: dayAdd(-60), to: dayAdd(-54), count: 4, general: 310, extra: '주류 1병' }];
+function makeTrip(t) {
+  if (t === null) return null;
+  const cfg = t || { countries: ['JP'], retOffset: 2 }, r = schedReturn(cfg.retOffset);
+  return { countries: [...cfg.countries], ret: r ? r.date : dayAdd(cfg.retOffset), retSrc: r ? 'schedule' : 'manual', start: dayAdd(-6) };
+}
+const tripCur = () => (st.trip ? COUNTRIES[st.trip.countries[0]].cur : 'JPY');
+const tripName = (t) => t.countries.map((c) => COUNTRIES[c].name).join('·');
+const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 let st;
 function load(k) {
-  st = { k, items: SCEN[k].items(), stale: !!SCEN[k].stale, nobasis: !!SCEN[k].nobasis, adult: true, sheet: null, dialog: null, view: 'main', receipt: null, receipts: new Set(), showTax: false };
+  st = { k, trip: makeTrip(SCEN[k].trip), past: PAST(), endLater: false, items: SCEN[k].items(), stale: !!SCEN[k].stale, nobasis: !!SCEN[k].nobasis, adult: true, sheet: null, dialog: null, view: 'main', receipt: null, receipts: new Set(), showTax: false };
   $('scen').innerHTML = Object.entries(SCEN).map(([key, v]) => `<button class="${key === k ? 'on' : ''}" data-k="${key}">${v.name}</button>`).join('');
   render();
 }
@@ -226,14 +268,16 @@ function calc() {
 
 // ---------- 화면 ----------
 function render() {
-  const v = st.view === 'main' ? mainView() : st.view === 'camera' ? cameraView() : reviewView();
+  const v = st.view === 'past' ? pastView() : !st.trip && st.view === 'main' ? noTripView() : st.view === 'main' ? mainView() : st.view === 'camera' ? cameraView() : reviewView();
   $('screen').innerHTML = v + (st.sheet ? sheetHtml() : '') + (st.dialog ? `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog"><h4>${st.dialog.title}</h4><ul>${st.dialog.lines.map((l) => `<li>${l}</li>`).join('')}</ul><div class="acts"><button class="btn" data-act="dlgNo">취소</button><button class="btn danger" data-act="dlgYes">${st.dialog.ok}</button></div></div>` : '') + '<div class="toast" id="toast"></div>';
 }
 
 function mainView() {
   const c = calc(), L = RULES;
   let h = '<div class="bar"><span class="ttl">면세</span></div><div class="content">';
-  h += `<div class="basis"><span class="t"><b>${L.country} 입국 기준</b> · ${st.adult ? '만 19세 이상' : '만 19세 미만'}</span><button class="btn" data-act="adult">변경</button></div>`;
+  const t = st.trip, today = new Date(); today.setHours(0, 0, 0, 0);
+  if (t.ret && t.ret < today && !st.endLater) h += `<div class="endbar" role="status"><span class="t"><b>여행을 마쳤나요?</b> ${md(t.ret)} 귀국 일정이 지났어요. 여행을 마치면 이번 여행의 면세 계산을 정리해요.</span><button class="btn fill" data-act="endTrip">여행 마치기</button><button class="btn" data-act="notYet">아직 여행 중</button></div>`;
+  h += `<div class="basis"><span class="t"><b>${tripName(t)} 여행</b> · ${t.ret ? md(t.ret) + ' 귀국' : '귀국일 없음'}${t.retSrc === 'schedule' ? '(일정)' : ''} · ${L.country} 입국 기준 · ${st.adult ? '만 19세 이상' : '만 19세 미만'}</span><button class="btn" data-act="tripEdit">변경</button></div>`;
   if (st.nobasis) {
     h += '<div class="notice err">면세 기준과 환율을 불러오지 못했어요. 저장된 기준도 없어 한도를 계산할 수 없어요. <button class="btn" data-act="retry">다시 시도</button></div>';
   } else {
@@ -241,7 +285,7 @@ function mainView() {
     const left = L.general - c.g, pct = Math.min(100, (c.g / L.general) * 100), cls = c.over ? 'over' : pct >= 90 ? 'near' : '';
     h += `<div class="sec"><h3><span>일반 물품 한도</span><span>예시 기준</span></h3>
       <div class="big${c.over ? ' over' : ''}">${c.over ? `한도 초과 ${usd(-left)}` : `남은 한도 ${usd(left)}`}</div>
-      <div class="sub">${c.over ? '초과한 금액에 세금이 붙을 수 있어요' : `현지 통화로 약 ¥${Math.round(left / RATES.JPY).toLocaleString('en-US')}`}${!c.over && pct >= 90 ? ' · 한도의 90%를 넘었어요' : ''}</div>
+      <div class="sub">${c.over ? '초과한 금액에 세금이 붙을 수 있어요' : `현지 통화로 약 ${SYM[tripCur()]}${Math.round(left / RATES[tripCur()]).toLocaleString('en-US')}`}${!c.over && pct >= 90 ? ' · 한도의 90%를 넘었어요' : ''}</div>
       <div class="meter ${cls}" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="일반 물품 한도 사용률"><i style="width:${pct}%"></i></div>
       <div class="mrow"><span>지금까지 ${usd(c.g)}</span><span>한도 ${usd(L.general)}</span></div></div>`;
     const lim = (n, val, over, has) => `<div class="lim"><span class="n">${n}</span><span class="v">${val}</span><span class="st ${!has ? 'none' : over ? 'over' : 'ok'}">${!has ? '없음' : over ? '초과' : '이내'}</span></div>`;
@@ -257,7 +301,7 @@ function mainView() {
         ${st.showTax ? `<div class="tax">${c.over ? `<div><span>초과 금액</span><span>${usd(overUsd)} ≈ ₩${Math.round(krw).toLocaleString('ko-KR')}</span></div><div><span>예시 세율 ${L.taxRate * 100}%</span><span>₩${Math.round(tax).toLocaleString('ko-KR')}</span></div><div><span>자진신고 감면 ${L.selfReportCut * 100}%(예시, 한도 있음)</span><span>−₩${Math.round(cut).toLocaleString('ko-KR')}</span></div><div><b>예상 세금</b><b>₩${Math.round(tax - cut).toLocaleString('ko-KR')}</b></div>` : ''}${c.liquorOver || c.tobaccoOver || c.perfumeOver ? '<div><span>별도 기준 초과분은 분류별 세율이 달라 여기서 계산하지 않아요</span></div>' : ''}<div><span>세율·환율은 예시예요. 실제 세금은 품목과 세관 환율로 정해져요.</span></div></div>` : ''}</div>`;
     }
   }
-  h += `<div class="lh"><span>산 물건 ${st.items.length}개</span>${st.items.length ? '<button class="btn" data-act="newTrip">새 여행 시작</button>' : ''}</div>`;
+  h += `<div class="lh"><span>산 물건 ${st.items.length}개</span><button class="btn" data-act="endTrip">여행 마치기</button></div>`;
   if (!st.items.length) h += '<div class="empty">산 물건을 추가해 보세요<br><small>출국 면세점·기내에서 산 것도 넣어 주세요.</small></div>';
   for (const x of [...st.items].sort((a, b) => b.date - a.date)) {
     const q = x.cat === 'liquor' ? ` · ${x.qty}병 × ${x.vol}L` : x.cat === 'perfume' ? ` · ${x.qty}개 × ${x.vol}mL` : x.cat === 'tobacco' ? ` · ${x.qty}갑` : x.qty > 1 ? ` · ${x.qty}개` : '';
@@ -266,9 +310,51 @@ function mainView() {
   return h + '</div><div class="foot"><button class="btn" data-act="add">직접 입력</button><button class="btn fill" data-act="camera">영수증 찍기</button></div>';
 }
 
+// ---------- 여행 없음·지난 여행 ----------
+function noTripView() {
+  return `<div class="bar"><span class="ttl">면세</span></div><div class="content" style="bottom:0"><div class="trip-empty"><h2>여행할 나라를 골라 주세요</h2><p>나라를 고르면 현지 통화로 금액을 넣고,<br>한국에 들어올 때의 면세 한도를 계산해요.</p><button class="btn start" data-act="tripNew">여행 시작하기</button></div>
+    <button class="btn linkrow" data-act="toPast"><span>지난 여행</span><small>${st.past.length}개</small></button></div>`;
+}
+const pastLine = (p) => `산 물건 ${p.count}개 · 일반 물품 ${usd(p.general)}${p.extra ? ' · ' + p.extra : ''}`;
+function pastView() {
+  let h = `<div class="bar"><button class="btn ic" data-act="fromPast" aria-label="뒤로 가기">${ic('back')}</button><span class="ttl">지난 여행</span></div><div class="content" style="bottom:0">`;
+  if (!st.past.length) return h + '<div class="empty">지난 여행이 없어요<br><small>여행을 마칠 때 요약을 남기면 여기에 모여요.</small></div></div>';
+  h += '<div class="lh"><span>요약만 남아 있어요(물건 목록은 지움)</span></div>';
+  for (const p of st.past) h += `<div class="item" style="cursor:default"><span class="l"><span class="nm">${tripName(p)}</span><span class="mt">${md(p.from)} ~ ${md(p.to)} · ${pastLine(p)}</span></span><button class="btn" style="height:48px;padding:0 12px;color:var(--err);font-weight:500" data-act="delPast" data-id="${p.id}">삭제</button></div>`;
+  return h + '</div>';
+}
+function tripSheet() {
+  const d = st.sheet.d, ret = schedReturn(d.retOffset ?? 2), isNew = st.sheet.isNew;
+  const chips = Object.entries(COUNTRIES).map(([k, v]) => { const i = d.countries.indexOf(k); return `<button class="btn${i >= 0 ? ' on' : ''}" data-act="pickCountry" data-c="${k}">${v.name}${d.multi && i === 0 ? '<span class="no">기본</span>' : ''}</button>`; }).join('');
+  return `<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-label="여행 정보">
+    <div class="sh-h plain">${isNew ? '여행 시작하기' : '여행 정보'}</div><div class="sh-b">
+    <div class="fr"><span class="lb">여행 나라</span><div class="chips">${chips}</div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--on)"><input type="checkbox" id="fMulti" style="width:auto"${d.multi ? ' checked' : ''}> 다른 나라도 들러요(선택)</label>
+      <div class="hint">${d.multi ? '여러 나라를 고를 수 있어요. 처음 고른 나라의 통화가 기본이에요.' : '현지 통화 환산과 입력 기본 통화에 써요.'}</div></div>
+    <div class="fr"><span class="lb">귀국일</span>
+      ${ret ? `<button class="btn opt${d.retSrc === 'schedule' ? ' on' : ''}" style="padding:8px 0;border:0" data-act="retSrc" data-v="schedule"><span class="rd"></span><span><b>일정에서 가져오기</b><span class="d">${esc(ret.title)} · ${md(ret.date)} (${W[ret.date.getDay()]}). 일정을 바꾸면 여기도 따라 바뀌어요.</span></span></button>` : '<div class="hint" style="margin:4px 0 8px">일정에 귀국 일정이 없어요. 일정 화면에서 귀국 일정을 추가하면 여기와 이어져요.</div>'}
+      <button class="btn opt${d.retSrc === 'manual' || !ret ? ' on' : ''}" style="padding:8px 0;border:0" data-act="retSrc" data-v="manual"><span class="rd"></span><span><b>직접 고르기</b>${d.retSrc === 'manual' || !ret ? `<input id="fRet" type="date" value="${d.retManual}" style="margin-top:4px">` : ''}</span></button></div>
+    <div class="fr"><span class="lb">입국 국가</span>한국 (지금은 한국 입국 기준만)</div>
+    <div class="fr"><span class="lb">나이</span><div class="seg"><button class="btn${d.adult ? ' on' : ''}" data-act="setAdult" data-v="1">만 19세 이상</button><button class="btn${d.adult ? '' : ' on'}" data-act="setAdult" data-v="0">만 19세 미만</button></div><div class="hint">주류·담배 기준에만 써요. 생년월일은 받지 않아요.</div></div>
+    </div><div class="sh-f"><button class="btn" data-act="close">취소</button><button class="btn fill" data-act="tripSave">${isNew ? '여행 시작' : '저장'}</button></div></div>`;
+}
+function endSheet() {
+  const t = st.trip, c = calc(), wipe = st.sheet.wipe;
+  const extra = [c.liquor.bottles ? `주류 ${c.liquor.bottles}병` : '', c.tobacco.packs ? `담배 ${c.tobacco.packs}갑` : '', c.perfume.ml ? `향수 ${c.perfume.ml}mL` : ''].filter(Boolean).join(' · ');
+  return `<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-label="여행 마치기">
+    <div class="sh-h plain">여행 마치기</div><div class="sh-b">
+    <div class="sumbox"><b>${tripName(t)} 여행</b> · ${md(t.start)} ~ ${t.ret ? md(t.ret) : '오늘'}<br>산 물건 <b>${st.items.length}개</b> · 일반 물품 <b>${usd(c.g)}</b>${extra ? ' · ' + extra : ''}<br>여행을 마치면 면세 화면이 비워지고 다음 여행을 새로 시작할 수 있어요.</div>
+    <button class="btn opt${wipe ? '' : ' on'}" data-act="wipe" data-v="0"><span class="rd"></span><span><b>지난 여행에 요약 남기기 (기본)</b><span class="d">나라·기간·합계만 남기고 물건 목록과 영수증 기록은 지워요.</span></span></button>
+    <button class="btn opt${wipe ? ' on' : ''}" data-act="wipe" data-v="1"><span class="rd"></span><span><b>완전히 지우기</b><span class="d">요약도 남기지 않아요. 되돌릴 수 없어요.</span></span></button>
+    </div><div class="sh-f"><button class="btn" data-act="close">취소</button><button class="btn ${wipe ? 'danger' : 'fill'}" data-act="endConfirm">${wipe ? '모두 지우고 마치기' : '요약 남기고 마치기'}</button></div></div>`;
+}
+function readTrip() { const d = st.sheet.d; const r = $('fRet'); if (r) d.retManual = r.value; const m = $('fMulti'); if (m) d.multi = m.checked; }
+
 // ---------- 입력·수정 카드 ----------
 function sheetHtml() {
   const s = st.sheet;
+  if (s.type === 'trip') return tripSheet();
+  if (s.type === 'end') return endSheet();
   if (s.type === 'adult') return `<div class="scrim" data-act="close"></div><div class="sheet"><div class="sh-h plain">면세 기준 정보</div><div class="sh-b"><div class="fr"><span class="lb">입국 국가</span>한국 (지금은 한국 입국 기준만)</div><div class="fr"><span class="lb">나이</span><div class="seg"><button class="btn${st.adult ? ' on' : ''}" data-act="setAdult" data-v="1">만 19세 이상</button><button class="btn${st.adult ? '' : ' on'}" data-act="setAdult" data-v="0">만 19세 미만</button></div><div class="hint">주류·담배 기준에만 써요. 생년월일은 받지 않아요.</div></div></div><div class="sh-f"><button class="btn fill" data-act="close">닫기</button></div></div>`;
   const d = s.d, ed = !!s.id;
   const qtyLabel = { general: '수량', liquor: '병 수', tobacco: '갑 수', perfume: '개수' }[d.cat];
@@ -278,6 +364,7 @@ function sheetHtml() {
       <div class="fr"><span class="lb">분류</span><div class="seg">${Object.entries(CATS).map(([k, v]) => `<button class="btn${d.cat === k ? ' on' : ''}" data-act="cat" data-c="${k}">${v}</button>`).join('')}</div>${d.cat !== 'general' ? '<div class="hint">일반 물품 한도와 따로, 수량·용량 기준으로 계산해요.</div>' : ''}</div>
       <div class="fr"><label for="fName">상품명</label><input id="fName" maxlength="40" value="${esc(d.name)}" placeholder="예: 가죽 가방">${s.err ? '<div class="err">상품명을 입력해 주세요</div>' : ''}</div>
       <div class="fr"><div class="two"><div><label for="fQty">${qtyLabel}</label><input id="fQty" type="number" min="1" value="${d.qty}"></div>${d.cat === 'liquor' || d.cat === 'perfume' ? `<div><label for="fVol">${d.cat === 'liquor' ? '병당 용량(L)' : '개당 용량(mL)'}</label><input id="fVol" type="number" min="0" step="${d.cat === 'liquor' ? '0.1' : '1'}" value="${d.vol}"></div>` : ''}</div></div>
+      ${st.trip && st.trip.countries.length > 1 ? `<div class="fr"><span class="lb">산 나라</span><div class="seg">${st.trip.countries.map((k) => `<button class="btn${d.cur === COUNTRIES[k].cur ? ' on' : ''}" data-act="buyIn" data-c="${k}">${COUNTRIES[k].name}</button>`).join('')}</div><div class="hint">고른 나라의 통화로 바뀌어요.</div></div>` : ''}
       <div class="fr"><div class="two"><div><label for="fAmt">금액(합계)</label><input id="fAmt" type="number" min="0" value="${d.amount}"></div><div><label for="fCur">통화</label><select id="fCur">${Object.keys(RATES).map((k) => `<option${d.cur === k ? ' selected' : ''}>${k}</option>`).join('')}</select></div></div><div class="hint" id="fUsd">${st.nobasis ? '환율이 없어 달러로 바꿀 수 없어요' : '≈ ' + usd(d.amount * RATES[d.cur]) + ' (예시 환율)'}</div></div>
       <div class="fr"><span class="lb">구매처</span><div class="seg">${Object.entries(WHERE).map(([k, v]) => `<button class="btn${d.where === k ? ' on' : ''}" data-act="where" data-w="${k}">${v}</button>`).join('')}</div><div class="hint">출국 면세점·기내에서 산 것도 한도에 들어가요(예시 기준).</div></div>
     </div>
@@ -324,18 +411,46 @@ function reviewView() {
 }
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(window._tt); window._tt = setTimeout(() => ($('toast').style.opacity = 0), 1800); }
-const blank = () => ({ cat: 'general', name: '', qty: 1, vol: 0, amount: 0, cur: 'JPY', where: 'local' });
+const blank = () => ({ cat: 'general', name: '', qty: 1, vol: 0, amount: 0, cur: tripCur(), where: 'local' });
 
 $('screen').addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const a = el.dataset.act;
-  if (a === 'adult') st.sheet = { type: 'adult' };
-  if (a === 'setAdult') st.adult = el.dataset.v === '1';
+  if (a === 'tripNew' || a === 'tripEdit') {
+    const t = st.trip, r = schedReturn(2);
+    st.sheet = { type: 'trip', isNew: a === 'tripNew', d: t ? { countries: [...t.countries], multi: t.countries.length > 1, retSrc: t.retSrc, retManual: ymdOf(t.ret || dayAdd(5)), adult: st.adult, retOffset: Math.round((t.ret - dayAdd(0)) / 864e5) }
+      : { countries: ['JP'], multi: false, retSrc: r ? 'schedule' : 'manual', retManual: ymdOf(dayAdd(5)), adult: st.adult, retOffset: 2 } };
+  }
+  if (a === 'pickCountry') {
+    readTrip(); const d = st.sheet.d, k = el.dataset.c, i = d.countries.indexOf(k);
+    if (!d.multi) d.countries = [k]; else if (i < 0) d.countries.push(k); else if (d.countries.length > 1) d.countries.splice(i, 1);
+  }
+  if (a === 'retSrc') { readTrip(); st.sheet.d.retSrc = el.dataset.v; }
+  if (a === 'setAdult') { if (st.sheet && st.sheet.d) { readTrip(); st.sheet.d.adult = el.dataset.v === '1'; } else st.adult = el.dataset.v === '1'; }
+  if (a === 'tripSave') {
+    readTrip(); const d = st.sheet.d, r = schedReturn(d.retOffset ?? 2);
+    const fromSched = d.retSrc === 'schedule' && r;
+    st.trip = { countries: d.multi ? d.countries : [d.countries[0]], ret: fromSched ? r.date : (d.retManual ? new Date(d.retManual + 'T00:00:00') : null), retSrc: fromSched ? 'schedule' : 'manual', start: st.trip ? st.trip.start : new Date() };
+    st.adult = d.adult; st.endLater = false;
+    toast(st.sheet.isNew ? `${tripName(st.trip)} 여행을 시작했어요` : '여행 정보를 바꿨어요'); st.sheet = null;
+  }
+  if (a === 'notYet') { st.endLater = true; toast('내일 다시 물어볼게요'); }
+  if (a === 'endTrip') st.sheet = { type: 'end', wipe: false };
+  if (a === 'wipe') st.sheet.wipe = el.dataset.v === '1';
+  if (a === 'endConfirm') {
+    const c = calc(), t = st.trip;
+    if (!st.sheet.wipe) st.past.unshift({ id: 'p' + ++seq, countries: t.countries, from: t.start, to: t.ret || new Date(), count: st.items.length, general: c.g, extra: [c.liquor.bottles ? `주류 ${c.liquor.bottles}병` : '', c.perfume.ml ? `향수 ${c.perfume.ml}mL` : ''].filter(Boolean).join(' · ') });
+    toast(st.sheet.wipe ? '여행 기록을 모두 지웠어요' : '지난 여행에 요약을 남겼어요');
+    st.trip = null; st.items = []; st.receipts.clear(); st.sheet = null; st.showTax = false; st.endLater = false;
+  }
+  if (a === 'toPast') st.view = 'past';
+  if (a === 'fromPast') st.view = 'main';
+  if (a === 'delPast') { const p = st.past.find((x) => x.id === el.dataset.id); st.dialog = { title: `${tripName(p)} 여행 요약을 삭제할까요?`, lines: [`${md(p.from)} ~ ${md(p.to)} · ${pastLine(p)}`, '지금 여행과 면세 계산에는 영향이 없어요.', '되돌릴 수 없어요.'], ok: '삭제', fn: () => { st.past = st.past.filter((x) => x !== p); toast('지난 여행을 삭제했어요'); } }; }
+  if (a === 'buyIn') { readSheet(); st.sheet.d.cur = COUNTRIES[el.dataset.c].cur; }
   if (a === 'close') st.sheet = null;
   if (a === 'retry') { toast('아직 연결되지 않았어요(목업)'); return; }
   if (a === 'link') { toast('관세청 여행자 휴대품 안내가 열려요(목업)'); return; }
   if (a === 'tax') st.showTax = !st.showTax;
-  if (a === 'newTrip') st.dialog = { title: '새 여행을 시작할까요?', lines: [`산 물건 ${st.items.length}개가 모두 지워지고 한도 계산이 처음부터 시작돼요.`, '되돌릴 수 없어요.'], ok: '모두 지우기', fn: () => { st.items = []; st.receipts.clear(); toast('목록을 비웠어요'); } };
   if (a === 'dlgNo') st.dialog = null;
   if (a === 'dlgYes') { const fn = st.dialog.fn; st.dialog = null; fn(); }
   if (a === 'add') st.sheet = { type: 'item', d: blank() };
@@ -362,8 +477,10 @@ $('screen').addEventListener('click', (e) => {
     add.forEach((x) => st.items.push({ ...x, id: 'i' + ++seq, date: R.date }));
     st.receipts.add(R.key); st.view = 'main'; st.receipt = null; toast(`영수증에서 ${add.length}개를 추가했어요`);
   }
-  render(); bindSheet();
+  render(); bindSheet(); bindTrip();
 });
+function bindTrip() { const m = $('fMulti'); if (m) m.onchange = () => { readTrip(); if (!st.sheet.d.multi) st.sheet.d.countries = [st.sheet.d.countries[0]]; render(); bindTrip(); }; }
+$('noRet').onchange = () => load(st.k);
 // 영수증을 지우면 다시 같은 영수증을 넣을 수 있게 하는 처리는 앱 구현 때 정한다(목업은 추가한 영수증 키만 기억)
 // 영수증 검토의 금액 고치기(다시 그리지 않고 값만 반영)
 $('screen').addEventListener('input', (e) => { const i = e.target.dataset && e.target.dataset.i; if (st.view === 'review' && i != null) st.receipt.lines[+i].amount = Math.max(0, +e.target.value || 0); });

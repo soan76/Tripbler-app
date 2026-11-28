@@ -25,8 +25,9 @@ void main() {
     expect(find.text('남은 한도 \$800'), findsOneWidget);
     expect(find.text('예시 기준'), findsOneWidget);
     expect(find.textContaining('한국 입국 기준'), findsOneWidget);
+    expect(find.textContaining('일본 여행'), findsOneWidget);
     expect(find.textContaining('세관 신고'), findsNothing);
-    expect(_key('duty-free-new-trip'), findsNothing);
+    expect(_key('duty-free-end-trip'), findsOneWidget);
   });
 
   testWidgets('직접 입력으로 추가하면 목록과 한도가 바뀌고, 넘으면 신고 안내와 예상 세금', (tester) async {
@@ -78,19 +79,6 @@ void main() {
     expect(find.text(DutyFreeScreen.emptyMessage), findsOneWidget);
   });
 
-  testWidgets('새 여행 시작은 확인 뒤 목록을 비운다', (tester) async {
-    final storage = await pumpDutyFree(
-      tester,
-      items: [dutyFreeItem('a'), dutyFreeItem('b')],
-    );
-    await tester.tap(_key('duty-free-new-trip'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('산 물건 2개가 모두 지워지고'), findsOneWidget);
-    await tester.tap(find.text('모두 지우기'));
-    await tester.pumpAndSettle();
-    expect(storage.stored.items, isEmpty);
-  });
-
   testWidgets('만 19세 미만으로 바꾸면 주류·담배는 면세 안 됨', (tester) async {
     await pumpDutyFree(
       tester,
@@ -100,7 +88,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('만 19세 미만').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('닫기'));
+    await tester.tap(_key('duty-free-travel-save'));
     await tester.pumpAndSettle();
     expect(find.text('만 19세 미만은 면세 안 됨'), findsNWidgets(2));
     expect(find.textContaining('담배 기준 초과'), findsOneWidget);
@@ -228,7 +216,7 @@ void main() {
     expect(saved.volume, closeTo(0.7, 1e-9));
   });
 
-  testWidgets('영수증 통화를 읽지 못하면 통화를 고르기 전까지 추가를 막는다', (tester) async {
+  testWidgets('영수증 통화를 읽지 못하면 여행 나라 통화로 고르고 확인하라고 안내한다', (tester) async {
     final storage = await pumpDutyFree(
       tester,
       receipt: ParsedReceipt(
@@ -241,18 +229,21 @@ void main() {
     );
     await tester.tap(_key('duty-free-scan'));
     await tester.pumpAndSettle();
+    final guessed = ReceiptReviewScreen.currencyGuessedMessage('JPY');
+    expect(find.text(guessed), findsOneWidget);
+    expect(find.text(ReceiptReviewScreen.currencyNeededMessage), findsNothing);
     expect(
-      find.text(ReceiptReviewScreen.currencyNeededMessage),
-      findsOneWidget,
+      tester.widget<DropdownButton<String>>(_key('receipt-currency')).value,
+      'JPY',
     );
     final add = tester.widget<FilledButton>(_key('receipt-add'));
-    expect(add.onPressed, isNull);
+    expect(add.onPressed, isNotNull);
 
     await tester.tap(_key('receipt-currency'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('KRW').last);
     await tester.pumpAndSettle();
-    expect(find.text(ReceiptReviewScreen.currencyNeededMessage), findsNothing);
+    expect(find.text(guessed), findsNothing);
     await tester.tap(_key('receipt-add'));
     await tester.pumpAndSettle();
     expect(storage.stored.items.single.currency, 'KRW');
@@ -263,6 +254,7 @@ void main() {
     await tester.tap(_key('duty-free-scan'));
     await tester.pumpAndSettle();
     expect(find.text(ReceiptReviewScreen.currencyNeededMessage), findsNothing);
+    expect(_key('receipt-currency-guessed'), findsNothing);
     expect(
       tester.widget<FilledButton>(_key('receipt-add')).onPressed,
       isNotNull,
@@ -331,7 +323,7 @@ void main() {
         dutyFreeItem(
           'a',
           category: DutyFreeCategory.liquor,
-          currency: 'THB',
+          currency: 'VND',
           volume: 0.7,
         ),
       ],

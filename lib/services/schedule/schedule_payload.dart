@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/schedule/schedule_return.dart';
 import '../../models/schedule/schedule_data.dart';
 import '../../models/schedule/schedule_item.dart';
 
@@ -85,9 +86,12 @@ class SchedulePayload {
       }
     }
     if (version == legacyVersion) items.sort(ScheduleItem.compare);
+    // 귀국 표시가 여럿이면(다른 기기·예전 백업) 순서상 처음 것만 남긴다.
+    final kept = ScheduleReturn.keepOne(items);
+    if (!identical(kept, items)) changed = true;
     return ScheduleReadResult(
       status: ScheduleReadStatus.ok,
-      data: ScheduleData(items: items, archived: archived),
+      data: ScheduleData(items: kept, archived: archived),
       unreadable: unreadable,
       changed: changed || unreadable > 0,
     );
