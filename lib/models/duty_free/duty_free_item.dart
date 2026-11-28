@@ -1,3 +1,5 @@
+import 'duty_free_travel.dart';
+
 /// 면세 계산의 분류(docs/mockups/duty-free.md 3절). 일반 물품은 금액 한도, 나머지는 별도 기준.
 enum DutyFreeCategory {
   general('일반'),
@@ -65,7 +67,14 @@ class DutyFreeItem {
   });
 
   /// 화면에서 고를 수 있는 통화.
-  static const List<String> currencies = ['JPY', 'USD', 'EUR', 'KRW'];
+  static const List<String> currencies = [
+    'JPY',
+    'TWD',
+    'THB',
+    'USD',
+    'EUR',
+    'KRW',
+  ];
 
   static const int maxNameLength = 40;
 
@@ -171,32 +180,45 @@ class DutyFreeItem {
   }
 }
 
-/// 기기에 저장하는 면세 기록 한 벌(한 여행).
+/// 기기에 저장하는 면세 기록 한 벌: 지금 여행과 그 여행에서 산 물건, 지난 여행 요약.
 class DutyFreeTrip {
   const DutyFreeTrip({
     this.adult = true,
+    this.travel,
     this.items = const [],
     this.receiptKeys = const {},
+    this.pastTrips = const [],
   });
 
   static const DutyFreeTrip empty = DutyFreeTrip();
 
-  /// 만 19세 이상인지. 주류·담배 기준에만 쓴다.
+  /// 만 19세 이상인지. 주류·담배 기준에만 쓴다. 여행을 마쳐도 남긴다.
   final bool adult;
+
+  /// 지금 여행. null이면 여행 없음(나라를 고르기 전이거나 여행을 마친 뒤).
+  final DutyFreeTravel? travel;
   final List<DutyFreeItem> items;
 
   /// 이미 넣은 영수증(가게·날짜·합계·통화). 같은 영수증을 다시 넣을 때 경고한다.
   final Set<String> receiptKeys;
 
+  /// 지난 여행 요약. 최근에 마친 여행이 앞이다.
+  final List<PastDutyFreeTrip> pastTrips;
+
   DutyFreeTrip copyWith({
     bool? adult,
+    DutyFreeTravel? travel,
+    bool clearTravel = false,
     List<DutyFreeItem>? items,
     Set<String>? receiptKeys,
+    List<PastDutyFreeTrip>? pastTrips,
   }) {
     return DutyFreeTrip(
       adult: adult ?? this.adult,
+      travel: clearTravel ? null : (travel ?? this.travel),
       items: items ?? this.items,
       receiptKeys: receiptKeys ?? this.receiptKeys,
+      pastTrips: pastTrips ?? this.pastTrips,
     );
   }
 }

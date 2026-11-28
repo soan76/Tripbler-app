@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../models/duty_free/duty_free_item.dart';
+import '../../models/duty_free/duty_free_travel.dart';
 
 /// 면세 화면의 금액·날짜 글자.
 abstract final class DutyFreeFormat {
@@ -12,6 +13,8 @@ abstract final class DutyFreeFormat {
     'USD': r'$',
     'EUR': '€',
     'KRW': '₩',
+    'TWD': r'NT$',
+    'THB': '฿',
   };
 
   static const List<String> _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -48,9 +51,12 @@ abstract final class DutyFreeFormat {
   static String money(double amount, String currency) =>
       '${symbol(currency)}${number(amount)} $currency';
 
+  /// `11/28`.
+  static String monthDay(DateTime d) => '${d.month}/${d.day}';
+
   /// `11/28 (토)`.
   static String day(DateTime d) =>
-      '${d.month}/${d.day} (${_weekdays[d.weekday - 1]})';
+      '${monthDay(d)} (${_weekdays[d.weekday - 1]})';
 
   /// `11월 27일 오전 9:00`.
   static String dateTime(DateTime d) {
@@ -71,4 +77,17 @@ abstract final class DutyFreeFormat {
     DutyFreeCategory.tobacco => ' · ${item.quantity}갑',
     DutyFreeCategory.general => item.quantity > 1 ? ' · ${item.quantity}개' : '',
   };
+
+  /// 여행 기간: `11/22 (일) ~ 11/30 (월)`.
+  static String period(DateTime from, DateTime to) =>
+      '${day(from)} ~ ${day(to)}';
+
+  /// 지난 여행 요약 줄: `산 물건 4개 · 일반 물품 $310 · 주류 1병`.
+  static String pastTrip(PastDutyFreeTrip trip) => [
+    '산 물건 ${trip.itemCount}개',
+    if (trip.generalUsd != null) '일반 물품 ${usd(trip.generalUsd!)}',
+    if (trip.liquorBottles > 0) '주류 ${trip.liquorBottles}병',
+    if (trip.tobaccoPacks > 0) '담배 ${trip.tobaccoPacks}갑',
+    if (trip.perfumeMl > 0) '향수 ${number(trip.perfumeMl)}mL',
+  ].join(' · ');
 }

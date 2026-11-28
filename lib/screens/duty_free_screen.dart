@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,14 +8,18 @@ import '../models/duty_free/duty_free_rules.dart';
 import '../providers/duty_free/duty_free_provider.dart';
 import '../utils/duty_free/duty_free_format.dart';
 import '../widgets/duty_free/duty_free_declare_notice.dart';
-import '../widgets/duty_free/duty_free_dialogs.dart';
+import '../widgets/duty_free/duty_free_end_sheet.dart';
 import '../widgets/duty_free/duty_free_item_sheet.dart';
 import '../widgets/duty_free/duty_free_list_parts.dart';
 import '../widgets/duty_free/duty_free_summary_sections.dart';
+import '../widgets/duty_free/duty_free_travel_parts.dart';
+import '../widgets/duty_free/duty_free_travel_sheet.dart';
 import '../widgets/navigation/bottom_menu_capture_marks.dart';
+import 'duty_free_past_trips_screen.dart';
 import 'receipt_review_screen.dart';
 
-/// 면세 탭(docs/mockups/duty-free.md): 기준 줄, 일반 한도·별도 기준 요약, 신고 안내, 산 물건 목록,
+/// 면세 탭(docs/mockups/duty-free.md): 여행이 없으면 여행 없음 화면, 있으면 여행 마침 알림·기준 줄,
+/// 일반 한도·별도 기준 요약, 신고 안내, 산 물건 목록(여행 마치기),
 /// 직접 입력·영수증 찍기.
 ///
 /// 면세 기준·환율은 [dutyFreeRulesProvider]의 값(지금은 앱 안 예시)이고, 저장·계산은
@@ -39,6 +45,33 @@ class DutyFreeScreen extends ConsumerStatefulWidget {
 class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
   /// 카드·촬영이 열려 있는지(두 번 눌러 겹쳐 열리지 않게).
   bool _busy = false;
+
+  /// 다음 자정에 다시 그린다(날짜가 바뀌면 여행 마침 알림·기준 안내가 달라진다).
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleMidnight();
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    super.dispose();
+  }
+
+  /// [dutyFreeClockProvider] 기준 다음 자정(1초 여유)에 다시 그리고 그다음 자정을 예약한다.
+  void _scheduleMidnight() {
+    final now = ref.read(dutyFreeClockProvider)();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    final wait = next.difference(now) + const Duration(seconds: 1);
+    _midnight = Timer(wait.isNegative ? const Duration(minutes: 1) : wait, () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleMidnight();
+    });
+  }
 
   void _toast(String? message) {
     if (message == null || !mounted) return;
@@ -67,16 +100,27 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
     _toast(await DutyFreeItemSheet.open(context, initial: item, rules: _rules));
   });
 
-  Future<void> _newTrip() => _guard(() async {
-    final count = ref.read(dutyFreeProvider).items.length;
-    if (!await confirmNewDutyFreeTrip(context, count)) return;
+  /// 여행 시작·`변경`: 여행 정보 카드.
+  Future<void> _editTravel() => _guard(() async {
+    _toast(await DutyFreeTravelSheet.open(context));
+  });
+
+  Future<void> _endTravel() => _guard(() async {
+    _toast(await DutyFreeEndSheet.open(context));
+  });
+
+  /// "아직 여행 중": 다음 날 다시 묻는다.
+  Future<void> _snoozeEnd() => _guard(() async {
     try {
-      await ref.read(dutyFreeProvider.notifier).startNewTrip();
-      _toast('목록을 비웠어요');
+      await ref.read(dutyFreeProvider.notifier).snoozeEndPrompt();
+      _toast('내일 다시 물어볼게요');
     } catch (_) {
-      _toast('목록을 비우지 못했어요');
+      _toast('저장하지 못했어요');
     }
   });
+
+  Future<void> _openPast() =>
+      _guard(() => DutyFreePastTripsScreen.open(context));
 
   /// 영수증을 찍어 검토 화면을 연다. 검토 화면에서 `다시 찍기`를 누르면 촬영부터 다시 하고,
   /// 촬영을 취소하면 이 화면으로 돌아온다.
@@ -148,6 +192,15 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
   }
 
   Widget _ready(BuildContext context, DutyFreeState state) {
+    final travel = state.travel;
+    if (travel == null) {
+      return DutyFreeNoTripView(
+        pastCount: state.trip.pastTrips.length,
+        onStart: _editTravel,
+        onOpenPast: _openPast,
+        bottomClearance: DutyFreeScreen.bottomMenuClearance,
+      );
+    }
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final rulesAsync = ref.watch(dutyFreeRulesProvider);
@@ -156,12 +209,22 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
     final now = ref.read(dutyFreeClockProvider)();
     final items = [...state.items]
       ..sort((a, b) => b.purchasedAt.compareTo(a.purchasedAt));
+    final returnDate = travel.returnDate;
 
     final children = <Widget>[
+      if (returnDate != null && travel.isEndDue(now))
+        DutyFreeEndPrompt(
+          returnDate: returnDate,
+          onEnd: _endTravel,
+          onLater: _snoozeEnd,
+        ),
       DutyFreeBasisRow(
+        travelName: travel.name,
+        returnDate: returnDate,
+        returnFromSchedule: travel.returnFromSchedule,
         country: rules?.country ?? '한국',
         adult: state.adult,
-        onChange: () => _guard(() => DutyFreeBasisSheet.open(context)),
+        onChange: _editTravel,
       ),
       if (rulesAsync.isLoading && rules == null)
         const LinearProgressIndicator()
@@ -181,7 +244,7 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
         GeneralLimitSection(
           summary: summary.general,
           rules: rules,
-          localCurrency: _localCurrency(state.items),
+          localCurrency: travel.primary.currency,
         ),
         SeparateLimitsSection(
           summary: summary,
@@ -212,12 +275,11 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
                 ),
               ),
             ),
-            if (items.isNotEmpty)
-              TextButton(
-                key: const ValueKey('duty-free-new-trip'),
-                onPressed: _newTrip,
-                child: const Text('새 여행 시작'),
-              ),
+            TextButton(
+              key: const ValueKey('duty-free-end-trip'),
+              onPressed: _endTravel,
+              child: const Text('여행 마치기'),
+            ),
           ],
         ),
       ),
@@ -298,16 +360,5 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
         ),
       ],
     );
-  }
-
-  /// 남은 한도를 바꿔 보일 통화: 일반 물품에서 가장 많이 쓴 원화가 아닌 통화, 없으면 JPY.
-  static String _localCurrency(List<DutyFreeItem> items) {
-    final counts = <String, int>{};
-    for (final i in items) {
-      if (i.currency == 'KRW') continue;
-      counts[i.currency] = (counts[i.currency] ?? 0) + 1;
-    }
-    if (counts.isEmpty) return 'JPY';
-    return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
   }
 }

@@ -112,7 +112,7 @@ void main() {
   });
 
   test('환율이 없는 통화의 일반 물품은 합계에서 빼고 개수를 센다', () {
-    final s = _sum([_item(DutyFreeCategory.general, 100, currency: 'THB')]);
+    final s = _sum([_item(DutyFreeCategory.general, 100, currency: 'VND')]);
     expect(s.general.spentUsd, 0);
     expect(s.general.unconvertible, 1);
   });
@@ -123,7 +123,7 @@ void main() {
       _item(
         DutyFreeCategory.liquor,
         9000,
-        currency: 'THB',
+        currency: 'VND',
         quantity: 2,
         volume: 0.7,
         id: 'b',

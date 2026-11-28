@@ -25,6 +25,10 @@ class ReceiptReviewScreen extends ConsumerStatefulWidget {
       '영수증에서 금액을 읽지 못했어요. 다시 찍거나 직접 입력해 주세요.';
   static const String currencyNeededMessage = '통화를 읽지 못했어요. 영수증 통화를 골라 주세요';
 
+  /// 통화를 읽지 못해 여행 나라 통화([currency])로 골랐을 때의 안내.
+  static String currencyGuessedMessage(String currency) =>
+      '통화를 읽지 못해 여행 나라 통화($currency)로 골랐어요. 영수증 통화와 같은지 확인해 주세요';
+
   /// `다시 찍기`로 닫힐 때 돌려주는 값. 받는 쪽은 알림 대신 촬영을 다시 연다.
   static const String retakeResult = 'retake';
 
@@ -107,8 +111,12 @@ class _ReviewLine {
 class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
   ReceiptAddMode _mode = ReceiptAddMode.items;
 
-  /// 읽은 통화. 읽지 못했거나 지원하지 않는 통화면 사용자가 고를 때까지 null(추가를 막는다).
+  /// 읽은 통화. 읽지 못했거나 지원하지 않는 통화면 여행 기본 나라 통화로 두고, 여행도
+  /// 없으면 사용자가 고를 때까지 null(추가를 막는다).
   String? _currency;
+
+  /// 통화를 읽지 못해 여행 나라 통화로 골랐는지. 사용자가 통화를 고르면 false.
+  bool _currencyGuessed = false;
   late final List<_ReviewLine> _lines;
   bool _saving = false;
 
@@ -118,7 +126,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
   void initState() {
     super.initState();
     final read = _receipt.currency;
-    _currency = DutyFreeItem.currencies.contains(read) ? read : null;
+    if (DutyFreeItem.currencies.contains(read)) {
+      _currency = read;
+    } else {
+      final travel = ref.read(dutyFreeProvider).travel?.primary.currency;
+      _currency = DutyFreeItem.currencies.contains(travel) ? travel : null;
+      _currencyGuessed = _currency != null;
+    }
     _lines = [for (final l in _receipt.lines) _ReviewLine(l)];
     if (_lines.isEmpty) _mode = ReceiptAddMode.total;
   }
@@ -286,18 +300,28 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                       DropdownMenuItem(value: c, child: Text(c)),
                   ],
                   onChanged: (c) {
-                    if (c != null) setState(() => _currency = c);
+                    if (c == null) return;
+                    setState(() {
+                      _currency = c;
+                      _currencyGuessed = false;
+                    });
                   },
                 ),
               ],
             ),
           ),
-          if (currency == null)
+          if (currency == null || _currencyGuessed)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Text(
-                ReceiptReviewScreen.currencyNeededMessage,
-                key: const ValueKey('receipt-currency-needed'),
+                currency == null
+                    ? ReceiptReviewScreen.currencyNeededMessage
+                    : ReceiptReviewScreen.currencyGuessedMessage(currency),
+                key: ValueKey(
+                  currency == null
+                      ? 'receipt-currency-needed'
+                      : 'receipt-currency-guessed',
+                ),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.warning,
                 ),

@@ -25,15 +25,28 @@ ButtonStyle dutyFreeSegmentStyle(BuildContext context) {
   );
 }
 
-/// 기준 줄: "한국 입국 기준 · 만 19세 이상"과 변경.
+/// 기준 줄: "일본 여행 · 11/30 귀국(일정) · 한국 입국 기준 · 만 19세 이상"과 변경
+/// (docs/mockups/duty-free.md 3절 1번). `변경`은 여행 정보 카드를 연다.
 class DutyFreeBasisRow extends StatelessWidget {
   const DutyFreeBasisRow({
     super.key,
+    required this.travelName,
+    required this.returnDate,
+    required this.returnFromSchedule,
     required this.country,
     required this.adult,
     required this.onChange,
   });
 
+  final String travelName;
+
+  /// 귀국일. 정하지 않았으면 null("귀국일 없음").
+  final DateTime? returnDate;
+
+  /// 귀국일을 일정에서 가져오는지("(일정)"을 붙인다).
+  final bool returnFromSchedule;
+
+  /// 입국 국가.
   final String country;
   final bool adult;
   final VoidCallback onChange;
@@ -42,6 +55,11 @@ class DutyFreeBasisRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final returnDate = this.returnDate;
+    final returnText = returnDate == null
+        ? '귀국일 없음'
+        : '${DutyFreeFormat.monthDay(returnDate)} 귀국'
+              '${returnFromSchedule ? '(일정)' : ''}';
     return Container(
       constraints: const BoxConstraints(minHeight: 52),
       decoration: BoxDecoration(
@@ -57,12 +75,16 @@ class DutyFreeBasisRow extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '$country 입국 기준',
+                    text: '$travelName 여행',
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: colorScheme.onSurface,
                     ),
                   ),
-                  TextSpan(text: ' · ${adult ? '만 19세 이상' : '만 19세 미만'}'),
+                  TextSpan(
+                    text:
+                        ' · $returnText · $country 입국 기준'
+                        ' · ${adult ? '만 19세 이상' : '만 19세 미만'}',
+                  ),
                 ],
               ),
               style: theme.textTheme.bodyMedium?.copyWith(

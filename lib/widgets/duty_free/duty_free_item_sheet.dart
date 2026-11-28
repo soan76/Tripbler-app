@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/duty_free/duty_free_item.dart';
 import '../../models/duty_free/duty_free_rules.dart';
+import '../../models/duty_free/duty_free_travel.dart';
 import '../../providers/duty_free/duty_free_provider.dart';
 import '../../utils/duty_free/duty_free_format.dart';
 import '../schedule/schedule_sheet_parts.dart';
@@ -59,7 +60,11 @@ class _DutyFreeItemSheetState extends ConsumerState<DutyFreeItemSheet> {
     super.initState();
     final item = widget.initial;
     _category = item?.category ?? DutyFreeCategory.general;
-    _currency = item?.currency ?? 'JPY';
+    // 새 물건의 통화는 여행의 기본 나라(처음 고른 나라)를 따른다.
+    _currency =
+        item?.currency ??
+        ref.read(dutyFreeProvider).travel?.primary.currency ??
+        TravelCountry.all.first.currency;
     _place = item?.place ?? PurchasePlace.local;
     _name = TextEditingController(text: item?.name ?? '');
     _quantity = TextEditingController(text: '${item?.quantity ?? 1}');
@@ -211,6 +216,13 @@ class _DutyFreeItemSheetState extends ConsumerState<DutyFreeItemSheet> {
       color: colorScheme.onSurfaceVariant,
     );
     final error = _saveError;
+    // 여러 나라 여행이면 "산 나라"를 고르는 칸을 둔다. 고르면 그 나라 통화로 바뀐다.
+    final countries = [
+      for (final code
+          in ref.watch(dutyFreeProvider.select((s) => s.travel?.countries)) ??
+              const <String>[])
+        ?TravelCountry.byCode(code),
+    ];
 
     return ScheduleSheetFrame(
       title: _editing ? '물건 수정' : '물건 추가',
@@ -304,6 +316,38 @@ class _DutyFreeItemSheetState extends ConsumerState<DutyFreeItemSheet> {
             },
           ),
         ),
+        if (countries.length > 1)
+          ScheduleSheetRow(
+            icon: Icons.public,
+            label: '산 나라',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<String>(
+                  key: const ValueKey('duty-free-bought-in'),
+                  showSelectedIcon: false,
+                  emptySelectionAllowed: true,
+                  style: dutyFreeSegmentStyle(context),
+                  segments: [
+                    for (final c in countries)
+                      ButtonSegment(
+                        value: c.currency,
+                        label: Text(c.name, textAlign: TextAlign.center),
+                      ),
+                  ],
+                  selected: {
+                    if (countries.any((c) => c.currency == _currency))
+                      _currency,
+                  },
+                  onSelectionChanged: (s) {
+                    if (s.isNotEmpty) setState(() => _currency = s.first);
+                  },
+                ),
+                const SizedBox(height: 4),
+                Text('고른 나라의 통화로 바뀌어요.', style: hint),
+              ],
+            ),
+          ),
         ScheduleSheetRow(
           icon: Icons.payments_outlined,
           label: '금액(합계)',

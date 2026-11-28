@@ -112,6 +112,39 @@ void main() {
     expect(r.lines.last.category, DutyFreeCategory.liquor);
   });
 
+  test('NT\$는 대만 달러로 읽고 금액 옆 元이 있어도 위안으로 보지 않는다', () {
+    final r = parser.parse([
+      'Taipei Shop',
+      'Pineapple Cake NT\$450',
+      'Tea NT\$ 1,200',
+      'Total NT\$1,650',
+      '1,650元',
+    ]);
+    expect(r.currency, 'TWD');
+    expect(r.total, 1650);
+    expect(r.lines.map((l) => l.name), ['Pineapple Cake', 'Tea']);
+    expect(r.lines.map((l) => l.amount), [450, 1200]);
+    // NT$ 없이 元만 있으면 위안일 수 있어 그대로 모름으로 둔다.
+    expect(parser.parse(['Shop', 'Tea 120元']).currency, isNull);
+    // NT 없는 $는 그대로 달러로 읽는다.
+    expect(parser.parse(['Shop', 'Bag \$20.00']).currency, 'USD');
+  });
+
+  test('฿·บาท는 태국 바트로 읽는다', () {
+    final r = parser.parse([
+      'Bangkok Mart',
+      'Thai Tea ฿120.00',
+      'Total ฿120.00',
+    ]);
+    expect(r.currency, 'THB');
+    expect(r.total, 120);
+    expect(r.lines.single.name, 'Thai Tea');
+    final baht = parser.parse(['Bangkok Mart', 'Snack 85 บาท']);
+    expect(baht.currency, 'THB');
+    expect(baht.lines.single.amount, 85);
+    expect(baht.lines.single.name, 'Snack');
+  });
+
   test('元·RMB·CNY가 있으면 ¥가 있어도 통화를 모름으로 둔다', () {
     for (final marker in [
       '合计 100元',
