@@ -111,6 +111,10 @@
   .dlg { position:absolute; left:24px; right:24px; top:28%; background:var(--s); border-radius:4px; padding:20px; z-index:21; }
   .dlg h4 { margin:0 0 10px; font-size:17px; overflow-wrap:anywhere; }
   .dlg ul { margin:0 0 16px; padding-left:18px; font-size:14px; color:var(--sv); line-height:1.6; }
+  .dlg .pre { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:48px; margin:-4px 0 12px; font-size:14px; color:var(--on); }
+  .dlg .pre input { width:20px; height:20px; }
+  .dlg .pre small { flex-basis:100%; padding-left:28px; font-size:12px; color:var(--sv); }
+  .bar .ic[disabled] { opacity:.38; cursor:default; }
   .dlg .acts { display:flex; justify-content:flex-end; gap:8px; }
   .dlg .acts .btn { height:48px; padding:0 14px; border-radius:4px; color:var(--p); font-weight:500; }
   .dlg .acts .btn.danger { color:var(--err); }
@@ -148,6 +152,7 @@
       <li>서버 백업은 로그인해야 쓸 수 있고, 처음 백업할 때 일정 제목·장소·메모가 서버로 간다는 동의를 받습니다.</li>
       <li>복원할 때 지금 목록이나 보관함에 이미 있는 일정은 처음에 고르지 않고, 복원한 뒤에도 백업은 남습니다.</li>
       <li>삭제는 무엇이 지워지고 지금 일정에 어떤 영향이 있는지 확인창으로 알립니다.</li>
+      <li><b>일정 전체 삭제</b>: 보관함 아이콘 옆 휴지통. 지울 일정 수·기간과 백업에 없는 일정을 알려 주고, 그런 일정이 있으면 "지우기 전에 기기에 백업하기"가 기본으로 켜져 있습니다. 보관함과 백업은 지우지 않습니다.</li>
     </ul>
   </div>
 </div>
@@ -159,6 +164,7 @@ const P = {
   info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
   check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   history: 'M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
+  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   archive: 'M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4l16-.02V7z',
   phone: 'M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm-2 20h-4v-1h4v1zm3.25-3H6.75V4h10.5v14z',
   cloud: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z',
@@ -264,7 +270,7 @@ function render() {
 const bar = (title, backAct, right = '') => `<div class="bar">${backAct ? `<button class="btn ic" data-act="${backAct}" aria-label="뒤로 가기">${ic('back')}</button>` : ''}<span class="ttl">${title}</span>${right}</div>`;
 
 function scheduleView() {
-  const right = `<button class="btn ic" data-act="toArchive" aria-label="보관함">${ic('archive')}</button><button class="btn ic" data-act="toBackup" aria-label="백업">${ic('history')}</button>`;
+  const right = `<button class="btn ic" data-act="toArchive" aria-label="보관함">${ic('archive')}</button><button class="btn ic" data-act="askClearAll" aria-label="일정 전체 삭제" ${st.items.length && !st.failed ? '' : 'disabled'}>${ic('trash')}</button><button class="btn ic" data-act="toBackup" aria-label="백업">${ic('history')}</button>`;
   let h = bar('일정', '', right) + '<div class="content">';
   if (st.failed) return h + `<div class="msg">일정을 불러오지 못했어요<br><button class="btn outline" data-act="retryLoad">다시 시도</button></div></div>`;
   const notice = hasUnread();
@@ -344,10 +350,35 @@ function sheetHtml() {
   return `<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-label="${esc(x.title)}"><div class="sh-t">${esc(x.title)}</div><div class="sh-s">${info}</div><div class="sh-f">${btns}</div></div>`;
 }
 
+// 일정 전체 삭제: 지울 일정과 영향, 백업에 없는 일정이 있으면 "지우기 전에 기기에 백업"을 기본으로 켠다
+function askClearAll() {
+  const list = byTime(st.items), n = list.length;
+  const allB = [...st.backups.device, ...st.backups.server].filter((b) => b.status === 'ok');
+  const notBacked = list.filter((x) => !allB.some((b) => b.items.some(sameAs(x))));
+  const full = manualOf('device').length >= MAX, oldest = full ? byNew(manualOf('device')).at(-1) : null;
+  const lines = [
+    `지금 일정 <b>${n}개</b>(${list[0].date === list[n - 1].date ? dateLabel(list[0].date) : `${dateLabel(list[0].date)} ~ ${dateLabel(list[n - 1].date)}`})가 타임라인에서 모두 지워져요.`,
+    '보관함과 백업은 그대로예요.',
+    notBacked.length ? `<span class="bad">백업에 없는 일정 ${notBacked.length}개(${notBacked.slice(0, 2).map((x) => esc(x.title)).join(', ')}${notBacked.length > 2 ? ' 등' : ''})는 백업하지 않으면 되살릴 수 없어요.</span>` : '모든 일정이 백업에 있어 백업에서 되살릴 수 있어요.',
+    '삭제한 일정은 되돌릴 수 없어요.',
+  ];
+  const extra = `<label class="pre"><input type="checkbox" id="preBackup"${notBacked.length ? ' checked' : ''}> 지우기 전에 기기에 백업하기${oldest ? `<small>직접 백업이 ${MAX}개라 가장 오래된 백업(${stamp(oldest.at)})이 지워져요.</small>` : ''}</label>`;
+  st.dialog = { title: '일정을 모두 삭제할까요?', lines, ok: `${n}개 모두 삭제`, danger: true, extra, fn: () => {
+    const pre = st.preBackup;
+    if (pre) {
+      if (oldest) st.backups.device = st.backups.device.filter((y) => y !== oldest);
+      st.backups.device.push(B('n' + Date.now(), Date.now(), 'manual', st.items.map((x) => ({ ...x }))));
+    }
+    st.items = [];
+    toast(pre ? `일정 ${n}개를 지웠어요 · 기기 백업에서 되살릴 수 있어요` : `일정 ${n}개를 지웠어요`);
+  } };
+  render();
+}
+
 // 확인창: 무엇이 지워지는지, 지금 일정에 어떤 영향이 있는지
 function dialogHtml() {
   const d = st.dialog;
-  return `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog"><h4>${d.title}</h4><ul>${d.lines.map((l) => `<li>${l}</li>`).join('')}</ul><div class="acts"><button class="btn" data-act="dlgNo">취소</button><button class="btn${d.danger ? ' danger' : ''}" data-act="dlgYes">${d.ok}</button></div></div>`;
+  return `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog"><h4>${d.title}</h4><ul>${d.lines.map((l) => `<li>${l}</li>`).join('')}</ul>${d.extra || ''}<div class="acts"><button class="btn" data-act="dlgNo">취소</button><button class="btn${d.danger ? ' danger' : ''}" data-act="dlgYes">${d.ok}</button></div></div>`;
 }
 function confirm(title, lines, ok, fn, danger = true) { st.dialog = { title, lines, ok, fn, danger }; render(); }
 // 이 백업들을 지우면 더는 되살릴 수 없게 되는 일정(지금 일정·보관함·남는 백업 어디에도 없는 것)
@@ -367,7 +398,8 @@ function deleteLines(loc, list) {
   return lines;
 }
 
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(window._tt); window._tt = setTimeout(() => ($('toast').style.opacity = 0), 1800); }
+// 확인창 동작처럼 토스트 뒤에 화면을 다시 그려도 사라지지 않게, 다시 그린 다음에 띄운다
+function toast(msg) { setTimeout(() => { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(window._tt); window._tt = setTimeout(() => ($('toast').style.opacity = 0), 1800); }, 0); }
 function flash(ids) { st.hl = ids; setTimeout(() => { st.hl = []; }, 1700); }
 
 $('screen').addEventListener('click', (e) => {
@@ -451,7 +483,8 @@ $('screen').addEventListener('click', (e) => {
     toast(`일정 ${add.length}개를 되살렸어요 · 백업은 그대로 남아요`);
   }
   if (a === 'dlgNo') { st.dialog = null; render(); }
-  if (a === 'dlgYes') { const fn = st.dialog.fn; st.dialog = null; fn(); render(); }
+  if (a === 'askClearAll') { askClearAll(); return; }
+  if (a === 'dlgYes') { const pb = $('preBackup'); st.preBackup = !!(pb && pb.checked); const fn = st.dialog.fn; st.dialog = null; fn(); render(); }
 });
 $('scen').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) load(b.dataset.k); });
 $('small').onchange = () => $('phone').classList.toggle('small', $('small').checked);
