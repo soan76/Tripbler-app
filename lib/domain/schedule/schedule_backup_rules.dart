@@ -56,6 +56,7 @@ class ScheduleBackupRules {
             alarm: item.alarm,
             memo: item.memo,
             createdAt: item.createdAt,
+            isReturn: item.isReturn,
           ),
     ];
   }

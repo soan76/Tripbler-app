@@ -255,8 +255,36 @@ class _TimelineRow extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          item.title,
+        Text.rich(
+          TextSpan(
+            text: item.title,
+            children: [
+              // 귀국 일정: 제목 옆 "귀국" 꼬리표(docs/mockups/schedule.md 2-3절).
+              if (item.isReturn)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: DecoratedBox(
+                      key: const ValueKey('schedule-return-tag'),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '귀국',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           style: theme.textTheme.titleMedium?.copyWith(
             color: isPast ? muted : colorScheme.onSurface,
           ),
@@ -310,6 +338,7 @@ class _TimelineRow extends StatelessWidget {
     final semanticsLabel = [
       when,
       item.title,
+      if (item.isReturn) '귀국 일정',
       if (place != null) place.name,
       if (isPast) '지난 일정',
     ].join(', ');

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/schedule/schedule_return.dart';
 import '../../models/schedule/schedule_item.dart';
 import '../../providers/schedule/schedule_draft_provider.dart';
 import '../../providers/schedule/schedule_provider.dart';
@@ -219,6 +220,11 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     if (draft == null) return const SizedBox.shrink();
     final enabled = !draft.isSaving;
     final editing = draft.isEditing;
+    final others = ref
+        .watch(scheduleProvider.select((s) => s.items))
+        .where((i) => i.id != draft.editing?.id);
+    final hasOthers = others.isNotEmpty;
+    final otherReturn = ScheduleReturn.find(others);
     final failure = draft.saveFailed
         ? ScheduleEditorSheet.saveFailedMessage
         : draft.deleteFailed
@@ -279,6 +285,16 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
               onDate: enabled ? _draft.setDate : null,
               onTime: enabled ? _draft.setTime : null,
               timeWheelKey: _timeWheel,
+              returnDay: draft.isReturn ? draft.date : otherReturn?.startsAt,
+              // 첫 일정(다른 일정이 없을 때)에는 귀국 표시를 두지 않는다. 이미 켠 일정은 끌 수 있게 둔다.
+              returnToggle: hasOthers || draft.isReturn
+                  ? ScheduleReturnToggle(
+                      value: draft.isReturn,
+                      otherReturn: otherReturn,
+                      today: _now(),
+                      onChanged: enabled ? _draft.setReturn : null,
+                    )
+                  : null,
             ),
           ),
           ScheduleSheetRow(

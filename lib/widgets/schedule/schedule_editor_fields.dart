@@ -29,10 +29,18 @@ class ScheduleDateTimeField extends StatefulWidget {
     required this.onDate,
     required this.onTime,
     required this.timeWheelKey,
+    this.returnDay,
+    this.returnToggle,
   });
 
   final ScheduleDraft draft;
   final DateTime today;
+
+  /// 달력에 "귀국"을 표시할 날(작성 중인 일정이나 다른 귀국 일정의 날짜). 없으면 null.
+  final DateTime? returnDay;
+
+  /// 달력 아래에 두는 "이 날 귀국해요"([ScheduleReturnToggle]). 첫 일정에는 null.
+  final Widget? returnToggle;
 
   /// null이면 바꿀 수 없다(저장 중).
   final ValueChanged<DateTime>? onDate;
@@ -58,7 +66,10 @@ class _ScheduleDateTimeFieldState extends State<ScheduleDateTimeField> {
   Widget build(BuildContext context) {
     final draft = widget.draft;
     final enabled = widget.onDate != null;
-    final dateLabel = ScheduleLabels.date(draft.date, today: widget.today);
+    final dateLabel =
+        '${ScheduleLabels.date(draft.date, today: widget.today)}'
+        '${draft.isReturn ? ' · 귀국' : ''}';
+    final returnToggle = widget.returnToggle;
     final timeLabel = ScheduleLabels.time(draft.hour, draft.minute);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,10 +86,17 @@ class _ScheduleDateTimeFieldState extends State<ScheduleDateTimeField> {
         ),
         ScheduleFold(
           open: _dateOpen,
-          child: ScheduleCalendar(
-            selected: draft.date,
-            today: widget.today,
-            onSelected: widget.onDate,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ScheduleCalendar(
+                selected: draft.date,
+                today: widget.today,
+                onSelected: widget.onDate,
+                returnDay: widget.returnDay,
+              ),
+              ?returnToggle,
+            ],
           ),
         ),
         const SizedBox(height: 8),
@@ -318,4 +336,60 @@ Future<bool> confirmScheduleAction(
     },
   );
   return result ?? false;
+}
+
+/// 날짜 달력 아래의 "이 날 귀국해요"(docs/mockups/schedule.md 2-3절 "귀국 표시").
+///
+/// 두 번째 일정부터 보인다(카드가 정한다). 귀국 일정은 하나만이라, 다른 귀국 일정이
+/// 있으면 그 일정을 알리고 켜면 이 일정으로 바뀐다고 안내한다.
+class ScheduleReturnToggle extends StatelessWidget {
+  const ScheduleReturnToggle({
+    super.key,
+    required this.value,
+    required this.otherReturn,
+    required this.today,
+    required this.onChanged,
+  });
+
+  final bool value;
+
+  /// 지금 귀국 일정(작성 중인 일정이 아닌 것). 없으면 null.
+  final ScheduleItem? otherReturn;
+  final DateTime today;
+
+  /// null이면 바꿀 수 없다(저장 중).
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final other = otherReturn;
+    final note = value
+        ? '면세 화면의 귀국일이 이 일정 날짜를 따라요.'
+        : other != null
+        ? '지금 귀국 일정: ${other.title} · '
+              '${ScheduleLabels.date(other.startsAt, today: today)}. '
+              '고르면 이 일정으로 바뀌어요.'
+        : '면세 화면의 귀국일로 쓰여요. 귀국 일정은 하나만 둘 수 있어요.';
+    final onChanged = this.onChanged;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: theme.colorScheme.surfaceContainerHighest),
+          ),
+        ),
+        child: CheckboxListTile(
+          key: const ValueKey('schedule-return'),
+          value: value,
+          onChanged: onChanged == null ? null : (v) => onChanged(v ?? false),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('이 날 귀국해요'),
+          subtitle: Text(note),
+        ),
+      ),
+    );
+  }
 }
