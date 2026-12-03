@@ -22,7 +22,8 @@ class AccountDeletionDialog extends StatelessWidget {
         children: [
           const Text(
             '탈퇴 시 계정 정보가 소멸되며\n'
-            '복구가 불가능합니다.\n\n'
+            '복구가 불가능합니다.\n'
+            '서버에 백업한 일정도 함께 삭제돼요.\n\n'
             '정말로 탈퇴하시겠습니까?',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 16, height: 1.5),

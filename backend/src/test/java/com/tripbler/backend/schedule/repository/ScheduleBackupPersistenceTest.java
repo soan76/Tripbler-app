@@ -1,0 +1,115 @@
+package com.tripbler.backend.schedule.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tripbler.backend.auth.service.AccountDeletionService;
+import com.tripbler.backend.schedule.dto.ScheduleBackupCreateRequest;
+import com.tripbler.backend.schedule.service.ScheduleBackupService;
+import com.tripbler.backend.user.entity.User;
+import com.tripbler.backend.user.repository.UserRepository;
+
+// 실제 PostgreSQL로 테이블·FK·bytea·교체·탈퇴 삭제를 확인한다. 이 환경에서는 SPRING_DATASOURCE_PASSWORD가
+// 있어야 돈다(다른 DB 테스트와 같음). 암호화 키는 테스트마다 난수로 만든다.
+@SpringBootTest
+@Transactional
+class ScheduleBackupPersistenceTest {
+
+    private static final String PAYLOAD = "{\"version\":2,\"items\":[{\"title\":\"도쿄 스카이트리\"}],\"archived\":[]}";
+
+    @DynamicPropertySource
+    static void encryptionKey(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        String encoded = Base64.getEncoder().encodeToString(key);
+        registry.add("schedule-backup.encryption.keys", () -> "1:" + encoded);
+        registry.add("schedule-backup.encryption.active-key-version", () -> "1");
+    }
+
+    @Autowired
+    private ScheduleBackupService service;
+
+    @Autowired
+    private ScheduleBackupRepository backupRepository;
+
+    @Autowired
+    private ScheduleBackupConsentRepository consentRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AccountDeletionService accountDeletionService;
+
+    private String newUser() {
+        String unique = UUID.randomUUID().toString().substring(0, 8);
+        User user = userRepository.save(new User("backup-" + unique, "백업" + unique, "encoded-test-password"));
+        return String.valueOf(user.getId());
+    }
+
+    private ScheduleBackupService.CreateResult create(String subject) {
+        return service.create(subject, new ScheduleBackupCreateRequest(UUID.randomUUID(), 2, PAYLOAD, "iOS"));
+    }
+
+    @Test
+    void 저장한_원문을_그대로_내려받고_넷째_백업은_가장_오래된_것을_교체한다() {
+        String subject = newUser();
+        service.giveConsent(subject, 1);
+
+        UUID first = create(subject).response().backup().backupId();
+        create(subject);
+        create(subject);
+        ScheduleBackupService.CreateResult fourth = create(subject);
+
+        assertThat(fourth.response().replacedBackupId()).isEqualTo(first);
+        assertThat(service.list(subject).backups()).hasSize(3);
+        assertThat(service.get(subject, fourth.response().backup().backupId().toString()).payload())
+            .isEqualTo(PAYLOAD);
+    }
+
+    @Test
+    void 다른_사용자의_백업은_보이지_않는다() {
+        String owner = newUser();
+        String other = newUser();
+        service.giveConsent(owner, 1);
+        UUID backupId = create(owner).response().backup().backupId();
+
+        assertThat(service.list(other).backups()).isEmpty();
+        assertThat(backupRepository.findByUserIdAndPublicId(Long.valueOf(other), backupId)).isEmpty();
+    }
+
+    @Test
+    void 탈퇴하면_백업과_동의가_함께_지워진다() {
+        String subject = newUser();
+        service.giveConsent(subject, 1);
+        create(subject);
+
+        accountDeletionService.deleteAccount(Long.valueOf(subject));
+
+        assertThat(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(Long.valueOf(subject))).isEmpty();
+        assertThat(consentRepository.findById(Long.valueOf(subject))).isEmpty();
+    }
+
+    @Test
+    void 동의를_철회하면_백업이_모두_지워진다() {
+        String subject = newUser();
+        service.giveConsent(subject, 1);
+        create(subject);
+        create(subject);
+
+        service.withdrawConsent(subject);
+
+        assertThat(service.list(subject).backups()).isEmpty();
+        assertThat(service.getConsent(subject).consented()).isFalse();
+    }
+}

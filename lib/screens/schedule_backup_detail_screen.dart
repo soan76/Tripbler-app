@@ -6,16 +6,25 @@ import '../models/schedule/schedule_data.dart';
 import '../models/schedule/schedule_item.dart';
 import '../providers/schedule/schedule_backup_provider.dart';
 import '../providers/schedule/schedule_provider.dart';
+import '../providers/schedule/schedule_server_backup_provider.dart';
 import '../utils/schedule/schedule_labels.dart';
 
 /// 백업에서 고른 일정만 되살리는 화면(docs/mockups/schedule.md 4절 "복원").
 ///
 /// 지금 일정·보관함에 이미 있는 일정은 표시하고 처음엔 고르지 않는다. 고른 일정만 지금
 /// 타임라인에 더하고, 백업은 그대로 남는다. 일정을 불러오지 못한 상태에서는 되살리기를 막는다.
+/// 기기 백업과 서버 백업([server])이 같은 화면을 쓴다(4-1).
 class ScheduleBackupDetailScreen extends ConsumerStatefulWidget {
-  const ScheduleBackupDetailScreen({super.key, required this.entryId});
+  const ScheduleBackupDetailScreen({
+    super.key,
+    required this.entryId,
+    this.server = false,
+  });
 
   final String entryId;
+
+  /// 서버 백업이면 true([entryId]는 서버 backupId).
+  final bool server;
 
   static const String blockedLabel = '일정을 불러온 뒤에 되살릴 수 있어요';
 
@@ -23,6 +32,14 @@ class ScheduleBackupDetailScreen extends ConsumerStatefulWidget {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ScheduleBackupDetailScreen(entryId: entryId),
+        ),
+      );
+
+  static Future<void> openServer(BuildContext context, String backupId) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ScheduleBackupDetailScreen(entryId: backupId, server: true),
         ),
       );
 
@@ -37,21 +54,24 @@ class _ScheduleBackupDetailScreenState
   Set<String>? _selected;
   bool _restoring = false;
 
-  Set<String> _initialSelection(ScheduleBackupEntry entry, ScheduleData now) =>
-      {
-        for (final item in entry.items)
-          if (ScheduleBackupRules.match(now, item) == ScheduleRestoreMatch.none)
-            item.id,
-      };
+  Set<String> _initialSelection(List<ScheduleItem> items, ScheduleData now) => {
+    for (final item in items)
+      if (ScheduleBackupRules.match(now, item) == ScheduleRestoreMatch.none)
+        item.id,
+  };
 
   Future<void> _restore(Set<String> ids) async {
     setState(() => _restoring = true);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     try {
-      final count = await ref
-          .read(scheduleBackupProvider.notifier)
-          .restore(widget.entryId, ids);
+      final count = widget.server
+          ? await ref
+                .read(scheduleServerBackupProvider.notifier)
+                .restore(widget.entryId, ids)
+          : await ref
+                .read(scheduleBackupProvider.notifier)
+                .restore(widget.entryId, ids);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -68,31 +88,59 @@ class _ScheduleBackupDetailScreenState
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  _RestoreSource _deviceSource() {
     final entry = ref.watch(
       scheduleBackupProvider.select((s) => s.byId(widget.entryId)),
     );
+    return _RestoreSource(
+      label: '기기 백업',
+      savedAt: entry?.backup.savedAt,
+      read: entry?.read,
+      missingText: '이 백업이 없어요.',
+    );
+  }
+
+  _RestoreSource _serverSource() {
+    final entry = ref.watch(
+      scheduleServerBackupProvider.select((s) => s.byId(widget.entryId)),
+    );
+    return _RestoreSource(
+      label: '서버 백업',
+      savedAt: entry?.summary.createdAt,
+      read: entry?.read,
+      missingText: entry == null
+          ? '이 백업이 없어요.'
+          : entry.canRetry
+          ? '내용을 내려받지 못했어요.\n서버 백업 목록에서 다시 받기를 눌러 주세요.'
+          : '서버에서 내용을 읽을 수 없는 백업이에요.\n필요 없으면 목록에서 삭제할 수 있어요.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = widget.server ? _serverSource() : _deviceSource();
     final schedule = ref.watch(scheduleProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final note = theme.textTheme.bodyMedium?.copyWith(
       color: colorScheme.onSurfaceVariant,
     );
-    final title = entry == null
-        ? '기기 백업'
-        : '기기 백업 · ${ScheduleLabels.dateTime(entry.backup.savedAt)}';
+    final read = source.read;
+    final savedAt = source.savedAt;
+    final title = savedAt == null
+        ? source.label
+        : '${source.label} · ${ScheduleLabels.dateTime(savedAt)}';
 
-    if (entry == null || !entry.isReadable) {
+    if (read == null || read.status != ScheduleReadStatus.ok) {
       return Scaffold(
         appBar: AppBar(title: Text(title)),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Text(
-              entry == null
-                  ? '이 백업이 없어요.'
-                  : entry.read.status == ScheduleReadStatus.newerVersion
+              read == null
+                  ? source.missingText
+                  : read.status == ScheduleReadStatus.newerVersion
                   ? '새 버전 앱에서 만든 형식이라 이 버전에서는 읽을 수 없어요.\n앱을 업데이트하면 되살릴 수 있어요. 백업은 그대로 보관해요.'
                   : '내용이 손상돼 읽을 수 있는 일정이 없어요.\n필요 없으면 목록에서 삭제할 수 있어요.',
               textAlign: TextAlign.center,
@@ -104,8 +152,8 @@ class _ScheduleBackupDetailScreenState
     }
 
     final data = schedule.data;
-    final selected = _selected ??= _initialSelection(entry, data);
-    final items = [...entry.items]..sort(ScheduleItem.compare);
+    final selected = _selected ??= _initialSelection(read.data.items, data);
+    final items = [...read.data.items]..sort(ScheduleItem.compare);
     final duplicates = items
         .where(
           (i) =>
@@ -131,9 +179,9 @@ class _ScheduleBackupDetailScreenState
                 ),
                 if (duplicates > 0)
                   Text('이미 있는 일정 $duplicates개는 처음에 고르지 않았어요.', style: note),
-                if (entry.read.unreadable > 0)
+                if (read.unreadable > 0)
                   Text(
-                    '읽지 못한 항목 ${entry.read.unreadable}개는 되살릴 수 없어요.',
+                    '읽지 못한 항목 ${read.unreadable}개는 되살릴 수 없어요.',
                     style: note?.copyWith(color: colorScheme.error),
                   ),
               ],
@@ -258,4 +306,21 @@ class _PickRow extends StatelessWidget {
             ),
     );
   }
+}
+
+/// 되살릴 백업의 출처(기기 또는 서버)와 읽은 결과.
+class _RestoreSource {
+  const _RestoreSource({
+    required this.label,
+    required this.savedAt,
+    required this.read,
+    required this.missingText,
+  });
+
+  final String label;
+  final DateTime? savedAt;
+  final ScheduleReadResult? read;
+
+  /// [read]가 없을 때의 안내.
+  final String missingText;
 }

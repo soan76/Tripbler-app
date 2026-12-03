@@ -8,11 +8,13 @@ import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_alarm_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
+import 'package:tripbler/providers/schedule/schedule_server_backup_provider.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 
 import 'fake_auth_notifier.dart';
 import 'fake_place_api.dart';
 import 'fake_schedule_notifications.dart';
+import 'fake_schedule_server_backup_api.dart';
 import 'memory_schedule_storage.dart';
 
 /// 일정 화면 위젯 테스트에서 찾는 칸들.
@@ -44,6 +46,7 @@ Future<ScheduleScreenHarness> pumpScheduleScreen(
   Size size = const Size(400, 800),
   double textScale = 1,
   FakeScheduleNotifications? notifications,
+  FakeScheduleServerBackupApi? serverBackups,
 }) async {
   notifications ??= FakeScheduleNotifications();
   tester.view.physicalSize = size;
@@ -73,6 +76,10 @@ Future<ScheduleScreenHarness> pumpScheduleScreen(
       authProvider.overrideWith(FakeAuthNotifier.new),
       placeApiServiceProvider.overrideWithValue(places),
       authorizedRequestRunnerProvider.overrideWithValue(passThroughRunner),
+      // 서버 백업 탭을 열어도 실제 서버를 부르지 않는다.
+      scheduleServerBackupApiProvider.overrideWithValue(
+        serverBackups ?? FakeScheduleServerBackupApi(),
+      ),
     ],
   );
   await tester.pumpWidget(

@@ -75,6 +75,20 @@ class ApiConfig {
     return Uri.parse(baseUrl).replace(path: translationPhotoPath);
   }
 
+  /// 일정 서버 백업(로그인 필요, backend/docs/schedule-backup-api.md).
+  static const String scheduleBackupsPath = '/api/v1/schedule-backups';
+
+  static Uri get scheduleBackupsUri =>
+      Uri.parse(baseUrl).replace(path: scheduleBackupsPath);
+
+  static Uri get scheduleBackupConsentUri =>
+      Uri.parse(baseUrl).replace(path: '$scheduleBackupsPath/consent');
+
+  /// [backupId]는 서버가 준 UUID다. 경로 조각으로 넣어 인코딩한다.
+  static Uri scheduleBackupUri(String backupId) => Uri.parse(baseUrl).replace(
+    pathSegments: [...scheduleBackupsPath.split('/').skip(1), backupId],
+  );
+
   static const String placesPath = '/api/v1/places';
   static const String placesSearchPath = '$placesPath/search';
 

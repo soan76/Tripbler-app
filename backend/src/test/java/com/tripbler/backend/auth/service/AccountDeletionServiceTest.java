@@ -24,6 +24,8 @@ import com.tripbler.backend.auth.repository.PasswordResetVerificationRepository;
 import com.tripbler.backend.auth.repository.RefreshTokenRepository;
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
+import com.tripbler.backend.schedule.repository.ScheduleBackupConsentRepository;
+import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
 import com.tripbler.backend.user.entity.SocialAccount;
 import com.tripbler.backend.user.entity.SocialProvider;
 import com.tripbler.backend.user.entity.User;
@@ -51,6 +53,12 @@ class AccountDeletionServiceTest {
 
     @Mock
     private FindIdVerificationRepository findIdVerificationRepository;
+
+    @Mock
+    private ScheduleBackupRepository scheduleBackupRepository;
+
+    @Mock
+    private ScheduleBackupConsentRepository scheduleBackupConsentRepository;
 
     @InjectMocks
     private AccountDeletionService accountDeletionService;
@@ -127,6 +135,19 @@ class AccountDeletionServiceTest {
 
         verify(
             socialAccountRepository
+        ).deleteAllByUserId(
+            userId
+        );
+
+        // 일정 서버 백업과 전송 동의 기록도 지운다.
+        verify(
+            scheduleBackupRepository
+        ).deleteAllByUserId(
+            userId
+        );
+
+        verify(
+            scheduleBackupConsentRepository
         ).deleteAllByUserId(
             userId
         );
