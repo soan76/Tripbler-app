@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/schedule/schedule_item.dart';
+import '../providers/schedule/schedule_alarm_provider.dart';
 import '../providers/schedule/schedule_backup_provider.dart';
 import '../providers/schedule/schedule_provider.dart';
+import '../widgets/schedule/schedule_alarm_field.dart';
 import '../widgets/schedule/schedule_editor_sheet.dart';
 import '../widgets/schedule/schedule_timeline.dart';
 import 'schedule_backup_screen.dart';
@@ -112,12 +114,19 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final unread = ref.watch(
       scheduleBackupProvider.select((s) => s.hasUnseenAuto),
     );
+    final cancelFailed = ref.watch(
+      scheduleAlarmProvider.select((s) => s.cancelFailed),
+    );
     // 알림이 생기거나 사라져도 본문(타임라인)은 같은 자리의 같은 위젯으로 남아, 스크롤
     // 위치와 진행 중인 강조가 그대로다.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (unread) _UnreadNotice(onOpen: _openUnread, onClose: _closeUnread),
+        if (cancelFailed)
+          ScheduleAlarmCancelNotice(
+            onRetry: ref.read(scheduleAlarmProvider.notifier).retry,
+          ),
         Expanded(key: const ValueKey('schedule-body'), child: _body(context)),
       ],
     );
@@ -140,6 +149,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
           highlightId: _highlightId,
           highlight: _highlight,
           bottomPadding: ScheduleScreen.bottomMenuClearance,
+          alarmNotes: {
+            for (final MapEntry(:key, :value)
+                in ref.watch(scheduleAlarmProvider).statuses.entries)
+              if (ScheduleAlarmField.timelineNote(value) case final note?)
+                key: note,
+          },
           onOpen: _edit,
           onAdd: _add,
           onMove: _move,

@@ -23,12 +23,15 @@ val googleMapsAndroidApiKey =
 
 android {
     namespace = "com.example.tripbler"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23은 compileSdk 37 이상을 요구한다(Flutter 기본값은 36).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        // flutter_local_notifications의 예약 알림이 쓰는 java.time을 옛 Android에서도 쓰게 한다.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -65,6 +68,7 @@ flutter {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")

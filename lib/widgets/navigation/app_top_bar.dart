@@ -64,15 +64,20 @@ class AppTopBar extends StatelessWidget {
               ),
             )
           else ...[
-            // 일반 화면 제목. 가운데를 지키면서 양옆 버튼(왼쪽 메뉴 56, 오른쪽 동작)과 겹치지 않게
-            // 더 넓은 쪽만큼 양옆을 비우고, 넘치면 말줄임한다(폭 320·큰 글자).
+            // 동작이 세 개면 양옆의 실제 너비만 비워 작은 화면에서도 제목을 읽게 한다.
+            // 나머지는 기존처럼 화면 가운데를 유지한다.
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: math.max(
-                  _menuWidth,
-                  _actionsInset + _actionWidth * actions.length,
-                ),
-              ),
+              padding: actions.length >= 3
+                  ? EdgeInsets.only(
+                      left: _menuWidth,
+                      right: _actionsInset + _actionWidth * actions.length,
+                    )
+                  : EdgeInsets.symmetric(
+                      horizontal: math.max(
+                        _menuWidth,
+                        _actionsInset + _actionWidth * actions.length,
+                      ),
+                    ),
               child: Text(
                 title,
                 maxLines: 1,

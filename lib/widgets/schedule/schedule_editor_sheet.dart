@@ -8,7 +8,7 @@ import '../../providers/schedule/schedule_draft_provider.dart';
 import '../../providers/schedule/schedule_provider.dart';
 import '../../screens/place_picker_screen.dart';
 import 'schedule_editor_fields.dart';
-import 'schedule_pickers.dart';
+import 'schedule_editor_alarm.dart';
 import 'schedule_sheet_parts.dart';
 import 'schedule_time_wheel.dart';
 
@@ -27,7 +27,6 @@ class ScheduleEditorSheet extends ConsumerStatefulWidget {
   static const String deleteFailedMessage = '삭제하지 못했어요. 다시 시도해 주세요';
   static const String archiveFailedMessage = '보관함으로 옮기지 못했어요. 다시 시도해 주세요';
   static const String alarmPassedMessage = ScheduleAlarmField.passedMessage;
-  static const String alarmNotSentMessage = ScheduleAlarmField.notSentMessage;
   static const String discardQuestion = '작성 중인 내용을 버릴까요?';
   static const String discardEditQuestion = '수정한 내용을 버릴까요?';
   static const String deleteQuestion = '이 일정을 삭제할까요?';
@@ -195,15 +194,6 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
       );
   }
 
-  Future<void> _pickAlarm(ScheduleDraft draft) async {
-    _flushTime();
-    final alarm = await SchedulePickers.pickAlarm(
-      context,
-      selected: draft.alarm,
-    );
-    if (alarm != null) _draft.setAlarm(alarm);
-  }
-
   /// 지도에서 장소를 고른다. 닫기·뒤로 가기로 돌아오면 장소는 그대로다.
   Future<void> _pickPlace() async {
     FocusScope.of(context).unfocus();
@@ -311,10 +301,9 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
           ScheduleSheetRow(
             icon: Icons.notifications_none,
             label: '알림',
-            child: ScheduleAlarmField(
-              alarm: draft.alarm,
-              isPassed: draft.isAlarmPassed(_now()),
-              onPressed: enabled ? () => _pickAlarm(draft) : null,
+            child: ScheduleEditorAlarm(
+              enabled: enabled,
+              beforePick: _flushTime,
             ),
           ),
           ScheduleSheetRow(

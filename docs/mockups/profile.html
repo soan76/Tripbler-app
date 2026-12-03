@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripbler · 프로필 목업</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; background:#eeede9; color:#191c20; font-family:'Malgun Gothic',system-ui,sans-serif; }
+button,input,select { font:inherit; }
+button,a,select { -webkit-tap-highlight-color:transparent; }
+button { cursor:pointer; }
+button:disabled { cursor:default; opacity:.45; }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid #0061a4; outline-offset:3px; }
+.layout { max-width:1000px; margin:auto; padding:48px 24px; display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:64px; }
+.intro { padding-top:30px; }
+.eyebrow { font-size:12px; letter-spacing:.16em; font-weight:700; color:#52657a; }
+h1 { margin:20px 0; font-size:36px; letter-spacing:-.05em; line-height:1.4; }
+.intro p { font-size:14px; color:#58616b; line-height:1.85; }
+.notes { border-block:1px solid #c9cdd0; padding:16px 0; margin:28px 0; }
+.notes p { margin:12px 0; }
+.notes b { color:#0061a4; margin-right:12px; }
+.controls { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; align-items:center; font-size:13px; }
+.controls button,.controls select { min-height:44px; border:1px solid #73777f; border-radius:4px; padding:8px 12px; background:transparent; color:#33465a; }
+.phone { --s:#f8f9ff; --on:#191c20; --sub:#43474e; --line:#c3c7cf; --p:#0061a4; --pc:#d1e4ff; --avatar:#e1e2e8; --err:#ba1a1a; background:var(--s); color:var(--on); border:1px solid #b7bdc6; box-shadow:0 18px 55px #26344214; }
+.phone.dark { --s:#111418; --on:#e1e2e8; --sub:#c3c7cf; --line:#43474e; --p:#9ecaff; --pc:#00497d; --avatar:#33363b; --err:#ffb4ab; }
+.status { padding:10px 20px 0; height:32px; display:flex; justify-content:space-between; font-size:11px; font-weight:700; }
+.bar { height:56px; display:flex; align-items:center; padding:0 8px; gap:4px; }
+.bar h2 { margin:0; font-size:22px; font-weight:500; }
+.icon { width:48px; height:48px; border:0; background:none; color:inherit; font-size:24px; }
+.content { padding:24px 20px; }
+.identity { text-align:center; padding-bottom:32px; }
+.avatar-wrap { position:relative; width:96px; height:96px; margin:0 auto 16px; }
+.avatar { width:96px; height:96px; background:var(--avatar); border-radius:50%; display:grid; place-items:center; overflow:hidden; color:var(--sub); }
+.avatar svg { width:58px; height:58px; fill:currentColor; }
+.avatar img { width:100%; height:100%; object-fit:cover; }
+.camera { position:absolute; right:-2px; bottom:-2px; width:44px; height:44px; border-radius:50%; border:0; background:var(--pc); color:var(--on); display:grid; place-items:center; }
+.camera svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.7; }
+.name-row { display:flex; align-items:center; justify-content:center; padding-left:30px; }
+#name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:22px; font-weight:600; }
+.edit { width:30px; height:30px; flex-shrink:0; border:0; background:none; color:var(--sub); font-size:21px; }
+.login-id { margin-top:4px; font-size:14px; color:var(--sub); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.section { border-top:1px solid var(--line); padding:24px 0; }
+.section h3 { font-size:16px; font-weight:600; margin:0 0 8px; }
+.row { min-height:64px; display:flex; align-items:center; gap:12px; width:100%; border:0; padding:8px 0; background:none; color:inherit; text-align:left; }
+.copy { flex:1; min-width:0; font-size:16px; }
+.sub { display:block; color:var(--sub); font-size:14px; line-height:1.6; margin-top:4px; }
+.chevron { color:var(--sub); font-size:24px; }
+.outline { padding:8px 14px; min-height:40px; border:1px solid var(--sub); border-radius:4px; background:none; color:var(--p); flex-shrink:0; font-size:14px; }
+a.row { text-decoration:none; }
+.account-actions { border-top:1px solid var(--line); padding-top:24px; display:grid; gap:8px; }
+.account-actions button { border:0; background:none; color:var(--p); min-height:48px; font-size:16px; }
+.account-actions .danger { color:var(--err); }
+.caption { text-align:center; color:#68717b; font-size:12px; }
+dialog { background:var(--s); color:var(--on); border:1px solid var(--line); border-radius:4px; padding:24px; width:min(350px,calc(100vw - 32px)); max-height:85dvh; }
+dialog::backdrop { background:#10182080; }
+dialog h3 { margin:0 0 20px; font-size:22px; }
+dialog p { font-size:14px; line-height:1.7; }
+dialog label { display:block; font-size:13px; color:var(--sub); margin-bottom:8px; }
+dialog input { width:100%; padding:14px 12px; border:1px solid var(--sub); border-radius:4px; background:none; color:inherit; }
+.actions { display:flex; justify-content:flex-end; gap:12px; margin-top:24px; }
+.actions button { border:0; background:none; color:var(--p); border-radius:4px; min-height:44px; padding:8px 18px; }
+.actions .primary { background:var(--pc); color:var(--on); }
+.error { color:var(--err); min-height:22px; font-size:13px; margin-top:8px; }
+.sheet button { display:block; width:100%; min-height:52px; text-align:left; border:0; color:inherit; background:none; }
+.sheet button[hidden] { display:none; }
+.deletion { text-align:center; }
+.deletion .actions button { flex:1; border-radius:8px; color:white; font-weight:600; }
+.deletion .cancel { background:#afafab; }
+.deletion .confirm { background:#ee7234; }
+#feedback { color:#33465a; font-size:13px; line-height:1.8; min-height:48px; margin-top:20px; }
+@media(max-width:760px) { .layout { grid-template-columns:minmax(0,390px); justify-content:center; padding:24px 16px; gap:24px; } .intro { padding:0; } h1 { font-size:28px; } }
+@media(max-width:360px) { .layout { padding:16px 8px; } .content { padding:24px 16px; } .outline { padding:8px 10px; } }
+</style>
+</head>
+<body>
+<main class="layout">
+  <section class="intro">
+    <span class="eyebrow">TRIPBLER / PROFILE</span>
+    <h1>내 정보와 계정 관리를<br>한 화면에서.</h1>
+    <p>현재 앱의 ‘사용자’ 화면을 재현한 목업입니다.<br>프로필 편집과 계정 메뉴를 눌러 보세요.</p>
+    <div class="notes">
+      <p><b>01</b>사진, 닉네임, 아이디를 상단에 모았습니다.</p>
+      <p><b>02</b>계정 → 앱 → 로그아웃·탈퇴 순서를 유지합니다.</p>
+      <p><b>03</b>예시 계정이며 실제 인증·변경·탈퇴는 실행하지 않습니다.</p>
+    </div>
+    <div class="controls"><button id="theme" aria-pressed="false">다크 모드</button><button id="longName">긴 이름 보기</button><button id="reset">초기화</button></div>
+    <div class="controls"><label for="socialState">Google 상태</label><select id="socialState"><option value="linked">연동됨</option><option value="unlinked">연동 안 됨</option><option value="loading">확인 중</option></select></div>
+    <div class="controls"><label><input type="checkbox" id="fail"> 닉네임 저장 실패 예시</label></div>
+    <p>닉네임은 1~20자, 저장 시 1초 대기를 재현합니다.<br>선택한 사진은 이 페이지에서만 미리 보며 업로드하지 않습니다.<br>설정 항목은 기존 설정 HTML 목업으로 연결됩니다.</p>
+    <div id="feedback" role="status" aria-live="polite"></div>
+  </section>
+  <section aria-label="프로필 화면 미리보기">
+    <div id="phone" class="phone">
+      <div class="status" aria-hidden="true"><span>9:41</span><span>● ▰</span></div>
+      <header class="bar"><button id="back" class="icon" aria-label="뒤로가기">←</button><h2>사용자</h2></header>
+      <div class="content">
+        <section class="identity" aria-label="내 정보">
+          <div class="avatar-wrap"><div class="avatar" id="avatar"></div><button id="photo" class="camera" aria-label="프로필 이미지 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5l2-3h4l2 3h5v15H3z"/><circle cx="12" cy="13" r="4"/></svg></button></div>
+          <div class="name-row"><span id="name">여행하는 하루</span><button id="edit" class="edit" aria-label="닉네임 변경">✎</button></div>
+          <div class="login-id">@tripbler_demo</div>
+        </section>
+        <section class="section"><h3>계정</h3>
+          <button id="password" class="row"><span class="copy">비밀번호<span class="sub">비밀번호 변경</span></span><span class="chevron" aria-hidden="true">›</span></button>
+          <div class="row"><span class="copy">연동된 계정<span id="socialText" class="sub">Google · 연동됨</span></span><button id="social" class="outline">연동 해제</button></div>
+        </section>
+        <section class="section"><h3>앱</h3><a href="settings.html" class="row"><span class="copy">설정</span><span class="chevron" aria-hidden="true">›</span></a></section>
+        <div class="account-actions"><button id="logout">로그아웃</button><button id="delete" class="danger">계정 탈퇴</button></div>
+      </div>
+      <dialog id="nicknameDialog" aria-labelledby="nicknameTitle"><form id="nicknameForm">
+        <h3 id="nicknameTitle">닉네임 변경</h3><label for="nickname">닉네임</label><input id="nickname" maxlength="20" placeholder="변경할 닉네임을 입력하세요." aria-describedby="nicknameError">
+        <div id="nicknameError" class="error" role="alert"></div><div class="actions"><button type="button" id="nicknameCancel">취소</button><button id="nicknameSave" class="primary">확인</button></div>
+      </form></dialog>
+      <dialog id="photoDialog" class="sheet" aria-label="프로필 사진 메뉴"><button id="changePhoto">사진 변경</button><button id="deletePhoto" hidden>사진 삭제</button><button data-close="photoDialog">닫기</button></dialog>
+      <dialog id="deleteDialog" class="deletion" aria-label="계정 탈퇴 확인"><p>탈퇴 시 계정 정보가 소멸되며<br>복구가 불가능합니다.<br><br>정말로 탈퇴하시겠습니까?</p><div class="actions"><button class="cancel" data-close="deleteDialog">취소</button><button id="confirmDelete" class="confirm">탈퇴</button></div></dialog>
+      <dialog id="loadingDialog" aria-label="계정 탈퇴 처리"><p role="status">계정 탈퇴 처리 중...</p></dialog>
+    </div>
+    <p class="caption">현재 코드 기준 · 예시 계정 · 새로고침 시 초기화</p>
+  </section>
+</main>
+<input type="file" id="file" accept="image/*" hidden>
+<script>
+const $ = id => document.getElementById(id);
+const defaultAvatar = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M3 22v-3c0-5 18-5 18 0v3z"/></svg>';
+let photoUrl = null, busy = false, timer = null;
+function feedback(text) { $('feedback').textContent = text; }
+function clearPhoto() { if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = null; $('avatar').innerHTML = defaultAvatar; }
+function social() { const state = $('socialState').value; $('socialText').textContent = 'Google · ' + (state === 'linked' ? '연동됨' : state === 'loading' ? '확인 중...' : '연동 안 됨'); $('social').textContent = state === 'linked' ? '연동 해제' : '연동'; $('social').disabled = state === 'loading'; }
+function setBusy(value) { busy = value; ['nickname','nicknameCancel','nicknameSave'].forEach(id => $(id).disabled = value); $('nicknameSave').textContent = value ? '저장 중...' : '확인'; }
+$('edit').onclick = () => { $('nickname').value = $('name').textContent; $('nicknameError').textContent = ''; $('nickname').removeAttribute('aria-invalid'); $('nicknameDialog').showModal(); $('nickname').focus(); };
+$('nicknameCancel').onclick = () => $('nicknameDialog').close();
+$('nicknameDialog').addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+$('nicknameForm').onsubmit = event => {
+  event.preventDefault(); if (busy) return;
+  const value = $('nickname').value.trim();
+  if (!value || value.length > 20) { $('nicknameError').textContent = !value ? '닉네임을 입력해 주세요.' : '닉네임은 1자 이상 20자 이하여야 합니다.'; $('nickname').setAttribute('aria-invalid','true'); return; }
+  $('nicknameError').textContent = ''; $('nickname').removeAttribute('aria-invalid'); setBusy(true);
+  const fail = $('fail').checked;
+  timer = setTimeout(() => { setBusy(false); if (fail) { $('nicknameError').textContent = '닉네임 변경에 실패했습니다. 다시 시도해 주세요.'; return; } $('name').textContent = value; $('nicknameDialog').close(); feedback('목업: 닉네임이 변경되었습니다.'); },1000);
+};
+$('photo').onclick = () => { $('deletePhoto').hidden = !photoUrl; $('photoDialog').showModal(); };
+$('changePhoto').onclick = () => { $('photoDialog').close(); $('file').click(); };
+$('file').onchange = () => {
+  const file = $('file').files[0]; if (!file) return;
+  if (!file.type.startsWith('image/')) { feedback('이미지 파일을 선택해 주세요.'); $('file').value = ''; return; }
+  const next = URL.createObjectURL(file); const img = new Image(); img.alt = '선택한 프로필 사진';
+  img.onload = () => { clearPhoto(); photoUrl = next; $('avatar').replaceChildren(img); feedback('목업: 선택한 사진을 표시했습니다. 서버로 전송하지 않습니다.'); };
+  img.onerror = () => { URL.revokeObjectURL(next); feedback('이미지를 표시할 수 없습니다. 기존 사진을 유지합니다.'); };
+  img.src = next; $('file').value = '';
+};
+$('deletePhoto').onclick = () => { clearPhoto(); $('photoDialog').close(); feedback('목업: 프로필 사진을 삭제했습니다.'); };
+$('socialState').onchange = social;
+$('social').onclick = () => { $('socialState').value = $('socialState').value === 'linked' ? 'unlinked' : 'linked'; social(); feedback('목업의 Google 연동 표시만 변경했습니다.'); };
+$('password').onclick = () => feedback('앱에서는 비밀번호 찾기·변경 화면으로 이동합니다. 이 목업에는 해당 화면이 포함되지 않습니다.');
+$('back').onclick = () => feedback('앱에서는 이전 화면으로 돌아갑니다. 이 파일은 프로필 단독 목업입니다.');
+$('logout').onclick = () => feedback('목업: 로그아웃 동작을 선택했습니다. 실제 인증 상태는 변경되지 않습니다.');
+$('delete').onclick = () => $('deleteDialog').showModal();
+$('loadingDialog').addEventListener('cancel',event => event.preventDefault());
+$('confirmDelete').onclick = () => { $('deleteDialog').close(); $('loadingDialog').showModal(); timer = setTimeout(() => { $('loadingDialog').close(); feedback('목업: 탈퇴 완료 흐름을 확인했습니다. 실제 계정은 삭제되지 않았습니다.'); },2000); };
+document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
+$('theme').onclick = () => { const dark = $('phone').classList.toggle('dark'); $('theme').setAttribute('aria-pressed',String(dark)); $('theme').textContent = dark ? '라이트 모드' : '다크 모드'; };
+$('longName').onclick = () => $('name').textContent = '아주아주긴이름으로여행하는트리블러사용자';
+$('reset').onclick = () => { clearTimeout(timer); setBusy(false); clearPhoto(); $('name').textContent = '여행하는 하루'; $('socialState').value = 'linked'; social(); $('fail').checked = false; $('phone').classList.remove('dark'); $('theme').setAttribute('aria-pressed','false'); $('theme').textContent = '다크 모드'; feedback(''); };
+window.addEventListener('pagehide',() => { clearTimeout(timer); if (photoUrl) URL.revokeObjectURL(photoUrl); });
+clearPhoto(); social();
+</script>
+</body>
+</html>

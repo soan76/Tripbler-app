@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripbler · 설정 목업</title>
+<style>
+* { box-sizing: border-box; }
+:root { font-family: 'Malgun Gothic', system-ui, sans-serif; color: #191c20; background: #eeede9; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid #0061a4; outline-offset: 3px; }
+.layout { max-width: 1000px; margin: auto; padding: 56px 24px; display: grid; grid-template-columns: 1fr 390px; gap: 72px; align-items: start; }
+.intro { padding-top: 28px; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .16em; color: #52657a; }
+h1 { font-size: 36px; line-height: 1.35; letter-spacing: -.05em; margin: 20px 0; }
+.intro p { line-height: 1.85; color: #58616b; font-size: 14px; }
+.notes { margin: 32px 0; padding: 20px 0; border-top: 1px solid #c9cdd0; border-bottom: 1px solid #c9cdd0; }
+.notes div { display: flex; gap: 16px; margin: 14px 0; font-size: 13px; line-height: 1.7; }
+.notes b { color: #0061a4; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.controls button { padding: 10px 14px; background: transparent; border: 1px solid #73777f; border-radius: 4px; color: #33465a; }
+.phone { --s:#f8f9ff; --on:#191c20; --sub:#43474e; --line:#c3c7cf; --p:#0061a4; --pc:#d1e4ff; background: var(--s); color: var(--on); border: 1px solid #b7bdc6; box-shadow: 0 18px 55px #26344214; min-height: 740px; position: relative; }
+.phone.dark { --s:#111418; --on:#e1e2e8; --sub:#c3c7cf; --line:#43474e; --p:#9ecaff; --pc:#00497d; }
+.status { height: 32px; padding: 10px 20px 0; display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
+.topbar { height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 4px; }
+.icon { border: 0; background: none; color: inherit; width: 48px; height: 48px; font-size: 26px; }
+h2 { font-size: 22px; margin: 0; }
+.content { padding: 16px 20px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 18px 0; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; min-height: 88px; }
+.row:last-child { border-bottom: 0; }
+.copy { flex: 1; min-width: 0; }
+.title { display: block; font-size: 17px; font-weight: 700; }
+.subtitle { display: block; font-size: 13px; margin-top: 6px; color: var(--sub); line-height: 1.6; overflow-wrap: anywhere; }
+.chevron { color: var(--sub); font-size: 24px; }
+.switch { width: 52px; height: 32px; border: 2px solid var(--sub); border-radius: 20px; background: var(--line); padding: 3px; flex-shrink: 0; }
+.switch span { display: grid; place-items: center; height: 22px; width: 22px; border-radius: 50%; background: var(--s); color: var(--on); font-size: 15px; }
+.switch[aria-checked="true"] { background: var(--p); border-color: var(--p); }
+.switch[aria-checked="true"] span { margin-left: 20px; }
+.home { width: 110px; height: 4px; border-radius: 8px; background: var(--on); position: absolute; bottom: 10px; left: calc(50% - 55px); }
+.caption { font-size: 12px; color: #68717b; text-align: center; margin-top: 16px; }
+dialog { background: var(--s); color: var(--on); border: 1px solid var(--line); border-radius: 4px; width: min(350px, calc(100vw - 32px)); padding: 24px; max-height: 85dvh; }
+dialog::backdrop { background: #10182080; }
+dialog h3 { margin: 0 0 18px; font-size: 20px; }
+dialog p { color: var(--sub); font-size: 13px; line-height: 1.7; }
+.option { display: flex; gap: 12px; align-items: center; min-height: 48px; font-size: 14px; }
+input { accent-color: var(--p); }
+.actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; }
+.actions button { min-height: 44px; border: 0; border-radius: 4px; padding: 0 14px; color: var(--p); background: transparent; }
+.actions .primary { background: var(--pc); }
+.locked { padding: 14px; background: var(--pc); font-size: 14px; }
+#notice { min-height: 48px; font-size: 13px; color: #33465a; line-height: 1.6; margin-top: 20px; }
+@media(max-width: 760px) { .layout { grid-template-columns: minmax(0,390px); justify-content: center; gap: 24px; padding: 24px 16px; } .intro { padding: 0; } h1 { font-size: 28px; } .notes { margin: 18px 0; } }
+@media(max-width: 360px) { .layout { padding: 16px 8px; } .content { padding: 16px; } .phone { min-height: 640px; } }
+</style>
+</head>
+<body>
+<main class="layout">
+  <section class="intro">
+    <span class="eyebrow">TRIPBLER / SETTINGS</span>
+    <h1>여행 도구의 설정을<br>한곳에서 간단하게.</h1>
+    <p>현재 앱의 네 가지 설정을 담은 화면 목업입니다.<br>목록을 누르거나 테마 스위치를 바꿔 보세요.</p>
+    <div class="notes">
+      <div><b>01</b><span>통화 목록과 자릿수는 현재 값을 함께 표시합니다.</span></div>
+      <div><b>02</b><span>자국 통화는 현재 KRW 고정입니다.<br>변경 기능은 아직 연결되어 있지 않습니다.</span></div>
+      <div><b>03</b><span>파란색 기반 테마와 4px 모서리를 따릅니다.<br>실제 Flutter 렌더링과는 차이가 있을 수 있습니다.</span></div>
+    </div>
+    <div class="controls"><button id="longList">긴 통화 목록 보기</button><button id="reset">초기화</button></div>
+    <p>예시 데이터 · 서버 연결 없음 · 새로고침하면 초기화<br>통화 편집창은 선택·완료·취소 흐름만 재현합니다.</p>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </section>
+  <section aria-label="설정 화면 미리보기">
+    <div class="phone" id="phone">
+      <div class="status" aria-hidden="true"><span>9:41</span><span>● ▰</span></div>
+      <header class="topbar"><button class="icon" id="back" aria-label="뒤로가기">←</button><h2>설정</h2></header>
+      <div class="content">
+        <button class="row" id="currencies"><span class="copy"><span class="title">화면의 통화</span><span class="subtitle" id="currencySummary"></span></span><span class="chevron" aria-hidden="true">›</span></button>
+        <button class="row" id="homeCurrency"><span class="copy"><span class="title">자국 통화</span><span class="subtitle">KRW</span></span><span class="chevron" aria-hidden="true">›</span></button>
+        <button class="row" id="decimal"><span class="copy"><span class="title">자릿수 제한</span><span class="subtitle" id="decimalSummary">자동 (통화 2자리 · 코인 5자리)</span></span><span class="chevron" aria-hidden="true">›</span></button>
+        <div class="row"><span class="copy title" id="themeLabel">라이트 / 다크 모드</span><button class="switch" id="theme" role="switch" aria-checked="false" aria-labelledby="themeLabel"><span aria-hidden="true">☀</span></button></div>
+      </div>
+      <div class="home" aria-hidden="true"></div>
+      <dialog id="decimalDialog" aria-labelledby="decimalTitle"><h3 id="decimalTitle">자릿수 제한</h3><div id="decimalOptions"></div><div class="actions"><button data-close="decimalDialog">취소</button></div></dialog>
+      <dialog id="currencyDialog" aria-labelledby="currencyTitle">
+        <h3 id="currencyTitle">화면의 통화</h3><p>목업 예시 목록입니다. 선택한 통화는 완료를 누르면 반영됩니다.</p>
+        <div class="locked">KRW · 기준 통화 · 고정</div><div id="currencyOptions"></div>
+        <div class="actions"><button data-close="currencyDialog">취소</button><button class="primary" id="applyCurrencies">완료</button></div>
+      </dialog>
+    </div>
+    <p class="caption">현재 구현 기준 · 라이트 / 다크 전환 가능</p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const autoLabel = '자동 (통화 2자리 · 코인 5자리)';
+// 서버의 지원 목록이 아닌 목업 전용 샘플이다.
+const samples = [['USD','미국 달러'],['JPY','일본 엔'],['EUR','유로'],['BTC','비트코인'],['ETH','이더리움'],['GBP','영국 파운드'],['CHF','스위스 프랑'],['CAD','캐나다 달러'],['AUD','호주 달러']];
+let selected = ['USD','JPY','EUR','BTC'];
+let decimals = -1;
+function summary() { const codes = ['KRW', ...selected]; $('currencySummary').textContent = `${codes.length}개 · ${codes.join(', ')}`; }
+function theme(dark) { $('phone').classList.toggle('dark',dark); $('theme').setAttribute('aria-checked',String(dark)); $('theme').firstElementChild.textContent = dark ? '☾' : '☀'; }
+$('theme').onclick = () => theme($('theme').getAttribute('aria-checked') !== 'true');
+$('decimal').onclick = () => {
+  $('decimalOptions').replaceChildren();
+  [-1,0,1,2,3,4,5,6].forEach(value => {
+    const label = document.createElement('label'); label.className = 'option';
+    const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'decimal'; radio.value = value; radio.checked = value === decimals;
+    radio.onchange = () => { decimals = value; $('decimalSummary').textContent = value === -1 ? autoLabel : String(value); $('decimalDialog').close(); };
+    label.append(radio, document.createTextNode(value === -1 ? autoLabel : String(value))); $('decimalOptions').append(label);
+  });
+  $('decimalDialog').showModal();
+};
+$('currencies').onclick = () => {
+  $('currencyOptions').replaceChildren();
+  samples.forEach(([code,name]) => {
+    const label = document.createElement('label'); label.className = 'option';
+    const check = document.createElement('input'); check.type = 'checkbox'; check.value = code; check.checked = selected.includes(code);
+    label.append(check,document.createTextNode(`${code} · ${name}`)); $('currencyOptions').append(label);
+  });
+  $('currencyDialog').showModal();
+};
+$('applyCurrencies').onclick = () => { selected = [...$('currencyOptions').querySelectorAll('input:checked')].map(input => input.value); summary(); $('currencyDialog').close(); };
+document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
+$('homeCurrency').onclick = () => { $('notice').textContent = '자국 통화 변경은 현재 앱에서 미구현입니다. KRW를 유지합니다.'; };
+$('back').onclick = () => { $('notice').textContent = '앱에서는 이전 화면으로 돌아갑니다. 이 파일은 설정 화면만 담은 목업입니다.'; };
+$('longList').onclick = () => { selected = samples.map(([code]) => code); summary(); };
+$('reset').onclick = () => { selected = ['USD','JPY','EUR','BTC']; decimals = -1; $('decimalSummary').textContent = autoLabel; theme(false); summary(); $('notice').textContent = ''; };
+summary();
+</script>
+</body>
+</html>

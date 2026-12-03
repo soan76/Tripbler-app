@@ -96,6 +96,22 @@ enum ScheduleAlarm {
   }
 }
 
+/// 소리 또는 무음 진동. 실제 발송은 별도 기기 알림 서비스에서 처리한다.
+enum ScheduleAlarmMode {
+  sound('소리'),
+  vibration('진동');
+
+  const ScheduleAlarmMode(this.label);
+  final String label;
+
+  static ScheduleAlarmMode? tryParse(Object? value) {
+    for (final mode in values) {
+      if (mode.name == value) return mode;
+    }
+    return null;
+  }
+}
+
 /// 저장된 일정 하나.
 class ScheduleItem {
   const ScheduleItem({
@@ -107,6 +123,7 @@ class ScheduleItem {
     required this.createdAt,
     this.place,
     this.isReturn = false,
+    this.alarmMode = ScheduleAlarmMode.sound,
   });
 
   /// 글자(grapheme) 수 한도.
@@ -136,6 +153,7 @@ class ScheduleItem {
   final DateTime startsAt;
   final ScheduledPlace? place;
   final ScheduleAlarm alarm;
+  final ScheduleAlarmMode alarmMode;
 
   /// 0~[memoMaxLength]자.
   final String memo;
@@ -154,6 +172,7 @@ class ScheduleItem {
           startsAt: startsAt,
           place: place,
           alarm: alarm,
+          alarmMode: alarmMode,
           memo: memo,
           createdAt: createdAt,
           isReturn: value,
@@ -176,6 +195,7 @@ class ScheduleItem {
     'startsAt': startsAt.toIso8601String(),
     if (place != null) 'place': place!.toJson(),
     'alarm': alarm.name,
+    if (alarmMode != ScheduleAlarmMode.sound) 'alarmMode': alarmMode.name,
     'memo': memo,
     'createdAt': createdAt.toIso8601String(),
     if (isReturn) 'isReturn': true,
@@ -193,6 +213,11 @@ class ScheduleItem {
       json['alarm'] ?? ScheduleAlarm.none.name,
     );
     final rawPlace = json['place'];
+    // 모르는 방식(새 버전이 저장한 값 등)은 일정을 버리지 않고 소리로 읽는다.
+    // matchesJson이 원본과 다르다고 판단하므로 다시 저장하기 전에 원본이 보존된다.
+    final alarmMode =
+        ScheduleAlarmMode.tryParse(json['alarmMode']) ??
+        ScheduleAlarmMode.sound;
     final place = ScheduledPlace.tryParse(rawPlace);
     final isReturn = json['isReturn'] ?? false;
     if (id is! String || id.isEmpty) return null;
@@ -209,6 +234,7 @@ class ScheduleItem {
       startsAt: startsAt,
       place: place,
       alarm: alarm,
+      alarmMode: alarmMode,
       memo: _limit(memo, memoMaxLength),
       createdAt: createdAt,
       isReturn: isReturn,
@@ -225,6 +251,9 @@ class ScheduleItem {
       ...json,
       'memo': json['memo'] ?? '',
       'alarm': json['alarm'] ?? ScheduleAlarm.none.name,
+      'alarmMode': json['alarmMode'] == ScheduleAlarmMode.sound.name
+          ? null
+          : json['alarmMode'],
       'startsAt': _date(json['startsAt'])?.toIso8601String(),
       'createdAt': _date(json['createdAt'])?.toIso8601String(),
       // false는 저장할 때 빼므로 없는 값과 같다.
