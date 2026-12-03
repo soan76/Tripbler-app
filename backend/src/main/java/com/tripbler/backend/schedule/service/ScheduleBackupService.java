@@ -1,0 +1,274 @@
+package com.tripbler.backend.schedule.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tripbler.backend.common.exception.BusinessException;
+import com.tripbler.backend.common.exception.ErrorCode;
+import com.tripbler.backend.common.ratelimit.AuthRateLimiter;
+import com.tripbler.backend.common.ratelimit.RateLimitBucket;
+import com.tripbler.backend.schedule.dto.ScheduleBackupConsentResponse;
+import com.tripbler.backend.schedule.dto.ScheduleBackupCreateRequest;
+import com.tripbler.backend.schedule.dto.ScheduleBackupCreateResponse;
+import com.tripbler.backend.schedule.dto.ScheduleBackupDetailResponse;
+import com.tripbler.backend.schedule.dto.ScheduleBackupListResponse;
+import com.tripbler.backend.schedule.dto.ScheduleBackupSummary;
+import com.tripbler.backend.schedule.entity.ScheduleBackup;
+import com.tripbler.backend.schedule.entity.ScheduleBackupConsent;
+import com.tripbler.backend.schedule.repository.ScheduleBackupConsentRepository;
+import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
+import com.tripbler.backend.user.entity.User;
+import com.tripbler.backend.user.repository.UserRepository;
+
+// 일정 서버 백업: 동의, 목록, 만들기(최근 3개 유지), 내려받기, 삭제(docs/schedule-backup-api.md).
+// 사용자는 JWT sub로만 정하고, 모든 조회·삭제에 사용자 id 조건을 건다. 원문은 로그에 남기지 않는다.
+@Service
+public class ScheduleBackupService {
+
+    private static final List<RateLimitBucket> CREATE_LIMITS = List.of(
+        RateLimitBucket.SCHEDULE_BACKUP_CREATE_USER_MINUTE,
+        RateLimitBucket.SCHEDULE_BACKUP_CREATE_USER_DAY
+    );
+    private static final List<RateLimitBucket> READ_LIMITS = List.of(
+        RateLimitBucket.SCHEDULE_BACKUP_READ_USER_MINUTE
+    );
+    private static final List<RateLimitBucket> WRITE_LIMITS = List.of(
+        RateLimitBucket.SCHEDULE_BACKUP_WRITE_USER_MINUTE
+    );
+
+    private final ScheduleBackupRepository backupRepository;
+    private final ScheduleBackupConsentRepository consentRepository;
+    private final UserRepository userRepository;
+    private final ScheduleBackupCipher cipher;
+    private final SchedulePayloadInspector inspector;
+    private final AuthRateLimiter rateLimiter;
+    private final Clock clock;
+
+    @Autowired
+    public ScheduleBackupService(
+        ScheduleBackupRepository backupRepository,
+        ScheduleBackupConsentRepository consentRepository,
+        UserRepository userRepository,
+        ScheduleBackupCipher cipher,
+        SchedulePayloadInspector inspector,
+        AuthRateLimiter rateLimiter
+    ) {
+        this(backupRepository, consentRepository, userRepository, cipher, inspector, rateLimiter,
+            Clock.systemUTC());
+    }
+
+    ScheduleBackupService(
+        ScheduleBackupRepository backupRepository,
+        ScheduleBackupConsentRepository consentRepository,
+        UserRepository userRepository,
+        ScheduleBackupCipher cipher,
+        SchedulePayloadInspector inspector,
+        AuthRateLimiter rateLimiter,
+        Clock clock
+    ) {
+        this.backupRepository = backupRepository;
+        this.consentRepository = consentRepository;
+        this.userRepository = userRepository;
+        this.cipher = cipher;
+        this.inspector = inspector;
+        this.rateLimiter = rateLimiter;
+        this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public ScheduleBackupConsentResponse getConsent(String subject) {
+        rateLimiter.acquireAll(subject, READ_LIMITS);
+        return consentRepository.findById(userId(subject))
+            .filter(ScheduleBackupService::isCurrent)
+            .map(c -> new ScheduleBackupConsentResponse(true, c.getConsentVersion(), c.getConsentedAt()))
+            .orElseGet(ScheduleBackupConsentResponse::none);
+    }
+
+    // 지금 문구 버전만 받는다. 이미 같은 버전으로 동의했으면 기록을 바꾸지 않는다.
+    @Transactional
+    public ScheduleBackupConsentResponse giveConsent(String subject, int consentVersion) {
+        rateLimiter.acquireAll(subject, WRITE_LIMITS);
+        if (consentVersion != ScheduleBackupPolicy.CURRENT_CONSENT_VERSION) {
+            throw new BusinessException(ErrorCode.INVALID_CONSENT_VERSION);
+        }
+
+        Long userId = userId(subject);
+        Instant now = clock.instant();
+        ScheduleBackupConsent consent = consentRepository.findForUpdate(userId)
+            .map(existing -> {
+                if (!isCurrent(existing)) {
+                    existing.renew(consentVersion, now);
+                }
+                return existing;
+            })
+            .orElseGet(() -> consentRepository.save(
+                new ScheduleBackupConsent(findUser(userId), consentVersion, now)
+            ));
+
+        return new ScheduleBackupConsentResponse(true, consent.getConsentVersion(), consent.getConsentedAt());
+    }
+
+    // 동의 철회: 그 계정의 서버 백업을 모두 지우고 동의 기록도 지운다.
+    @Transactional
+    public void withdrawConsent(String subject) {
+        rateLimiter.acquireAll(subject, WRITE_LIMITS);
+        Long userId = userId(subject);
+        consentRepository.findForUpdate(userId);
+        backupRepository.deleteAllByUserId(userId);
+        consentRepository.deleteAllByUserId(userId);
+    }
+
+    // 동의하지 않았어도 목록은 답한다(철회 뒤 빈 목록 확인용). 새 것부터.
+    @Transactional(readOnly = true)
+    public ScheduleBackupListResponse list(String subject) {
+        rateLimiter.acquireAll(subject, READ_LIMITS);
+        List<ScheduleBackupSummary> backups = backupRepository
+            .findAllByUserIdOrderByCreatedAtDescIdDesc(userId(subject))
+            .stream()
+            .map(ScheduleBackupSummary::from)
+            .toList();
+        return new ScheduleBackupListResponse(
+            ScheduleBackupPolicy.MAX_BACKUPS,
+            ScheduleBackupPolicy.MAX_PAYLOAD_BYTES,
+            backups
+        );
+    }
+
+    // 본문을 읽기 전에 부른다(한도를 넘은 요청은 본문을 해석하지 않는다).
+    public void acquireCreateLimit(String subject) {
+        rateLimiter.acquireAll(subject, CREATE_LIMITS);
+    }
+
+    // 같은 계정의 만들기는 동의 행 잠금으로 줄 세워, 두 기기에서 동시에 만들어도 3개를 넘지 않는다.
+    @Transactional
+    public CreateResult create(String subject, ScheduleBackupCreateRequest request) {
+        Long userId = userId(subject);
+        if (!cipher.isAvailable()) {
+            throw new BusinessException(ErrorCode.SCHEDULE_BACKUP_UNAVAILABLE);
+        }
+
+        consentRepository.findForUpdate(userId)
+            .filter(ScheduleBackupService::isCurrent)
+            .orElseThrow(() -> new BusinessException(ErrorCode.SCHEDULE_BACKUP_CONSENT_REQUIRED));
+
+        Optional<ScheduleBackup> duplicate =
+            backupRepository.findByUserIdAndRequestId(userId, request.requestId());
+        if (duplicate.isPresent()) {
+            return new CreateResult(
+                new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(duplicate.get()), null),
+                false
+            );
+        }
+
+        SchedulePayloadInspector.Result inspected =
+            inspector.inspect(request.payload(), request.schemaVersion());
+
+        UUID publicId = UUID.randomUUID();
+        ScheduleBackupCipher.Encrypted encrypted = cipher.encrypt(request.payload(), userId, publicId);
+
+        List<ScheduleBackup> existing = backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId);
+        UUID replaced = null;
+        int overflow = existing.size() - (ScheduleBackupPolicy.MAX_BACKUPS - 1);
+        for (int i = 0; i < overflow; i++) {
+            ScheduleBackup oldest = existing.get(i);
+            if (replaced == null) {
+                replaced = oldest.getPublicId();
+            }
+            backupRepository.delete(oldest);
+        }
+        backupRepository.flush();
+
+        ScheduleBackup saved = backupRepository.save(new ScheduleBackup(
+            publicId,
+            userRepository.getReferenceById(userId),
+            request.requestId(),
+            clock.instant(),
+            request.schemaVersion(),
+            inspected.itemCount(),
+            inspected.archivedCount(),
+            inspected.sizeBytes(),
+            request.deviceLabel(),
+            encrypted.keyVersion(),
+            encrypted.nonce(),
+            encrypted.ciphertext()
+        ));
+
+        return new CreateResult(
+            new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(saved), replaced),
+            true
+        );
+    }
+
+    // 남의 것·없는 것·형식이 틀린 id는 모두 404로 같게 답한다.
+    @Transactional(readOnly = true)
+    public ScheduleBackupDetailResponse get(String subject, String backupId) {
+        rateLimiter.acquireAll(subject, READ_LIMITS);
+        Long userId = userId(subject);
+        ScheduleBackup backup = find(userId, backupId);
+        String payload = cipher.decrypt(
+            new ScheduleBackupCipher.Encrypted(backup.getKeyVersion(), backup.getNonce(), backup.getCiphertext()),
+            userId,
+            backup.getPublicId()
+        );
+        return new ScheduleBackupDetailResponse(ScheduleBackupSummary.from(backup), payload);
+    }
+
+    // 만들기의 교체(가장 오래된 것 삭제)와 같은 행을 동시에 지우지 않게, 만들기처럼 동의 행 잠금으로 줄 세운다.
+    // 동의 행이 없어도(철회하면 백업도 모두 지워져 지울 것이 없다) 그대로 진행해 404로 답한다.
+    // 엔티티를 읽지 않고 사용자 조건을 건 쿼리로 지운다. 지운 행이 없으면 404.
+    @Transactional
+    public void delete(String subject, String backupId) {
+        rateLimiter.acquireAll(subject, WRITE_LIMITS);
+        Long userId = userId(subject);
+        UUID publicId = parsePublicId(backupId);
+        consentRepository.findForUpdate(userId);
+        if (backupRepository.deleteByUserIdAndPublicId(userId, publicId) == 0) {
+            throw notFound();
+        }
+    }
+
+    private ScheduleBackup find(Long userId, String backupId) {
+        return backupRepository.findByUserIdAndPublicId(userId, parsePublicId(backupId))
+            .orElseThrow(ScheduleBackupService::notFound);
+    }
+
+    private static UUID parsePublicId(String backupId) {
+        try {
+            return UUID.fromString(backupId);
+        } catch (IllegalArgumentException exception) {
+            throw notFound();
+        }
+    }
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    private static boolean isCurrent(ScheduleBackupConsent consent) {
+        return consent.getConsentVersion() >= ScheduleBackupPolicy.CURRENT_CONSENT_VERSION;
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException(ErrorCode.SCHEDULE_BACKUP_NOT_FOUND);
+    }
+
+    // 이 서버가 발급한 토큰의 sub는 사용자 id(숫자)다. 숫자가 아니면 400으로 막는다.
+    private static Long userId(String subject) {
+        try {
+            return Long.valueOf(subject);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+    }
+
+    public record CreateResult(ScheduleBackupCreateResponse response, boolean created) {
+    }
+}

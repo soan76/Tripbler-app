@@ -61,7 +61,14 @@ public enum RateLimitBucket {
     TRANSLATION_PHOTO_IP_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO),
     TRANSLATION_PHOTO_IP_DAY(300, Duration.ofHours(24), Duration.ZERO),
     TRANSLATION_PHOTO_GLOBAL_HOUR(300, Duration.ofMinutes(60), Duration.ZERO, true),
-    TRANSLATION_PHOTO_GLOBAL_DAY(2000, Duration.ofHours(24), Duration.ZERO, true);
+    TRANSLATION_PHOTO_GLOBAL_DAY(2000, Duration.ofHours(24), Duration.ZERO, true),
+
+    // 일정 서버 백업(외부 호출 없음, DB·암호화). 키는 JWT sub. 계정당 보관은 3개라 저장 용량은 늘지 않고,
+    // 반복 쓰기·읽기만 막는다. 계약: docs/schedule-backup-api.md 3절.
+    SCHEDULE_BACKUP_CREATE_USER_MINUTE(5, Duration.ofMinutes(1), Duration.ZERO),
+    SCHEDULE_BACKUP_CREATE_USER_DAY(30, Duration.ofHours(24), Duration.ZERO),
+    SCHEDULE_BACKUP_READ_USER_MINUTE(60, Duration.ofMinutes(1), Duration.ZERO),
+    SCHEDULE_BACKUP_WRITE_USER_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO);
 
     private final int maxRequests;
     private final Duration window;

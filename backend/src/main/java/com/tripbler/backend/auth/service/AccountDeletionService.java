@@ -11,6 +11,8 @@ import com.tripbler.backend.auth.repository.PasswordResetVerificationRepository;
 import com.tripbler.backend.auth.repository.RefreshTokenRepository;
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
+import com.tripbler.backend.schedule.repository.ScheduleBackupConsentRepository;
+import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
 import com.tripbler.backend.user.entity.SocialAccount;
 import com.tripbler.backend.user.entity.SocialProvider;
 import com.tripbler.backend.user.entity.User;
@@ -27,6 +29,8 @@ public class AccountDeletionService {
     private final PasswordResetVerificationRepository
         passwordResetVerificationRepository;
     private final FindIdVerificationRepository findIdVerificationRepository;
+    private final ScheduleBackupRepository scheduleBackupRepository;
+    private final ScheduleBackupConsentRepository scheduleBackupConsentRepository;
 
     // 생성자 주입을 통해 필요한 리포지토리들을 초기화한다.
     public AccountDeletionService(
@@ -36,7 +40,9 @@ public class AccountDeletionService {
         PasswordResetTokenRepository passwordResetTokenRepository,
         PasswordResetVerificationRepository
             passwordResetVerificationRepository,
-        FindIdVerificationRepository findIdVerificationRepository
+        FindIdVerificationRepository findIdVerificationRepository,
+        ScheduleBackupRepository scheduleBackupRepository,
+        ScheduleBackupConsentRepository scheduleBackupConsentRepository
     ) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -45,6 +51,8 @@ public class AccountDeletionService {
         this.passwordResetVerificationRepository =
             passwordResetVerificationRepository;
         this.findIdVerificationRepository = findIdVerificationRepository;
+        this.scheduleBackupRepository = scheduleBackupRepository;
+        this.scheduleBackupConsentRepository = scheduleBackupConsentRepository;
     }
 
     // 사용자 관련 인증 및 연동 데이터를 모두 정리한 뒤 계정을 삭제한다.
@@ -79,6 +87,15 @@ public class AccountDeletionService {
         );
 
         socialAccountRepository.deleteAllByUserId(
+            userId
+        );
+
+        // 일정 서버 백업과 전송 동의 기록도 함께 지운다(docs/schedule-backup-api.md 5절).
+        scheduleBackupRepository.deleteAllByUserId(
+            userId
+        );
+
+        scheduleBackupConsentRepository.deleteAllByUserId(
             userId
         );
 

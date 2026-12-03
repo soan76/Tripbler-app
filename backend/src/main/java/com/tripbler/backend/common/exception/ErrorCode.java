@@ -180,6 +180,70 @@ public enum ErrorCode {
         "지금은 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."
     ),
 
+    // 일정 서버 백업(/api/v1/schedule-backups). 계약: docs/schedule-backup-api.md
+    INVALID_SCHEDULE_BACKUP(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_SCHEDULE_BACKUP",
+        "일정 백업 요청이 올바르지 않습니다."
+    ),
+
+    UNSUPPORTED_SCHEDULE_BACKUP_VERSION(
+        HttpStatus.BAD_REQUEST,
+        "UNSUPPORTED_SCHEDULE_BACKUP_VERSION",
+        "지원하지 않는 일정 백업 형식입니다."
+    ),
+
+    INVALID_CONSENT_VERSION(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_CONSENT_VERSION",
+        "동의 문구 버전이 올바르지 않습니다."
+    ),
+
+    SCHEDULE_BACKUP_CONSENT_REQUIRED(
+        HttpStatus.FORBIDDEN,
+        "SCHEDULE_BACKUP_CONSENT_REQUIRED",
+        "일정을 서버에 백업하려면 먼저 동의해 주세요."
+    ),
+
+    SCHEDULE_BACKUP_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "SCHEDULE_BACKUP_NOT_FOUND",
+        "일정 백업을 찾을 수 없습니다."
+    ),
+
+    SCHEDULE_BACKUP_TOO_LARGE(
+        HttpStatus.CONTENT_TOO_LARGE,
+        "SCHEDULE_BACKUP_TOO_LARGE",
+        "일정 백업이 허용 크기를 넘었습니다."
+    ),
+
+    // 만들기 요청에 Content-Length가 없음(chunked 등). 본문 읽기 시간 상한이 chunk 머리 해석 중에는 듣지 않아
+    // 길이를 알리지 않은 본문은 읽지 않고 거절한다. 앱은 모르는 code라 일반 실패로 보인다.
+    SCHEDULE_BACKUP_LENGTH_REQUIRED(
+        HttpStatus.LENGTH_REQUIRED,
+        "SCHEDULE_BACKUP_LENGTH_REQUIRED",
+        "일정 백업 요청에 본문 길이가 없습니다."
+    ),
+
+    // 만들기 요청 본문을 시간 상한 안에 다 받지 못함(느린 연결·느린 본문). 앱은 모르는 code라 일반 실패로 보인다.
+    SCHEDULE_BACKUP_UPLOAD_TIMEOUT(
+        HttpStatus.REQUEST_TIMEOUT,
+        "SCHEDULE_BACKUP_UPLOAD_TIMEOUT",
+        "일정 백업을 제시간에 받지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요."
+    ),
+
+    SCHEDULE_BACKUP_UNREADABLE(
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        "SCHEDULE_BACKUP_UNREADABLE",
+        "저장된 일정 백업을 읽지 못했습니다."
+    ),
+
+    SCHEDULE_BACKUP_UNAVAILABLE(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "SCHEDULE_BACKUP_UNAVAILABLE",
+        "지금은 일정 서버 백업을 사용할 수 없습니다."
+    ),
+
     INVALID_FIND_ID_VERIFICATION_CODE(
         HttpStatus.BAD_REQUEST,
         "INVALID_FIND_ID_VERIFICATION_CODE",

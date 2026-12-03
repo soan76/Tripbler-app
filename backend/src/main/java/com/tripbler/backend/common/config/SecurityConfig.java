@@ -129,6 +129,12 @@ public class SecurityConfig {
                         "/api/v1/users/me/**"
                     ).authenticated()
 
+                    // 일정 서버 백업은 로그인 사용자 자신의 백업만 다룬다(사용자는 JWT sub로만 정함).
+                    .requestMatchers(
+                        "/api/v1/schedule-backups",
+                        "/api/v1/schedule-backups/**"
+                    ).authenticated()
+
                     .anyRequest().permitAll()
             )
 
