@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tripbler 여행 집사 목업</title>
+  <link rel="stylesheet" href="ai-butler/preview.css">
+  <link rel="stylesheet" href="ai-butler/app-shell.css">
+  <script src="ai-butler/preview.js" defer></script>
+  <script src="ai-butler/navigation.js" defer></script>
+</head>
+<body>
+  <main class="workbench">
+    <aside class="intro" aria-labelledby="title">
+      <span class="wordmark"><span aria-hidden="true">✦</span> Tripbler</span>
+      <h1 id="title">여행 집사</h1>
+      <p class="lede">가까운 카페를 찾거나 여행에 대해 물어보세요. 집사가 필요한 화면으로 안내하거나 손짓으로 답해요.</p>
+      <p class="menu-help">하단의 점을 누른 뒤 원을 위로 밀거나 한 번 더 눌러 메뉴를 열고, 가운데 <strong>AI</strong>를 선택하세요.</p>
+      <div class="scenarios" aria-label="체험 시나리오">
+        <h2>이렇게 요청해 보세요</h2>
+        <button type="button" data-example="근처 카페를 찾아줘."><strong>근처 카페를 찾아줘.</strong><span>지도 이동 · 처리 · 안내</span></button>
+        <button type="button" data-example="오사카 여행은 몇 박이 좋아?"><strong>오사카 여행은 몇 박이 좋아?</strong><span>AI 화면에서 답변과 손짓</span></button>
+        <button type="button" data-example="카페를 찾아줘."><strong>카페를 찾아줘.</strong><span>검색 지역 되묻기</span></button>
+      </div>
+      <details class="options">
+        <summary>목업 제어</summary>
+        <label>카페 검색 응답
+          <select id="outcome"><option value="success">성공</option><option value="empty">빈 결과</option><option value="error">실패</option></select>
+        </label>
+        <p>음성 버튼은 예시 문장을 입력하는 방식으로 체험할 수 있어요. 장소와 답변은 예시 데이터예요.</p>
+      </details>
+      <a href="ai-butler.md">설계 명세 보기</a>
+    </aside>
+
+    <section class="phone" aria-label="Tripbler 앱 미리보기" data-tab="exchange" data-phase="idle" data-menu="dot" data-character="teal" data-pose="idle" data-gesture="idle">
+      <div class="app-frame">
+      <header class="app-header">
+        <span class="top-menu" aria-hidden="true">☰</span>
+        <h2 id="app-title">환율</h2>
+        <select id="character" aria-label="집사 선택">
+          <option value="teal">청록 집사</option>
+          <option value="rose">분홍 집사</option>
+        </select>
+        <button id="sound" type="button" aria-pressed="true">발화음 켜짐</button>
+      </header>
+      <div class="screen">
+        <div id="tool" class="tool"></div>
+        <div class="stage" id="stage" hidden>
+          <svg id="butler" class="butler teal" viewBox="0 0 1312 1199" role="img" aria-label="청록 불꽃의 남성형 여행 집사">
+            <defs>
+              <image id="art" href="ai-butler/butler.webp" width="1312" height="1199"/>
+              <clipPath id="torso"><path d="M322 415 460 355 532 297 781 297 851 355 990 415 958 638 891 734 843 860 887 1005 951 1199H354L415 1000 461 866 421 735 356 640Z"/></clipPath>
+              <clipPath id="upper"><path d="M319 410 402 383 454 479 412 613 372 719 328 811 213 791 221 743 269 677 281 545 297 446Z"/></clipPath>
+              <clipPath id="fore"><path d="M243 733 365 718 345 805 315 905 248 960 192 979 143 881 152 804 187 767Z"/></clipPath>
+              <clipPath id="hand"><path d="M0 680 91 685 163 732 207 780 229 825 204 900 171 933 128 916 98 887 28 859 0 828Z"/></clipPath>
+              <clipPath id="flame"><path d="M515 297 541 272 539 229 542 201 570 177 638 151 756 122 775 220 747 293 779 329 740 365 650 398 574 365 523 329Z"/></clipPath>
+              <image id="teal-thinking-art" href="ai-butler/teal-thinking.webp" width="1129" height="1393"/>
+              <image id="teal-loading-art" href="ai-butler/teal-loading.webp" width="1129" height="1393"/>
+              <path id="teal-think-raised" d="M299 759 328 697 359 664 381 592 410 468 452 424 501 403 552 397 552 424 526 450 526 483 536 523 513 566 491 594 474 670 450 754 430 829 358 825Z"/>
+              <path id="teal-think-rest" d="M228 918 275 905 349 912 432 930 496 915 649 914 760 890 828 912 851 960 822 1034 786 1062 505 1084 420 1093 391 1039 320 1034 254 1016 222 961Z"/>
+              <path id="teal-load-left" d="M66 963 120 912 196 882 270 868 311 842 337 771 381 728 457 683 470 702 465 742 447 776 431 808 474 840 480 864 439 891 395 913 355 940 337 1002 278 1034 148 1074 63 1054Z"/>
+              <path id="teal-load-right" d="M1066 963 1011 912 935 882 861 868 820 842 794 771 750 728 674 683 661 702 666 742 684 776 700 808 657 840 651 864 692 891 736 913 776 940 794 1002 853 1034 983 1074 1068 1054Z"/>
+              <clipPath id="teal-think-raised-clip"><use href="#teal-think-raised"/></clipPath>
+              <clipPath id="teal-think-rest-clip"><use href="#teal-think-rest"/></clipPath>
+              <clipPath id="teal-load-left-clip"><use href="#teal-load-left"/></clipPath>
+              <clipPath id="teal-load-right-clip"><use href="#teal-load-right"/></clipPath>
+              <mask id="teal-think-body" maskUnits="userSpaceOnUse" x="0" y="350" width="1129" height="1043">
+                <rect y="350" width="1129" height="1043" fill="white"/>
+                <use href="#teal-think-raised" fill="black"/>
+                <use href="#teal-think-rest" fill="black"/>
+              </mask>
+              <mask id="teal-load-body" maskUnits="userSpaceOnUse" x="0" y="350" width="1129" height="1043">
+                <rect y="350" width="1129" height="1043" fill="white"/>
+                <use href="#teal-load-left" fill="black"/>
+                <use href="#teal-load-right" fill="black"/>
+              </mask>
+            </defs>
+            <g class="rig">
+              <use href="#art" clip-path="url(#flame)" class="flame"/>
+              <g class="sparks" aria-hidden="true">
+                <path d="M635 33 647 65 679 77 647 89 635 121 623 89 591 77 623 65Z"/>
+                <path d="M702 104 711 127 734 136 711 145 702 168 693 145 670 136 693 127Z"/>
+                <path d="M590 125h11v11h-11z"/>
+              </g>
+              <g class="character-pose pose-idle">
+                <g class="arm teal-idle-raised">
+                  <g class="shoulder"><use href="#art" clip-path="url(#upper)"/>
+                    <g class="elbow"><use href="#art" clip-path="url(#fore)"/></g>
+                  </g>
+                </g>
+                <g class="teal-idle-open"><g class="arm right" transform="translate(1312 0) scale(-1 1)">
+                  <g class="shoulder"><use href="#art" clip-path="url(#upper)"/>
+                    <g class="elbow"><use href="#art" clip-path="url(#fore)"/></g>
+                  </g>
+                </g></g>
+                <use href="#art" clip-path="url(#torso)" class="torso"/>
+                <g class="arm foreground teal-idle-raised">
+                  <g class="shoulder"><g class="elbow"><g class="wrist"><use href="#art" clip-path="url(#hand)"/></g></g></g>
+                </g>
+                <g class="teal-idle-open"><g class="arm right foreground" transform="translate(1312 0) scale(-1 1)">
+                  <g class="shoulder"><g class="elbow"><g class="wrist"><use href="#art" clip-path="url(#hand)"/></g></g></g>
+                </g></g>
+              </g>
+              <g class="character-pose pose-thinking" transform="translate(176 0) scale(.86)">
+                <use href="#teal-thinking-art" mask="url(#teal-think-body)"/>
+                <use class="teal-think-raised" href="#teal-thinking-art" clip-path="url(#teal-think-raised-clip)"/>
+                <use class="teal-think-rest" href="#teal-thinking-art" clip-path="url(#teal-think-rest-clip)"/>
+              </g>
+              <g class="character-pose pose-loading" transform="translate(175 1) scale(.86)">
+                <use href="#teal-loading-art" mask="url(#teal-load-body)"/>
+                <use class="teal-load-left" href="#teal-loading-art" clip-path="url(#teal-load-left-clip)"/>
+                <use class="teal-load-right" href="#teal-loading-art" clip-path="url(#teal-load-right-clip)"/>
+                <circle class="pose-orbit" cx="556" cy="808" r="91" stroke="#b5fff4"/>
+              </g>
+            </g>
+          </svg>
+          <svg class="butler rose" viewBox="0 0 1312 1199" role="img" aria-label="분홍 불꽃의 여성형 여행 집사">
+            <defs>
+              <image id="rose-idle-art" href="ai-butler/rose-idle.webp" width="1312" height="1199"/>
+              <image id="rose-thinking-art" href="ai-butler/rose-thinking.webp" width="1129" height="1393"/>
+              <image id="rose-loading-art" href="ai-butler/rose-loading.webp" width="1129" height="1393"/>
+              <clipPath id="rose-idle-body"><path clip-rule="evenodd" d="M0 372H1312V690H1044L901 853 896 1024 1312 1046V1199H0Z M246 814 291 735 304 698 364 621 457 578 507 573 538 593 534 657 463 711 402 748 367 846 302 887Z"/></clipPath>
+              <clipPath id="rose-idle-arm"><path d="M1312 690H1040L895 853 891 1020 1312 1042Z"/></clipPath>
+              <clipPath id="rose-idle-raised"><path d="M240 817 286 734 302 694 361 616 455 573 510 569 542 590 539 660 467 715 406 752 371 850 302 893Z"/></clipPath>
+              <clipPath id="rose-idle-flame"><path d="M0 215H1312V385H0Z"/></clipPath>
+              <clipPath id="rose-idle-stars"><rect width="1312" height="218"/></clipPath>
+              <path id="rose-think-raise" d="M299 764 351 680 379 621 406 488 475 444 547 441 554 474 524 528 530 584 492 644 460 735 431 835 356 829Z"/>
+              <path id="rose-think-rest" d="M231 933 353 942 421 939 523 950 681 933 762 905 814 915 810 1024 765 1067 510 1085 410 1102 370 1051 267 1048 229 1001Z"/>
+              <path id="rose-load-left" d="M104 958 156 906 249 897 296 863 335 804 383 766 452 724 486 721 489 763 472 805 445 840 484 860 482 898 400 947 351 978 333 1042 290 1071 125 1080Z"/>
+              <path id="rose-load-right" d="M1006 959 952 906 853 895 809 864 770 805 723 766 654 724 624 721 622 767 643 809 670 841 626 862 632 902 711 950 759 981 775 1044 816 1071 1000 1080Z"/>
+              <clipPath id="rose-think-raise-clip"><use href="#rose-think-raise"/></clipPath>
+              <clipPath id="rose-think-rest-clip"><use href="#rose-think-rest"/></clipPath>
+              <clipPath id="rose-load-left-clip"><use href="#rose-load-left"/></clipPath>
+              <clipPath id="rose-load-right-clip"><use href="#rose-load-right"/></clipPath>
+              <mask id="rose-think-body" maskUnits="userSpaceOnUse" x="0" y="410" width="1129" height="983">
+                <rect y="410" width="1129" height="983" fill="white"/>
+                <use href="#rose-think-raise" fill="black"/>
+                <use href="#rose-think-rest" fill="black"/>
+              </mask>
+              <mask id="rose-load-body" maskUnits="userSpaceOnUse" x="0" y="410" width="1129" height="983">
+                <rect y="410" width="1129" height="983" fill="white"/>
+                <use href="#rose-load-left" fill="black"/>
+                <use href="#rose-load-right" fill="black"/>
+              </mask>
+            </defs>
+            <g transform="translate(38 -12) scale(.98)">
+              <use class="rose-flame" href="#rose-idle-art" clip-path="url(#rose-idle-flame)"/>
+              <use class="rose-stars" href="#rose-idle-art" clip-path="url(#rose-idle-stars)"/>
+            </g>
+            <g class="character-pose pose-idle">
+              <g transform="translate(38 -12) scale(.98)">
+                <use href="#rose-idle-art" clip-path="url(#rose-idle-body)"/>
+                <g class="rose-idle-open"><use class="rose-arm" href="#rose-idle-art" clip-path="url(#rose-idle-arm)"/></g>
+                <use class="rose-idle-raised" href="#rose-idle-art" clip-path="url(#rose-idle-raised)"/>
+              </g>
+            </g>
+            <g class="character-pose pose-thinking">
+              <g transform="translate(170 -1) scale(.86)">
+                <use href="#rose-thinking-art" mask="url(#rose-think-body)"/>
+                <use class="rose-think-raised" href="#rose-thinking-art" clip-path="url(#rose-think-raise-clip)"/>
+                <use class="rose-think-rest" href="#rose-thinking-art" clip-path="url(#rose-think-rest-clip)"/>
+              </g>
+            </g>
+            <g class="character-pose pose-loading">
+              <g transform="translate(176 7) scale(.86)">
+                <use href="#rose-loading-art" mask="url(#rose-load-body)"/>
+                <use class="rose-load-left" href="#rose-loading-art" clip-path="url(#rose-load-left-clip)"/>
+                <use class="rose-load-right" href="#rose-loading-art" clip-path="url(#rose-load-right-clip)"/>
+                <circle class="pose-orbit" cx="556" cy="844" r="88" stroke="#ffd2ed"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="dialogue" id="dialogue" hidden>
+          <div class="dialogue-top"><span id="speaker">여행 집사</span><button id="dismiss" type="button" aria-label="안내 닫기" hidden>×</button></div>
+          <div id="line" aria-hidden="true"></div>
+          <span id="announcement" class="sr-only" role="status"></span>
+          <button id="reveal" type="button" hidden>전체 보기</button>
+        </div>
+        <button id="reopen" type="button" hidden>✦ 집사 안내</button>
+        <div class="voice-panel" id="voice-panel" hidden>
+          <div><strong>음성 입력 체험</strong><button id="voice-close" type="button" aria-label="음성 입력 닫기">×</button></div>
+          <button id="voice-sample" type="button">예시 인식 · 근처 카페를 찾아줘.</button>
+        </div>
+      </div>
+      <div class="nav-backdrop" aria-hidden="true"></div>
+      <button class="nav-outside" type="button" aria-label="메뉴 닫기" hidden></button>
+      <nav class="fan" aria-label="여행 도구" hidden></nav>
+      <footer class="nav-base">
+        <form id="composer">
+          <div class="morph"></div>
+          <div class="entry" inert>
+            <input id="request" aria-label="여행 요청" autocomplete="off" placeholder="여행에 대해 물어보세요" maxlength="300">
+            <button type="submit">전송</button>
+          </div>
+          <button id="cancel" type="button" hidden>취소</button>
+          <button id="ai" type="button" aria-label="AI 화면 열기" aria-controls="voice-panel">
+            <span class="ai-icon" aria-hidden="true">✦ <small>AI</small></span>
+            <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>
+          </button>
+        </form>
+      </footer>
+      <button id="menu-handle" type="button" aria-label="현재 화면 아이콘 열기" aria-expanded="false"><span></span></button>
+      </div>
+    </section>
+  </main>
+<template id="exchange-view">
+          <div class="updated">마지막 업데이트: 2026.11.13 09:30</div>
+          <div class="row"><div class="cur"><span class="flag emoji">🇰🇷</span>KRW<span class="row-icon">⌄</span></div><div class="amt"><div class="v">1,849</div></div><div class="gr"><svg class="row-chart" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 7-8"/></svg></div></div>
+          <div class="row base"><div class="cur"><span class="flag emoji">🇯🇵</span>JPY<span class="row-icon">⌄</span></div><div class="amt"><div class="v">200</div></div><div class="gr"><svg class="row-chart" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 7-8"/></svg></div></div>
+          <div class="row"><div class="cur"><span class="flag emoji">🇺🇸</span>USD<span class="row-icon">⌄</span></div><div class="amt"><div class="v">1.33</div></div><div class="gr"><svg class="row-chart" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 7-8"/></svg></div></div>
+          <div class="row"><div class="cur"><span class="flag emoji">🇹🇼</span>TWD<span class="row-icon">⌄</span></div><div class="amt"><div class="v">43.12</div></div><div class="gr"><svg class="row-chart" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 7-8"/></svg></div></div>
+<div class="btn-outline">☷ 통화 추가 / 편집</div><h3 class="section-t">환율 흐름</h3>
+</template>
+
+<template id="map-view">
+<div class="map-area"><svg class="map-bg" viewBox="0 0 340 465" preserveAspectRatio="xMidYMid slice" role="img" aria-label="예시 지도"><g><rect width="400" height="700" fill="#EEF0E6"/>
+      <path d="M260,0 C250,120 300,200 290,320 C282,420 330,520 320,700 L400,700 L400,0 Z" fill="#AECBEB"/>
+      <rect x="30" y="300" width="110" height="90" rx="6" fill="#CFE6C4"/>
+      <rect x="150" y="40" width="80" height="70" rx="6" fill="#CFE6C4"/>
+      <g fill="#E3E4DC">
+        <rect x="20" y="60" width="110" height="80"/><rect x="150" y="130" width="90" height="70"/>
+        <rect x="20" y="160" width="60" height="110"/><rect x="95" y="160" width="40" height="110"/>
+        <rect x="150" y="220" width="90" height="70"/><rect x="150" y="310" width="90" height="80"/>
+        <rect x="20" y="410" width="110" height="90"/><rect x="150" y="410" width="90" height="90"/>
+        <rect x="20" y="520" width="220" height="70"/>
+      </g>
+      <g stroke="#fff" stroke-width="10" fill="none">
+        <path d="M0,150 L260,150"/><path d="M0,400 L280,400"/><path d="M140,0 L140,700"/><path d="M0,510 L280,510"/>
+      </g>
+      <g stroke="#FCE7A8" stroke-width="12" fill="none">
+        <path d="M0,295 L270,295"/><path d="M85,0 L85,700"/>
+      </g>
+      <g stroke="#fff" stroke-width="5" fill="none"><path d="M0,210 L140,210"/><path d="M245,0 L245,600"/></g>
+      <g font-family="Noto Sans KR" font-size="11" fill="#5F6368">
+        <text x="160" y="80">아사쿠사 공원</text><text x="40" y="350">스미다 공원</text><text x="292" y="260" fill="#3E6E9E">스미다강</text><text x="16" y="290">가미나리몬 거리</text>
+      </g>
+    </g><g class="map-pins" fill="#BA1A1A" stroke="#fff" stroke-width="2"><circle cx="120" cy="150" r="7"/><circle cx="196" cy="200" r="7"/><circle cx="90" cy="240" r="7"/></g></svg><div class="searchbar"><span class="q">장소 검색</span><span aria-hidden="true">⌕</span></div><span class="scale">200 m</span><span class="fab-loc" aria-hidden="true">⌖</span></div><section class="results" hidden aria-label="카페 검색 결과"><div class="rh">검색 결과 3개</div><ul class="places"><li><b>별빛 커피</b><small>180m</small></li><li><b>여행길 로스터스</b><small>320m</small></li><li><b>정원 카페</b><small>450m</small></li></ul></section>
+</template>
+
+<template id="translation-view"><div class="cam"><svg class="scene" viewBox="0 0 340 740" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="340" height="740" fill="#2B2622"/><rect y="0" width="340" height="150" fill="#1E1B19"/><rect x="0" y="150" width="340" height="16" fill="#4A3B2E"/><rect x="24" y="166" width="292" height="120" fill="#6E1F18"/><text x="170" y="245" text-anchor="middle" font-size="62" font-weight="700" fill="#F6E7C8" font-family="Noto Sans JP, Noto Sans KR, sans-serif">らーめん</text><rect x="30" y="300" width="120" height="250" fill="#3B2F26"/><rect x="160" y="300" width="150" height="320" fill="#24201D"/><g fill="#E9D8B8" font-family="Noto Sans JP, Noto Sans KR, sans-serif" font-size="15"><rect x="44" y="320" width="92" height="210" fill="#2A221C" stroke="#5B4A3B"/><text x="90" y="350" text-anchor="middle" font-size="16" font-weight="700">本日の</text><text x="90" y="372" text-anchor="middle" font-size="16" font-weight="700">おすすめ</text><text x="56" y="410">醤油</text><text x="124" y="410" text-anchor="end">980</text><text x="56" y="440">味噌</text><text x="124" y="440" text-anchor="end">1080</text><text x="56" y="470">餃子</text><text x="124" y="470" text-anchor="end">450</text></g><rect x="186" y="330" width="98" height="170" fill="#C9A86A" opacity=".18"/><rect x="0" y="620" width="340" height="120" fill="#1A1715"/></svg><div class="cam-brand">Tripbler</div><div class="cam-lang">일본어 <small>감지됨</small><span>⇄</span> 한국어</div><span class="cam-side left" aria-hidden="true">▧</span><span class="cam-side right" aria-hidden="true">ϟ</span></div></template>
+
+<template id="schedule-view"><div class="schedule-empty"><a href="schedule.html" aria-label="일정 목업에서 추가하기">+</a><p>첫 일정을 추가해 보세요</p></div></template>
+
+<template id="duty-view"><div class="trip-empty"><h3>여행할 나라를 골라 주세요</h3><p>나라를 고르면 현지 통화로 금액을 넣고,<br>한국에 들어올 때의 면세 한도를 계산해요.</p><a href="duty-free.html">여행 시작하기</a></div></template>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tripbler · 인증 화면 목업</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeede9;color:#191c20;font-family:'Malgun Gothic',system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #0061a4;outline-offset:3px}
+.layout{max-width:1050px;margin:auto;padding:48px 24px;display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:64px}.intro{padding-top:24px}.eyebrow{font-size:12px;letter-spacing:.16em;font-weight:700;color:#52657a}h1{font-size:36px;line-height:1.4;letter-spacing:-.05em;margin:20px 0}.intro p{font-size:14px;line-height:1.85;color:#58616b}.nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:28px 0}.nav button,.controls button,.controls select{padding:10px 12px;border:1px solid #73777f;border-radius:4px;background:none;color:#33465a;min-height:44px}.nav button[aria-current="page"]{background:#d1e4ff;border-color:#0061a4;color:#001d36}.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin:12px 0}.guide{border-block:1px solid #c9cdd0;padding:12px 0;margin:24px 0}.guide code{color:#0061a4;font-size:13px}
+.phone{--s:#f8f9ff;--on:#191c20;--sub:#43474e;--line:#c3c7cf;--p:#0061a4;--pc:#d1e4ff;--err:#ba1a1a;background:var(--s);color:var(--on);border:1px solid #b7bdc6;box-shadow:0 18px 55px #26344214;min-height:740px}.phone.dark{--s:#111418;--on:#e1e2e8;--sub:#c3c7cf;--line:#43474e;--p:#9ecaff;--pc:#00497d;--err:#ffb4ab}.status{height:32px;padding:10px 20px 0;display:flex;justify-content:space-between;font-size:11px;font-weight:700}.bar{height:56px;display:flex;gap:4px;align-items:center;padding:0 8px}.bar h2{font-size:22px;margin:0}.back{width:48px;height:48px;background:none;border:0;color:inherit;font-size:26px}.body{padding:24px}.brand{text-align:center;font-size:36px;font-weight:900;letter-spacing:-1px;margin:36px 0 48px}.lead{font-size:22px;line-height:1.5;margin:0 0 28px}.description{color:var(--sub);font-size:14px;line-height:1.7;margin-bottom:24px}.field{margin-bottom:20px}.field label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}.input-row{display:flex;gap:8px;align-items:center}.input-wrap{position:relative;flex:1;min-width:0}input{width:100%;min-height:52px;border:1px solid var(--sub);border-radius:4px;padding:12px;background:none;color:var(--on);min-width:0}input[type="password"],input[data-password]{padding-right:56px}input[aria-invalid="true"]{border:2px solid var(--err)}.eye{position:absolute;right:4px;top:4px;height:44px;width:48px;border:0;background:none;color:var(--sub);font-size:12px}.help{font-size:12px;color:var(--sub);line-height:1.6;margin-top:6px}.primary,.secondary{min-height:52px;border-radius:4px;padding:10px 14px;font-weight:600}.primary{background:var(--p);color:var(--s);border:0;width:100%;margin-top:8px}.secondary{background:none;color:var(--p);border:1px solid var(--line);flex-shrink:0;font-size:13px}.links{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:16px}.link{background:none;border:0;color:var(--sub);min-height:44px;font-size:13px}.signup-link{margin-top:32px;text-align:center}.result{padding:32px 20px;border:1px solid var(--line);border-radius:12px;text-align:center;margin:64px 0 28px;background:var(--pc)}.result h3{font-size:20px;line-height:1.6;margin:0 0 28px}.result strong{overflow-wrap:anywhere}.message{font-size:13px;line-height:1.7;margin-top:20px;color:var(--sub);min-height:44px}.message.error{color:var(--err)}.caption{text-align:center;color:#68717b;font-size:12px}.check{font-size:13px;line-height:1.6;margin-top:8px;color:var(--p)}.check.error{color:var(--err)}[hidden]{display:none!important}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,390px);justify-content:center;padding:24px 16px;gap:24px}.intro{padding:0}h1{font-size:28px}}@media(max-width:360px){.layout{padding:16px 8px}.body{padding:20px 16px}.secondary{padding:10px}.phone{min-height:660px}}
+</style>
+</head>
+<body>
+<main class="layout">
+<section class="intro">
+  <span class="eyebrow">TRIPBLER / ACCOUNT ACCESS</span>
+  <h1>시작부터 계정 복구까지,<br>이어지는 인증 화면.</h1>
+  <p>현재 앱의 입력 규칙과 화면 이동을 바탕으로 만든 목업입니다. 아래에서 화면을 선택하거나 로그인 화면의 링크를 따라 이동해 보세요.</p>
+  <nav class="nav" aria-label="목업 화면 선택"><button data-go="login">로그인</button><button data-go="signup">회원가입</button><button data-go="findId">아이디 찾기</button><button data-go="findPassword">비밀번호 찾기</button><button data-go="idResult">아이디 결과</button><button data-go="resetPassword">비밀번호 재설정</button></nav>
+  <div class="guide"><p>목업 전용 예시<br>아이디 <code>tripbler_demo</code> · 비밀번호 <code>travel1234</code><br>이메일 <code>demo@example.com</code> · 인증코드 <code>123456</code></p><p>중복 아이디 예시: <code>tripbler_demo</code>, <code>taken</code><br>실제 비밀번호·인증코드는 입력하지 마세요.</p></div>
+  <div class="controls"><button id="theme" aria-pressed="false">다크 모드</button><button id="restart">처음부터</button></div>
+  <div class="controls"><label for="scenario">요청 결과</label><select id="scenario"><option value="normal">정상 예시</option><option value="failure">서버 요청 실패</option><option value="expired">인증코드·재설정 권한 만료</option></select></div>
+  <p>외부 통신·저장 없이 브라우저 메모리에서만 동작합니다. 요청 대기 0.6초는 목업 연출입니다. 회원가입으로 실제 계정이 생성되지는 않습니다.</p>
+</section>
+<section aria-label="인증 화면 미리보기">
+  <div class="phone" id="phone"><div class="status" aria-hidden="true"><span>9:41</span><span>● ▰</span></div><header class="bar"><button id="back" class="back" aria-label="뒤로가기">←</button><h2 id="title">로그인</h2></header><div class="body"><div id="screen"></div><div id="message" class="message" role="status" aria-live="polite"></div></div></div>
+  <p class="caption">현재 구현 참고 · 예시 흐름 · 새로고침 시 초기화</p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const titles = {login:'로그인',signup:'회원가입',findId:'아이디 찾기',findPassword:'비밀번호 찾기',idResult:'아이디 찾기',resetPassword:'비밀번호 재설정'};
+let page = 'login', sent = false, checkedId = '', busy = false, timer = null, revision = 0;
+function say(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);}
+function value(id){return $(id).value;}
+function field(id,label,placeholder,type='text',help=''){
+  return `<div class="field"><label for="${id}">${label}</label><div class="input-row"><div class="input-wrap"><input id="${id}" type="${type}" placeholder="${placeholder}" autocomplete="off" ${help?`aria-describedby="${id}Help"`:''} ${type==='password'?'data-password':''}>${type==='password'?`<button type="button" class="eye" data-eye="${id}" data-label="${label.replace(' *','')}" aria-label="${label.replace(' *','')} 표시" aria-pressed="false">표시</button>`:''}</div></div>${help?`<div class="help" id="${id}Help">${help}</div>`:''}</div>`;
+}
+function error(text,ids=[]){ids.forEach(id=>$(id).setAttribute('aria-invalid','true'));say(text,true);}
+function request(action,kind='normal'){
+  if(busy)return;busy=true;const current=revision,mode=$('scenario').value;
+  const controls=[...$('screen').querySelectorAll('input,button')];const disabled=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);say('처리 중...');
+  timer=setTimeout(()=>{if(current!==revision)return;busy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);if(mode==='failure'){say('요청에 실패했습니다. 다시 시도해 주세요.',true);return;}if(mode==='expired'&&kind==='verify'){say('인증코드가 만료되었습니다. 다시 전송해 주세요.',true);return;}if(mode==='expired'&&kind==='reset'){say('재설정 권한이 만료되었습니다. 이메일 인증부터 다시 진행해 주세요.',true);return;}action();},600);
+}
+function go(next){
+  clearTimeout(timer);revision++;busy=false;page=next;sent=false;checkedId='';say('');$('title').textContent=titles[next];
+  document.querySelectorAll('[data-go]').forEach(button=>{if(button.dataset.go===next)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
+  let html='';
+  if(next==='login')html=`<div class="brand">Tripbler</div><form id="form">${field('loginId','아이디','아이디를 입력하세요')}${field('password','비밀번호','비밀번호를 입력하세요','password')}<button class="primary">로그인</button></form><div class="links"><button class="link" data-go="findId">아이디 찾기</button><button class="link" data-go="findPassword">비밀번호 찾기</button></div><div class="signup-link"><span class="help">아직 계정이 없으신가요?</span><button class="link" data-go="signup">회원가입</button></div>`;
+  if(next==='signup')html=`<h3 class="lead">회원가입을 위해 정보를 입력하세요</h3><form id="form">${field('loginId','아이디 *','아이디를 입력하세요','text','4자 이상 30자 이하')}<button type="button" id="checkId" class="secondary">중복확인</button><div id="checkMessage" class="check" role="status"></div><div style="height:20px"></div>${field('password','비밀번호 *','비밀번호를 입력하세요','password','8자 이상 72자 이하')}${field('confirm','비밀번호 확인 *','비밀번호를 다시 입력하세요','password')}${field('nickname','닉네임 (선택)','닉네임을 입력하세요','text','최대 20자')}<button class="primary">회원가입</button></form>`;
+  if(next==='findId'||next==='findPassword')html=`<h3 class="lead">${next==='findId'?'아이디를 잊으셨나요?':'비밀번호를 잊으셨나요?'}</h3><p class="description">${next==='findId'?'계정에 연동된 이메일로 인증해 주세요.':'아이디와 계정에 연동된 이메일을 입력해 주세요.'}</p><form id="form">${next==='findPassword'?field('loginId','아이디','아이디를 입력하세요'):''}${field('email','이메일','연동된 이메일을 입력하세요')}<button type="button" id="send" class="secondary">인증코드 전송</button><div id="verification" hidden style="margin-top:24px">${field('code','인증확인','6자리 인증코드 입력')}<button type="button" id="resend" class="secondary">재전송</button></div><button id="verify" class="primary" disabled>확인</button></form>`;
+  if(next==='idResult')html='<div class="result"><h3>아이디 찾기가 완료되었습니다.</h3><span>아이디 : </span><strong>tripbler_demo</strong></div><button class="primary" data-go="login">로그인하러 가기</button>';
+  if(next==='resetPassword')html=`<h3 class="lead">새 비밀번호를 입력해 주세요</h3><form id="form">${field('password','새 비밀번호','새 비밀번호를 입력하세요','password','8자 이상 100자 이하')}${field('confirm','새 비밀번호 확인','새 비밀번호를 다시 입력하세요','password')}<button class="primary">비밀번호 변경</button></form>`;
+  $('screen').innerHTML=html;
+  if($('form'))$('form').onsubmit=submit;
+  if(next==='signup'){
+    $('loginId').oninput=()=>{checkedId='';$('checkMessage').textContent='';};
+    $('checkId').onclick=()=>{const id=value('loginId').trim();$('loginId').removeAttribute('aria-invalid');if(id.length<4||id.length>30){error('아이디는 4자 이상 30자 이하여야 합니다.',['loginId']);return;}request(()=>{const taken=['tripbler_demo','taken'].includes(id);checkedId=taken?'':id;$('checkMessage').textContent=taken?'이미 사용 중인 아이디입니다.':'사용 가능한 아이디입니다.';$('checkMessage').classList.toggle('error',taken);say('');});};
+  }
+  if(next==='findId'||next==='findPassword'){
+    $('code').maxLength=6;$('code').inputMode='numeric';
+    $('code').oninput=()=>{if(next==='findPassword')$('code').value=value('code').replace(/\D/g,'');$('verify').disabled=!sent||!value('code').trim();};
+    $('send').onclick=()=>send(false);$('resend').onclick=()=>send(true);
+    if(next==='findPassword')for(const id of ['loginId','email'])$(id).oninput=()=>{sent=false;$('code').value='';$('verification').hidden=true;$('verify').disabled=true;};
+  }
+}
+function send(resend){
+  const email=value('email').trim();const pattern=page==='findId'?/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/:/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  if(page==='findPassword'&&!value('loginId').trim()){error('아이디를 입력해 주세요.',['loginId']);return;}
+  if(!pattern.test(email)){error(email?'올바른 이메일 형식을 입력해 주세요.':'이메일을 입력해 주세요.',['email']);return;}
+  request(()=>{sent=true;$('verification').hidden=false;$('code').value='';$('verify').disabled=true;say(resend?'인증코드를 다시 전송했습니다. (목업)':'목업: 인증코드 123456을 입력해 주세요. 실제 이메일은 전송되지 않습니다.');$('code').focus();});
+}
+function submit(event){
+  event.preventDefault();if(busy)return;$('screen').querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
+  if(page==='login'){
+    const id=value('loginId').trim(),pw=value('password');if(!id||!pw){error('아이디와 비밀번호를 입력해 주세요.',['loginId','password'].filter(key=>!value(key).trim()));return;}
+    request(()=>{if(id!=='tripbler_demo'||pw!=='travel1234'){error('아이디 또는 비밀번호가 올바르지 않습니다.',['loginId','password']);return;}say('목업: 로그인에 성공했습니다. 앱에서는 로그인 화면을 닫습니다.');});return;
+  }
+  if(page==='signup'){
+    const id=value('loginId').trim(),pw=value('password'),confirm=value('confirm'),nickname=value('nickname').trim();
+    if(!id||!pw||!confirm){error('필수 입력 항목을 입력해 주세요.',[!id&&'loginId',!pw&&'password',!confirm&&'confirm'].filter(Boolean));return;}
+    if(id.length<4||id.length>30){error('아이디는 4자 이상 30자 이하여야 합니다.',['loginId']);return;}
+    if(pw.length<8||pw.length>72){error('비밀번호는 8자 이상 72자 이하여야 합니다.',['password']);return;}
+    if(pw!==confirm){error('비밀번호가 일치하지 않습니다.',['password','confirm']);return;}
+    if(nickname.length>20){error('닉네임은 20자 이하여야 합니다.',['nickname']);return;}
+    if(checkedId!==id){error('아이디 중복확인을 해주세요.',['loginId']);return;}
+    request(()=>{go('login');say('목업: 회원가입이 완료되었습니다. 예시 로그인 정보로 체험해 주세요.');});return;
+  }
+  if(page==='findId'||page==='findPassword'){
+    if(!sent)return;const code=value('code').trim();if(!/^\d{6}$/.test(code)){error('인증코드는 6자리 숫자로 입력해 주세요.',['code']);return;}
+    request(()=>{if(code!=='123456'){error('인증코드가 올바르지 않습니다.',['code']);return;}go(page==='findId'?'idResult':'resetPassword');},'verify');return;
+  }
+  if(page==='resetPassword'){
+    const pw=value('password'),confirm=value('confirm');if(!pw||!confirm){error('새 비밀번호를 모두 입력해 주세요.',['password','confirm'].filter(key=>!value(key)));return;}
+    if(pw.length<8||pw.length>100){error('비밀번호는 8자 이상 100자 이하여야 합니다.',['password']);return;}
+    if(pw!==confirm){error('새 비밀번호가 일치하지 않습니다.',['password','confirm']);return;}
+    request(()=>{go('login');say('목업: 비밀번호가 변경되었습니다. 예시 로그인 비밀번호는 travel1234로 유지됩니다.');},'reset');
+  }
+}
+document.addEventListener('click',event=>{
+  const route=event.target.closest('[data-go]');if(route){go(route.dataset.go);return;}
+  const eye=event.target.closest('[data-eye]');if(eye){const input=$(eye.dataset.eye),show=input.type==='password';input.type=show?'text':'password';eye.textContent=show?'숨김':'표시';eye.setAttribute('aria-pressed',String(show));eye.setAttribute('aria-label',`${eye.dataset.label} ${show?'숨김':'표시'}`);}
+});
+$('back').onclick=()=>{if(page==='login'){say('앱에서는 이전 화면으로 돌아갑니다. 이 파일은 인증 화면 단독 목업입니다.');return;}go(page==='idResult'?'findId':page==='resetPassword'?'findPassword':'login');};
+$('theme').onclick=()=>{const dark=$('phone').classList.toggle('dark');$('theme').textContent=dark?'라이트 모드':'다크 모드';$('theme').setAttribute('aria-pressed',String(dark));};
+$('restart').onclick=()=>{$('scenario').value='normal';go('login');};
+window.addEventListener('pagehide',()=>{clearTimeout(timer);revision++;});
+go('login');
+</script>
+</body>
+</html>
