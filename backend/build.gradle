@@ -31,6 +31,10 @@ dependencies {
 	// 번역 화면 찍기 모드의 줄별 번역·한글 발음(Claude API). 키는 서버 환경 변수 ANTHROPIC_API_KEY.
 	implementation 'com.anthropic:anthropic-java:3.3.0'
 
+	// 좌표 → 시간대 ID(GET /api/v1/places/timezone). 코드 MIT, 데이터 ODbL(timezone-boundary-builder, OpenStreetMap).
+	// 버전 = 경계 데이터 버전(2026f) + 라이브러리 배포 번호. 갱신 절차: docs/places-timezone-api.md
+	implementation 'net.iakovlev:timeshape:2026f.30'
+
 	runtimeOnly 'org.postgresql:postgresql'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'

@@ -68,7 +68,14 @@ public class GlobalExceptionHandler {
     ) {
         ErrorCode errorCode = exception.getErrorCode();
 
-        if (errorCode.getStatus().is5xxServerError()) {
+        if (exception instanceof RetrySuppressedException) {
+            // 원래 실패는 이미 ERROR로 남았다. 멈춘 동안의 요청마다 ERROR·스택을 다시 남기지 않는다.
+            log.debug(
+                "Retry suppressed: code={}, path={}",
+                errorCode.getCode(),
+                request.getRequestURI()
+            );
+        } else if (errorCode.getStatus().is5xxServerError()) {
             log.error(
                 "Business exception: code={}, message={}, path={}",
                 errorCode.getCode(),

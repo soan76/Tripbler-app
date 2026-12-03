@@ -6,6 +6,7 @@ Google Places API (New)를 서버에서 호출해 장소 정보를 돌려준다.
 | --- | --- | --- |
 | `GET /api/v1/places/search` | **로그인 필요** | 검색어로 장소 검색 |
 | `GET /api/v1/places/{placeId}` | **로그인 필요** | 장소 상세 |
+| `GET /api/v1/places/timezone` | **로그인 필요** | 좌표 → 시간대 ID. 계약·한도는 `docs/places-timezone-api.md` |
 | `GET /api/v1/places/nearby` | **차단** (모든 요청 거절) | 좌표 주변 장소 목록. 앱이 쓰지 않아 외부 접근을 막고 코드만 남겨 둠 |
 | ~~`GET /api/v1/places/nearest`~~ | **차단** | 최근접 장소. 코드를 삭제함(2026-11-13) |
 

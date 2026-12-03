@@ -95,7 +95,8 @@ public class PlaceService {
         );
     }
 
-    private static List<AuthRateLimiter.Key> limitsFor(
+    // 시간대 조회(PlaceTimeZoneService)도 같은 방식으로 한도 키를 만든다.
+    static List<AuthRateLimiter.Key> limitsFor(
         String userId,
         List<RateLimitBucket> userLimits,
         List<RateLimitBucket> globalLimits
