@@ -34,6 +34,13 @@ public enum RateLimitBucket {
     PLACE_DETAILS_GLOBAL_HOUR(250, Duration.ofMinutes(60), Duration.ZERO, true),
     PLACE_DETAILS_GLOBAL_DAY(2000, Duration.ofHours(24), Duration.ZERO, true),
 
+    // 시간대 조회(서버 안의 경계 데이터로 계산, 외부 호출·비용 없음). 키는 JWT sub와 서버 전체.
+    // 앱은 장소를 고를 때 한 번만 부른다. 요청마다 수 ms의 CPU를 쓰므로 반복 호출만 막는다. 초기 설정값이다.
+    PLACE_TIMEZONE_USER_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO),
+    PLACE_TIMEZONE_USER_DAY(200, Duration.ofHours(24), Duration.ZERO),
+    PLACE_TIMEZONE_GLOBAL_HOUR(2000, Duration.ofMinutes(60), Duration.ZERO, true),
+    PLACE_TIMEZONE_GLOBAL_DAY(20000, Duration.ofHours(24), Duration.ZERO, true),
+
     // 번역 찍기 모드의 줄별 번역(유료 Claude 호출). 키는 JWT sub와 서버 전체. 한 번 찍을 때 1회이고,
     // 언어를 바꾸면 다시 부른다. 숫자는 개발 초기 설정값이다.
     TRANSLATION_LINES_USER_MINUTE(10, Duration.ofMinutes(1), Duration.ZERO),

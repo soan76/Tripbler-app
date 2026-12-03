@@ -160,6 +160,26 @@ public enum ErrorCode {
         "현재 장소 정보 제공 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요."
     ),
 
+    // 시간대 조회(GET /api/v1/places/timezone). 계약: docs/places-timezone-api.md
+    INVALID_COORDINATES(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_COORDINATES",
+        "좌표가 올바르지 않습니다. 위도는 -90~90, 경도는 -180~180 사이의 숫자여야 합니다."
+    ),
+
+    TIME_ZONE_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "TIME_ZONE_NOT_FOUND",
+        "이 위치의 시간대를 찾을 수 없습니다."
+    ),
+
+    // 시간대 경계 데이터를 불러오지 못한 경우. 외부 호출은 없지만 계약(502)을 유지한다.
+    TIME_ZONE_UNAVAILABLE(
+        HttpStatus.BAD_GATEWAY,
+        "TIME_ZONE_UNAVAILABLE",
+        "지금은 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
     INVALID_FIND_ID_VERIFICATION_CODE(
         HttpStatus.BAD_REQUEST,
         "INVALID_FIND_ID_VERIFICATION_CODE",
