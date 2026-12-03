@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/schedule/schedule_order.dart';
 import '../../domain/schedule/schedule_return.dart';
+import '../../domain/schedule/schedule_delete_plan.dart';
 import '../../models/schedule/schedule_data.dart';
 import '../../models/schedule/schedule_item.dart';
 import '../../services/schedule/schedule_backup_store.dart';
 import '../../services/schedule/schedule_storage_service.dart';
+import '../../services/schedule/schedule_payload.dart';
 
 /// 일정 기기 백업 목록. 테스트에서 바꾼다.
 final scheduleBackupStoreProvider = Provider<ScheduleBackupStore>(
@@ -174,6 +178,62 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
     return ScheduleData(items: d.items, archived: archived);
   });
 
+  /// 최신 백업을 읽어 확인창을 준비한다. 읽기 실패 시 안전하다고 추측하지 않는다.
+  Future<ScheduleDeletePlan> prepareDeleteAll() async {
+    await _queue;
+    if (!ref.mounted || !state.isReady || state.items.isEmpty) {
+      throw const ScheduleDeleteChanged();
+    }
+    final raw = SchedulePayload.encode(state.data);
+    final backups = await ref.read(scheduleBackupStoreProvider).list();
+    if (!ref.mounted || raw != SchedulePayload.encode(state.data)) {
+      throw const ScheduleDeleteChanged();
+    }
+    final readable = backups
+        .map((b) => SchedulePayload.decode(b.raw))
+        .where((r) => r.status == ScheduleReadStatus.ok);
+    final manual = backups.where((b) => b.kind == ScheduleBackupKind.manual);
+    return ScheduleDeletePlan(
+      currentRaw: raw,
+      backupSignature: _backupSignature(backups),
+      items: state.items,
+      unbacked: ScheduleDeletePlan.findUnbacked(
+        state.items,
+        readable.map((r) => r.data),
+      ),
+      replacedBackupAt: manual.length >= ScheduleBackupStore.maxManual
+          ? manual.last.savedAt
+          : null,
+    );
+  }
+
+  /// 확인한 상태에서만 전체 삭제한다. 백업이 실패하면 일정 저장은 시도하지 않는다.
+  /// 일정 저장이 실패한 경우 새 백업은 남겨 두며, 기존 일정도 그대로 유지한다.
+  Future<void> deleteAll(ScheduleDeletePlan plan, {required bool backup}) =>
+      _change(
+        (d) {
+          if (SchedulePayload.encode(d) != plan.currentRaw) {
+            throw const ScheduleDeleteChanged();
+          }
+          return ScheduleData(archived: d.archived);
+        },
+        beforeSave: () async {
+          final store = ref.read(scheduleBackupStoreProvider);
+          final latest = await store.list();
+          if (_backupSignature(latest) != plan.backupSignature) {
+            throw const ScheduleDeleteChanged();
+          }
+          if (backup) await store.addManual(plan.currentRaw);
+        },
+      );
+
+  /// 백업 목록의 내용 서명. 확인 기록(`seen`)처럼 내용이 아닌 값은 넣지 않아,
+  /// 확인창이 열린 사이 알림을 확인해도 다시 확인하라고 하지 않는다.
+  static String _backupSignature(List<ScheduleBackup> backups) => jsonEncode([
+    for (final b in backups)
+      [b.id, b.savedAt.toIso8601String(), b.kind.name, b.raw],
+  ]);
+
   /// 앞의 저장이 끝난 뒤 그때 상태에서 [change]로 다음 값을 만들어 저장하고 반영한다.
   ///
   /// 귀국 표시는 하나만 남긴다: [keepReturnId] 일정, 없으면 지금 귀국 일정, 그것도 없으면
@@ -181,6 +241,7 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
   Future<void> _change(
     ScheduleData Function(ScheduleData data) change, {
     String? keepReturnId,
+    Future<void> Function()? beforeSave,
   }) {
     final run = _queue.then((_) async {
       if (!ref.mounted) return;
@@ -195,6 +256,8 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
         ),
         archived: changed.archived,
       );
+      if (beforeSave != null) await beforeSave();
+      if (!ref.mounted) return;
       await _storage.save(next);
       if (!ref.mounted) return;
       _apply(next);

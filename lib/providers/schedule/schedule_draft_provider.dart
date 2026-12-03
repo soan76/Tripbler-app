@@ -16,6 +16,7 @@ class ScheduleDraft {
     this.placeText = '',
     this.pickedPlace,
     this.alarm = ScheduleAlarm.none,
+    this.alarmMode = ScheduleAlarmMode.sound,
     this.memo = '',
     this.isReturn = false,
     this.titleError = false,
@@ -42,6 +43,7 @@ class ScheduleDraft {
           ? place
           : null,
       alarm: item.alarm,
+      alarmMode: item.alarmMode,
       memo: item.memo,
       isReturn: item.isReturn,
       editing: item,
@@ -65,6 +67,7 @@ class ScheduleDraft {
   /// 지도에서 고른 장소. 장소 칸 글자를 고치면 지운다(직접 입력으로 바뀜).
   final ScheduledPlace? pickedPlace;
   final ScheduleAlarm alarm;
+  final ScheduleAlarmMode alarmMode;
   final String memo;
 
   /// "이 날 귀국해요"를 켰는지. 저장하면 다른 일정의 귀국 표시는 꺼진다.
@@ -115,6 +118,7 @@ class ScheduleDraft {
     pickedPlace?.latitude,
     pickedPlace?.longitude,
     alarm,
+    alarmMode,
     memo.trim(),
     isReturn,
   );
@@ -141,6 +145,7 @@ class ScheduleDraft {
     ScheduledPlace? pickedPlace,
     bool clearPickedPlace = false,
     ScheduleAlarm? alarm,
+    ScheduleAlarmMode? alarmMode,
     String? memo,
     bool? isReturn,
     bool? titleError,
@@ -157,6 +162,7 @@ class ScheduleDraft {
       placeText: placeText ?? this.placeText,
       pickedPlace: clearPickedPlace ? null : (pickedPlace ?? this.pickedPlace),
       alarm: alarm ?? this.alarm,
+      alarmMode: alarmMode ?? this.alarmMode,
       memo: memo ?? this.memo,
       isReturn: isReturn ?? this.isReturn,
       titleError: titleError ?? this.titleError,
@@ -265,6 +271,9 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
   void setAlarm(ScheduleAlarm alarm) =>
       _update((d) => d.copyWith(alarm: alarm));
 
+  void setAlarmMode(ScheduleAlarmMode mode) =>
+      _update((d) => d.copyWith(alarmMode: mode));
+
   void setMemo(String memo) => _update((d) => d.copyWith(memo: memo));
 
   /// "이 날 귀국해요"를 켜고 끈다.
@@ -293,6 +302,7 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
       startsAt: draft.startsAt,
       place: draft.place,
       alarm: draft.alarm,
+      alarmMode: draft.alarmMode,
       memo: ScheduleItem.limitMemo(draft.memo),
       createdAt: editing?.createdAt ?? now,
       isReturn: draft.isReturn,

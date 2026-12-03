@@ -9,6 +9,7 @@ import '../widgets/bottom_tab_bar.dart';
 import '../widgets/navigation/app_drawer.dart';
 import '../widgets/navigation/app_top_bar.dart';
 import '../widgets/navigation/navigation_capture_controller.dart';
+import '../widgets/schedule/schedule_delete_all_action.dart';
 
 import 'coming_soon_screen.dart';
 import 'duty_free_screen.dart';
@@ -125,6 +126,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                                   ScheduleArchiveScreen.open(context),
                               icon: const Icon(Icons.inventory_2_outlined),
                             ),
+                            const ScheduleDeleteAllAction(),
                             IconButton(
                               key: const ValueKey('schedule-open-backup'),
                               tooltip: ScheduleBackupScreen.title,

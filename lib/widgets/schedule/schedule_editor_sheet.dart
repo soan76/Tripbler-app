@@ -313,6 +313,8 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
             label: '알림',
             child: ScheduleAlarmField(
               alarm: draft.alarm,
+              mode: draft.alarmMode,
+              onModeChanged: enabled ? _draft.setAlarmMode : null,
               isPassed: draft.isAlarmPassed(_now()),
               onPressed: enabled ? () => _pickAlarm(draft) : null,
             ),
