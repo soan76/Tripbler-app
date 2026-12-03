@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/tab_item.dart';
 import '../providers/auth/auth_provider.dart';
+import '../providers/schedule/schedule_alarm_provider.dart';
 import '../providers/tab_provider.dart';
 import '../widgets/auth/session_restore_banner.dart';
 import '../widgets/bottom_tab_bar.dart';
@@ -41,8 +42,21 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   static const int _scheduleTabIndex = 3;
 
   final _capture = NavigationCaptureController();
+
+  /// 앱이 다시 앞에 오면(설정에서 돌아온 경우 포함) 알림 권한과 예약을 다시 맞춘다.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(scheduleAlarmProvider.notifier).refresh(),
+    );
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _capture.dispose();
     super.dispose();
   }
@@ -73,6 +87,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   @override
   Widget build(BuildContext context) {
     final tabState = ref.watch(tabProvider);
+    // 일정 알림 예약은 일정 탭을 열지 않아도 앱이 켜져 있는 동안 저장된 일정에 맞춘다.
+    ref.listen(scheduleAlarmProvider, (_, _) {});
     // 세션 복구 배너에 쓰는 값만 읽는다. 배너가 없을 때의 로딩 변경이나 닉네임 같은
     // 다른 인증 필드가 바뀔 때는 화면 전체(탭 스택)를 다시 그리지 않는다.
     final restoreBanner = ref.watch(

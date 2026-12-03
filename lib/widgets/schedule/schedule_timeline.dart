@@ -36,6 +36,7 @@ class ScheduleTimeline extends StatefulWidget {
     this.highlightId,
     this.highlight = ScheduleHighlight.added,
     this.bottomPadding = 0,
+    this.alarmNotes = const {},
   });
 
   static const double nodeColumnWidth = 56;
@@ -58,6 +59,9 @@ class ScheduleTimeline extends StatefulWidget {
   /// 방금 추가하거나 수정한 일정. [highlight]대로 보이고, 그 줄이 보이게 스크롤한다.
   final String? highlightId;
   final ScheduleHighlight highlight;
+
+  /// 일정 id별 알림 문제 안내("알림 미예약 · 권한 필요" 등). 없으면 줄을 두지 않는다.
+  final Map<String, ({String text, bool warning})> alarmNotes;
 
   /// 목록 끝 여백(아래 하단 메뉴 점에 가리지 않게).
   final double bottomPadding;
@@ -176,6 +180,7 @@ class _ScheduleTimelineState extends State<ScheduleTimeline> {
           isFirst: i == 0,
           isLast: i == items.length - 1,
           isPast: items[i].isPast(widget.now),
+          alarmNote: widget.alarmNotes[items[i].id],
           highlight: items[i].id == widget.highlightId
               ? widget.highlight
               : null,
@@ -214,6 +219,7 @@ class _TimelineRow extends StatelessWidget {
     required this.isFirst,
     required this.isLast,
     required this.isPast,
+    this.alarmNote,
     required this.highlight,
     required this.onTap,
     this.onMoveUp,
@@ -225,6 +231,7 @@ class _TimelineRow extends StatelessWidget {
   final bool isFirst;
   final bool isLast;
   final bool isPast;
+  final ({String text, bool warning})? alarmNote;
   final ScheduleHighlight? highlight;
   final VoidCallback onTap;
 
@@ -289,6 +296,32 @@ class _TimelineRow extends StatelessWidget {
             color: isPast ? muted : colorScheme.onSurface,
           ),
         ),
+        if (alarmNote != null) ...[
+          const SizedBox(height: 4),
+          // 문제(권한·실패)는 빨간 아이콘과 본문 색 글자로 알린다. 대기는 곧 예약될 안내라
+          // 아이콘과 글자 모두 장소 줄과 같은 흐린 색으로 둔다. 여러 줄이면 아이콘은 첫 줄 옆.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                alarmNote!.warning
+                    ? Icons.notifications_off_outlined
+                    : Icons.notifications_paused_outlined,
+                size: 16,
+                color: alarmNote!.warning ? colorScheme.error : muted,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  alarmNote!.text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: alarmNote!.warning ? colorScheme.onSurface : muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (place != null) ...[
           const SizedBox(height: 4),
           Row(
@@ -340,6 +373,7 @@ class _TimelineRow extends StatelessWidget {
       item.title,
       if (item.isReturn) '귀국 일정',
       if (place != null) place.name,
+      ?alarmNote?.text,
       if (isPast) '지난 일정',
     ].join(', ');
 

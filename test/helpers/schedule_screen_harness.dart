@@ -6,11 +6,13 @@ import 'package:tripbler/models/schedule/schedule_data.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
+import 'package:tripbler/providers/schedule/schedule_alarm_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 
 import 'fake_auth_notifier.dart';
 import 'fake_place_api.dart';
+import 'fake_schedule_notifications.dart';
 import 'memory_schedule_storage.dart';
 
 /// 일정 화면 위젯 테스트에서 찾는 칸들.
@@ -41,7 +43,9 @@ Future<ScheduleScreenHarness> pumpScheduleScreen(
   Map<String, Object> prefs = const {},
   Size size = const Size(400, 800),
   double textScale = 1,
+  FakeScheduleNotifications? notifications,
 }) async {
+  notifications ??= FakeScheduleNotifications();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -65,6 +69,7 @@ Future<ScheduleScreenHarness> pumpScheduleScreen(
     overrides: [
       scheduleStorageServiceProvider.overrideWithValue(storage),
       scheduleClockProvider.overrideWithValue(() => scheduleTestNow),
+      scheduleNotificationServiceProvider.overrideWithValue(notifications),
       authProvider.overrideWith(FakeAuthNotifier.new),
       placeApiServiceProvider.overrideWithValue(places),
       authorizedRequestRunnerProvider.overrideWithValue(passThroughRunner),

@@ -6,6 +6,7 @@ import 'package:tripbler/providers/schedule/schedule_draft_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/screens/place_picker_screen.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
+import 'package:tripbler/widgets/schedule/schedule_alarm_field.dart';
 import 'package:tripbler/widgets/schedule/schedule_calendar.dart';
 import 'package:tripbler/widgets/schedule/schedule_editor_sheet.dart';
 import 'package:tripbler/widgets/schedule/schedule_time_wheel.dart';
@@ -197,7 +198,7 @@ void main() {
     expect(find.text('11월 30일 (월)'), findsOneWidget);
     expect(find.byType(ScheduleCalendar), findsOneWidget);
     expect(find.text(ScheduleEditorSheet.alarmPassedMessage), findsNothing);
-    expect(find.text(ScheduleEditorSheet.alarmNotSentMessage), findsOneWidget);
+    expect(find.text(ScheduleAlarmField.permissionMessage), findsNothing);
 
     // 다시 누르면 접히고, 다시 펼쳐도 고른 값이 그대로다.
     await tester.ensureVisible(find.byKey(const ValueKey('schedule-time')));

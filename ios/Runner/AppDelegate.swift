@@ -20,6 +20,8 @@ import GoogleMaps
       print("Google Maps iOS API key is missing. Check ios/Flutter/Secrets.xcconfig")
     }
 
+    // 앱이 앞에 있을 때도 일정 알림을 보이게 한다(flutter_local_notifications).
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     GeneratedPluginRegistrant.register(with: self)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

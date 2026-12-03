@@ -144,7 +144,7 @@ void main() {
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '진동')).selected,
       isTrue,
     );
-    expect(find.text(ScheduleAlarmField.notSentMessage), findsOneWidget);
+    expect(find.text(ScheduleAlarmField.permissionMessage), findsNothing);
   });
 }
 
