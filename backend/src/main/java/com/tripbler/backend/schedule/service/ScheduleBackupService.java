@@ -168,7 +168,7 @@ public class ScheduleBackupService {
         }
 
         // 가득 차면 원문을 검사·암호화하기 전에 거절한다.
-        if (backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).size() >= ScheduleBackupPolicy.MAX_BACKUPS) {
+        if (backupRepository.countByUserId(userId) >= ScheduleBackupPolicy.MAX_BACKUPS) {
             throw new BusinessException(ErrorCode.SCHEDULE_BACKUP_LIMIT_REACHED);
         }
 

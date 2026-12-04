@@ -17,6 +17,9 @@ public interface ScheduleBackupRepository extends JpaRepository<ScheduleBackup, 
     // 오래된 것부터
     List<ScheduleBackup> findAllByUserIdOrderByCreatedAtAscIdAsc(Long userId);
 
+    // 개수만 센다(암호문을 읽지 않는다). 만들기의 한도 확인용.
+    long countByUserId(Long userId);
+
     // 새 것부터
     List<ScheduleBackup> findAllByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 

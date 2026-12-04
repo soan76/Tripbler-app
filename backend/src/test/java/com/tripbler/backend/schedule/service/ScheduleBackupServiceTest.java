@@ -120,7 +120,7 @@ class ScheduleBackupServiceTest {
     @Test
     void 원문을_암호화해_저장하고_개수와_크기를_남긴다() {
         consented(1);
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(List.of());
+        when(backupRepository.countByUserId(USER_ID)).thenReturn(0L);
 
         ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(UUID.randomUUID()));
 
@@ -137,19 +137,10 @@ class ScheduleBackupServiceTest {
             saved.getCiphertext()), USER_ID, saved.getPublicId())).isEqualTo(PAYLOAD);
     }
 
-    private List<ScheduleBackup> storedList(int count) {
-        List<ScheduleBackup> list = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            list.add(stored(NOW.minusSeconds(1000 - i)));
-        }
-        return list;
-    }
-
     @Test
     void 이미_50개면_409이고_지우거나_저장하지_않는다() {
         consented(1);
-        List<ScheduleBackup> existingList = storedList(50);
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
+        when(backupRepository.countByUserId(USER_ID)).thenReturn(50L);
 
         assertError(() -> service.create(SUBJECT, request(UUID.randomUUID())),
             ErrorCode.SCHEDULE_BACKUP_LIMIT_REACHED);
@@ -160,8 +151,7 @@ class ScheduleBackupServiceTest {
     @Test
     void 마흔아홉개면_하나도_지우지_않고_만든다() {
         consented(1);
-        List<ScheduleBackup> existingList = storedList(49);
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
+        when(backupRepository.countByUserId(USER_ID)).thenReturn(49L);
 
         ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(UUID.randomUUID()));
 
@@ -176,8 +166,7 @@ class ScheduleBackupServiceTest {
         ScheduleBackup existing = stored(NOW.minusSeconds(10));
         UUID requestId = UUID.randomUUID();
         when(backupRepository.findByUserIdAndRequestId(USER_ID, requestId)).thenReturn(Optional.of(existing));
-        List<ScheduleBackup> existingList = storedList(50);
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
+        when(backupRepository.countByUserId(USER_ID)).thenReturn(50L);
 
         ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(requestId));
 
