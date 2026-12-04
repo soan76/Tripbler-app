@@ -8,13 +8,16 @@ import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/duty_free/duty_free_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/screens/duty_free_screen.dart';
+import 'package:tripbler/services/duty_free/duty_free_rates_service.dart';
 import 'package:tripbler/services/duty_free/duty_free_rules_service.dart';
 import 'package:tripbler/services/duty_free/receipt_scan_service.dart';
 import 'package:tripbler/services/ocr_service.dart';
 
+import 'duty_free_rules_fixture.dart';
 import 'memory_duty_free_storage.dart';
 import 'memory_schedule_storage.dart';
 
+export 'duty_free_rules_fixture.dart';
 export 'memory_duty_free_storage.dart';
 
 /// 면세 화면 테스트의 현재 시각.
@@ -59,7 +62,9 @@ final sampleReceipt = ParsedReceipt(
 ///
 /// [wrap]으로 화면을 다른 위젯(예: 중첩 Navigator) 안에 넣을 수 있다. 여행은 [travel]
 /// (없으면 [sampleTravel])이고, [noTravel]이면 여행 없음으로 시작한다. 일정은 [schedules].
-/// 면세 화면 시계는 [clock](없으면 [dutyFreeTestNow] 고정)이다.
+/// 면세 화면 시계는 [clock](없으면 [dutyFreeTestNow] 고정)이다. 출생 연도는 [birthYear]
+/// (기본 1990), 규칙·환율은 [rules]·[rates](없으면 예시 대역)다. [settle]이 false면 끝없는
+/// 진행 표시가 있어도 기다리지 않고 한 번만 그린다.
 Future<MemoryDutyFreeStorage> pumpDutyFree(
   WidgetTester tester, {
   List<DutyFreeItem> items = const [],
@@ -67,7 +72,10 @@ Future<MemoryDutyFreeStorage> pumpDutyFree(
   bool noTravel = false,
   List<PastDutyFreeTrip> pastTrips = const [],
   List<ScheduleItem> schedules = const [],
-  DutyFreeRulesService rules = const DutyFreeRulesService(),
+  DutyFreeRulesService? rules,
+  DutyFreeRatesService? rates,
+  int? birthYear = 1990,
+  bool? legacyAdult,
   Size size = const Size(400, 900),
   ParsedReceipt? receipt,
   ReceiptScanService? scan,
@@ -75,12 +83,15 @@ Future<MemoryDutyFreeStorage> pumpDutyFree(
   List<String>? deleted,
   Widget Function(Widget screen)? wrap,
   DateTime Function()? clock,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final storage = MemoryDutyFreeStorage(
     DutyFreeTrip(
+      birthYear: birthYear,
+      legacyAdult: legacyAdult,
       travel: noTravel ? null : (travel ?? sampleTravel),
       items: items,
       pastTrips: pastTrips,
@@ -96,7 +107,12 @@ Future<MemoryDutyFreeStorage> pumpDutyFree(
         scheduleStorageServiceProvider.overrideWithValue(scheduleStorage),
         scheduleClockProvider.overrideWithValue(() => dutyFreeTestNow),
         dutyFreeClockProvider.overrideWithValue(clock ?? () => dutyFreeTestNow),
-        dutyFreeRulesServiceProvider.overrideWithValue(rules),
+        dutyFreeRulesServiceProvider.overrideWithValue(
+          rules ?? FakeDutyFreeRulesService(),
+        ),
+        dutyFreeRatesServiceProvider.overrideWithValue(
+          rates ?? FakeDutyFreeRatesService(),
+        ),
         receiptPhotoPickerProvider.overrideWithValue(
           picker ?? () async => 'photo.jpg',
         ),
@@ -111,6 +127,10 @@ Future<MemoryDutyFreeStorage> pumpDutyFree(
       child: MaterialApp(home: wrap == null ? screen : wrap(screen)),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return storage;
 }

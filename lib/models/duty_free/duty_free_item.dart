@@ -15,13 +15,12 @@ enum DutyFreeCategory {
   String get quantityLabel => switch (this) {
     DutyFreeCategory.general => '수량',
     DutyFreeCategory.liquor => '병 수',
-    DutyFreeCategory.tobacco => '갑 수',
+    DutyFreeCategory.tobacco => '수량',
     DutyFreeCategory.perfume => '개수',
   };
 
-  /// 용량을 받는 분류인지(주류는 병당 L, 향수는 개당 mL).
-  bool get hasVolume =>
-      this == DutyFreeCategory.liquor || this == DutyFreeCategory.perfume;
+  /// 개당 양을 받는 분류인지(주류는 병당 L, 향수는 개당 mL, 담배는 종류의 단위).
+  bool get hasVolume => this != DutyFreeCategory.general;
 
   String get volumeUnit => this == DutyFreeCategory.liquor ? 'L' : 'mL';
 
@@ -64,6 +63,8 @@ class DutyFreeItem {
     required this.place,
     required this.purchasedAt,
     this.needsCheck = false,
+    this.tobaccoType,
+    this.taxCategory,
   });
 
   /// 화면에서 고를 수 있는 통화.
@@ -82,10 +83,11 @@ class DutyFreeItem {
   final DutyFreeCategory category;
   final String name;
 
-  /// 병·갑·개 수(1 이상).
+  /// 병·갑·상자·개 수(1 이상).
   final int quantity;
 
-  /// 주류는 병당 L, 향수는 개당 mL. 다른 분류는 0.
+  /// 개당 양: 주류는 병당 L, 향수는 개당 mL, 담배는 [tobaccoType] 단위(갑당 개비 등).
+  /// 일반 물품은 0. 예전 기록의 담배는 0(갑당 양을 모름)이다.
   final double volume;
   final double amount;
   final String currency;
@@ -95,7 +97,14 @@ class DutyFreeItem {
   /// 영수증에서 읽었는데 글자가 불확실한 줄.
   final bool needsCheck;
 
-  /// 분류 전체 용량(주류 L, 향수 mL).
+  /// 담배 종류 서버 코드(`CIGARETTE` 등). 담배가 아니거나 모르면 null. 앱이 모르는 코드도
+  /// 그대로 둔다.
+  final String? tobaccoType;
+
+  /// 일반 물품의 세율 품목 코드(`GENERAL` 등). 고르지 않았으면(예전 기록) null.
+  final String? taxCategory;
+
+  /// 분류 전체 양(주류 L, 향수 mL, 담배는 종류 단위). 개당 양을 모르면 0.
   double get totalVolume => category.hasVolume ? quantity * volume : 0;
 
   DutyFreeItem copyWith({
@@ -107,6 +116,10 @@ class DutyFreeItem {
     String? currency,
     PurchasePlace? place,
     bool? needsCheck,
+    String? tobaccoType,
+    bool clearTobaccoType = false,
+    String? taxCategory,
+    bool clearTaxCategory = false,
   }) {
     return DutyFreeItem(
       id: id,
@@ -119,6 +132,8 @@ class DutyFreeItem {
       place: place ?? this.place,
       purchasedAt: purchasedAt,
       needsCheck: needsCheck ?? this.needsCheck,
+      tobaccoType: clearTobaccoType ? null : (tobaccoType ?? this.tobaccoType),
+      taxCategory: clearTaxCategory ? null : (taxCategory ?? this.taxCategory),
     );
   }
 
@@ -133,9 +148,12 @@ class DutyFreeItem {
     'place': place.name,
     'purchasedAt': purchasedAt.toIso8601String(),
     if (needsCheck) 'needsCheck': true,
+    'tobaccoType': ?tobaccoType,
+    'taxCategory': ?taxCategory,
   };
 
-  /// 형식이 틀리면 null(그 항목만 버린다).
+  /// 형식이 틀리면 null(그 항목만 버린다). 담배 종류·세율 품목은 형식이 틀리면 그 칸만 모름
+  /// (null)으로 두고 물건은 남긴다.
   static DutyFreeItem? fromJson(Object? json) {
     if (json is! Map) return null;
     final id = json['id'];
@@ -176,14 +194,24 @@ class DutyFreeItem {
       place: place,
       purchasedAt: purchasedAt,
       needsCheck: json['needsCheck'] == true,
+      tobaccoType: category == DutyFreeCategory.tobacco
+          ? _code(json['tobaccoType'])
+          : null,
+      taxCategory: category == DutyFreeCategory.general
+          ? _code(json['taxCategory'])
+          : null,
     );
   }
+
+  static String? _code(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
 }
 
 /// 기기에 저장하는 면세 기록 한 벌: 지금 여행과 그 여행에서 산 물건, 지난 여행 요약.
 class DutyFreeTrip {
   const DutyFreeTrip({
-    this.adult = true,
+    this.birthYear,
+    this.legacyAdult,
     this.travel,
     this.items = const [],
     this.receiptKeys = const {},
@@ -192,8 +220,13 @@ class DutyFreeTrip {
 
   static const DutyFreeTrip empty = DutyFreeTrip();
 
-  /// 만 19세 이상인지. 주류·담배 기준에만 쓴다. 여행을 마쳐도 남긴다.
-  final bool adult;
+  /// 출생 연도. 주류·담배 나이 기준에만 쓴다. 입력 전이면 null(나이 모름). 여행을 마쳐도
+  /// 남긴다. 기기에만 저장한다.
+  final int? birthYear;
+
+  /// 예전(schema 1) 기록의 "만 19세 이상" 답. 판정에는 쓰지 않고(다시 묻는다) 지우지 않고
+  /// 보존만 한다. 없으면 null.
+  final bool? legacyAdult;
 
   /// 지금 여행. null이면 여행 없음(나라를 고르기 전이거나 여행을 마친 뒤).
   final DutyFreeTravel? travel;
@@ -206,7 +239,8 @@ class DutyFreeTrip {
   final List<PastDutyFreeTrip> pastTrips;
 
   DutyFreeTrip copyWith({
-    bool? adult,
+    int? birthYear,
+    bool clearBirthYear = false,
     DutyFreeTravel? travel,
     bool clearTravel = false,
     List<DutyFreeItem>? items,
@@ -214,7 +248,8 @@ class DutyFreeTrip {
     List<PastDutyFreeTrip>? pastTrips,
   }) {
     return DutyFreeTrip(
-      adult: adult ?? this.adult,
+      birthYear: clearBirthYear ? null : (birthYear ?? this.birthYear),
+      legacyAdult: legacyAdult,
       travel: clearTravel ? null : (travel ?? this.travel),
       items: items ?? this.items,
       receiptKeys: receiptKeys ?? this.receiptKeys,

@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 
+import '../../models/duty_free/duty_free_codes.dart';
 import '../../models/duty_free/duty_free_item.dart';
+import '../../models/duty_free/duty_free_rules.dart';
 import '../../models/duty_free/duty_free_travel.dart';
 
 /// 면세 화면의 금액·날짜 글자.
@@ -69,25 +71,77 @@ abstract final class DutyFreeFormat {
   static String isoDay(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// 목록 줄의 수량·용량: ` · 3병 × 0.7L`.
-  static String quantity(DutyFreeItem item) => switch (item.category) {
+  /// 담배 종류의 단위 코드: 규칙에 있으면 규칙의 단위, 없으면 앱이 아는 단위.
+  static String? tobaccoUnit(String type, DutyFreeRules? rules) =>
+      rules?.tobaccoLimits[type]?.unit ?? DutyFreeCodes.knownTobaccoUnit(type);
+
+  /// 담배 양과 단위: `200개비`. 단위를 모르면 `200(단위 모름)`.
+  static String tobaccoAmount(
+    double amount,
+    String type,
+    DutyFreeRules? rules,
+  ) {
+    final unit = DutyFreeCodes.unitLabel(tobaccoUnit(type, rules));
+    return '${number(amount)}${unit ?? '(단위 모름)'}';
+  }
+
+  /// 목록 줄의 수량·용량: ` · 3병 × 0.7L`, ` · 2갑 × 20개비`.
+  ///
+  /// 종류가 없는 예전 담배 기록은 그때 넣은 대로 ` · 2갑`이다.
+  static String quantity(
+    DutyFreeItem item, {
+    DutyFreeRules? rules,
+  }) => switch (item.category) {
     DutyFreeCategory.liquor => ' · ${item.quantity}병 × ${number(item.volume)}L',
     DutyFreeCategory.perfume =>
       ' · ${item.quantity}개 × ${number(item.volume)}mL',
-    DutyFreeCategory.tobacco => ' · ${item.quantity}갑',
+    DutyFreeCategory.tobacco => _tobaccoQuantity(item, rules),
     DutyFreeCategory.general => item.quantity > 1 ? ' · ${item.quantity}개' : '',
   };
+
+  static String _tobaccoQuantity(DutyFreeItem item, DutyFreeRules? rules) {
+    final type = item.tobaccoType;
+    if (type == null) return ' · ${item.quantity}갑';
+    final words = DutyFreeCodes.tobaccoWords(type, tobaccoUnit(type, rules));
+    final count = '${item.quantity}${words.countUnit}';
+    return item.volume > 0
+        ? ' · $count × ${tobaccoAmount(item.volume, type, rules)}'
+        : ' · $count';
+  }
 
   /// 여행 기간: `11/22 (일) ~ 11/30 (월)`.
   static String period(DateTime from, DateTime to) =>
       '${day(from)} ~ ${day(to)}';
 
-  /// 지난 여행 요약 줄: `산 물건 4개 · 일반 물품 $310 · 주류 1병`.
-  static String pastTrip(PastDutyFreeTrip trip) => [
-    '산 물건 ${trip.itemCount}개',
-    if (trip.generalUsd != null) '일반 물품 ${usd(trip.generalUsd!)}',
-    if (trip.liquorBottles > 0) '주류 ${trip.liquorBottles}병',
-    if (trip.tobaccoPacks > 0) '담배 ${trip.tobaccoPacks}갑',
-    if (trip.perfumeMl > 0) '향수 ${number(trip.perfumeMl)}mL',
-  ].join(' · ');
+  /// 지난 여행 요약 줄: `산 물건 4개 · 일반 물품 $310 · 주류 1.4L · 궐련 200개비`.
+  ///
+  /// 예전 앱이 남긴 요약([PastDutyFreeTrip.legacy])은 값을 그대로 보이고, 일반 물품 합계가
+  /// 예시 환율로 계산한 값이라고 붙인다. 지금 앱의 요약에 일반 물품 합계가 없으면(환율이
+  /// 없었거나 환산 못 한 물건이 있었음) 계산하지 않았다고 보인다.
+  static String pastTrip(PastDutyFreeTrip trip, {DutyFreeRules? rules}) {
+    final legacy = trip.legacy;
+    final liters = trip.liquorLiters;
+    final generalUsd = trip.generalUsd;
+    return [
+      '산 물건 ${trip.itemCount}개',
+      if (generalUsd != null)
+        '일반 물품 ${usd(generalUsd)}${legacy ? '(예전 예시 환율)' : ''}'
+      else if (!legacy)
+        '일반 물품 합계 미계산',
+      if (liters != null && liters > 0)
+        '주류 ${number(liters)}L'
+      else if (trip.liquorBottles > 0)
+        '주류 ${trip.liquorBottles}병',
+      if (trip.liquorUnknownVolumeItems > 0)
+        '용량 모르는 주류 ${trip.liquorUnknownVolumeItems}개',
+      if (trip.tobaccoPacks > 0) '담배 ${trip.tobaccoPacks}갑',
+      for (final e in trip.tobacco.entries)
+        '${DutyFreeCodes.tobaccoLabel(e.key)} ${tobaccoAmount(e.value, e.key, rules)}',
+      if (trip.tobaccoUnknownItems > 0)
+        '종류 모르는 담배 ${trip.tobaccoUnknownItems}개',
+      if (trip.perfumeMl > 0) '향수 ${number(trip.perfumeMl)}mL',
+      if (trip.perfumeUnknownVolumeItems > 0)
+        '용량 모르는 향수 ${trip.perfumeUnknownVolumeItems}개',
+    ].join(' · ');
+  }
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/duty_free/duty_free_item.dart';
-import '../../models/duty_free/duty_free_rules.dart';
+import '../../models/duty_free/duty_free_rates.dart';
 import '../../utils/duty_free/duty_free_format.dart';
 import '../schedule/schedule_impact_dialog.dart';
 
@@ -9,9 +9,9 @@ import '../schedule/schedule_impact_dialog.dart';
 Future<bool> confirmDutyFreeDelete(
   BuildContext context,
   DutyFreeItem item,
-  DutyFreeRules? rules,
+  DutyFreeRates? rates,
 ) {
-  final usd = rules?.toUsd(item.amount, item.currency);
+  final usd = rates?.toUsd(item.amount, item.currency);
   final money =
       DutyFreeFormat.money(item.amount, item.currency) +
       (usd == null ? '' : ' (≈ ${DutyFreeFormat.usd(usd)})');

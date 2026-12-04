@@ -18,11 +18,19 @@ class DutyFreeStorageException implements Exception {
 /// 여행·산 물건·나이·추가한 영수증·지난 여행 요약을 기기(shared_preferences)에 저장한다.
 ///
 /// 형식이 틀린 항목은 버리고 나머지는 살린다. 상품명·금액은 로그에 남기지 않는다.
+///
+/// 저장 형식 [schema] 2(2026-12-04): schema 1에 출생 연도(`birthYear`), 담배 종류
+/// (`tobaccoType`), 세율 품목(`taxCategory`), 지난 여행 새 요약 칸을 더했다. 지우거나 뜻을
+/// 바꾼 칸은 없어 불러올 때 다시 쓰지 않는다(다음 저장 때 2로 쓰인다). schema 1의 `adult`는
+/// 판정에 쓰지 않고 [DutyFreeTrip.legacyAdult]로 보존해 그대로 다시 쓴다.
 class DutyFreeStorageService {
   DutyFreeStorageService({Future<SharedPreferences> Function()? prefs})
     : _prefs = prefs ?? SharedPreferences.getInstance;
 
   static const String storageKey = 'dutyFree.trip.v1';
+
+  /// 지금 쓰는 저장 형식. 값이 없으면 1로 읽는다.
+  static const int schema = 2;
 
   final Future<SharedPreferences> Function() _prefs;
 
@@ -49,7 +57,9 @@ class DutyFreeStorageService {
   }
 
   static String encode(DutyFreeTrip trip) => jsonEncode({
-    'adult': trip.adult,
+    'schema': schema,
+    'birthYear': ?trip.birthYear,
+    'adult': ?trip.legacyAdult,
     if (trip.travel != null) 'travel': trip.travel!.toJson(),
     'items': [for (final i in trip.items) i.toJson()],
     'receiptKeys': trip.receiptKeys.toList(),
@@ -75,8 +85,10 @@ class DutyFreeStorageService {
             if (seen.add(item.id)) item,
     ];
     final pastIds = <String>{};
+    final adult = json['adult'];
     return DutyFreeTrip(
-      adult: json['adult'] != false,
+      birthYear: _birthYear(json['birthYear']),
+      legacyAdult: adult is bool ? adult : null,
       travel: DutyFreeTravel.fromJson(json['travel']) ?? _legacyTravel(items),
       items: items,
       receiptKeys: {
@@ -92,6 +104,10 @@ class DutyFreeStorageService {
       ],
     );
   }
+
+  /// 1900년부터 9999년 사이의 정수만 받는다. 아니면 모름(null).
+  static int? _birthYear(Object? value) =>
+      value is int && value >= 1900 && value <= 9999 ? value : null;
 
   /// 여행 정보가 없던 예전 저장값에 산 물건이 있으면 그 물건으로 여행을 만든다: 가장 많이
   /// 쓴 원화가 아닌 통화의 나라(없으면 일본), 시작일은 가장 이른 구매일, 귀국일은 없음.

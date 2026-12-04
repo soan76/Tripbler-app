@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/duty_free/duty_free_item.dart';
+import '../models/duty_free/duty_free_rates.dart';
 import '../models/duty_free/duty_free_rules.dart';
 import '../providers/duty_free/duty_free_provider.dart';
 import '../utils/duty_free/duty_free_format.dart';
@@ -22,15 +23,19 @@ import 'receipt_review_screen.dart';
 /// 일반 한도·별도 기준 요약, 신고 안내, 산 물건 목록(여행 마치기),
 /// 직접 입력·영수증 찍기.
 ///
-/// 면세 기준·환율은 [dutyFreeRulesProvider]의 값(지금은 앱 안 예시)이고, 저장·계산은
-/// [dutyFreeProvider]·[dutyFreeSummaryProvider]가 맡는다. 이 화면은 표시와 입력만 한다.
+/// 면세 기준은 서버 규칙([dutyFreeRulesProvider]), 환율은 따로 받은 USD 기준 환율
+/// ([dutyFreeRatesProvider])이고, 저장·계산은 [dutyFreeProvider]·[dutyFreeSummaryProvider]가
+/// 맡는다. 이 화면은 표시와 입력만 한다. 판정 불가는 "이내"나 "신고 불필요"로 보이지 않는다.
 class DutyFreeScreen extends ConsumerStatefulWidget {
   const DutyFreeScreen({super.key});
 
   static const String emptyMessage = '산 물건을 추가해 보세요';
   static const String loadFailedMessage = '면세 기록을 불러오지 못했어요';
   static const String rulesFailedMessage =
-      '면세 기준과 환율을 불러오지 못했어요. 저장된 기준도 없어 한도를 계산할 수 없어요.';
+      '면세 기준을 불러오지 못했어요. 저장된 기준도 없어 한도를 계산할 수 없어요.';
+  static const String ratesFailedMessage =
+      '환율을 불러오지 못했어요. 금액 기준(일반 물품 한도·주류 금액)과 세금은 판정하지 않아요.';
+  static const String unknownMessage = '판정할 수 없는 항목이 있어요. 신고가 필요한지 확인해 주세요.';
 
   /// 아래 가운데 하단 메뉴가 버튼을 가리지 않게 두는 여백.
   ///
@@ -91,13 +96,21 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
   }
 
   DutyFreeRules? get _rules => ref.read(dutyFreeRulesProvider).value;
+  DutyFreeRates? get _rates => ref.read(dutyFreeRatesProvider).value;
 
   Future<void> _add() => _guard(() async {
-    _toast(await DutyFreeItemSheet.open(context, rules: _rules));
+    _toast(await DutyFreeItemSheet.open(context, rules: _rules, rates: _rates));
   });
 
   Future<void> _edit(DutyFreeItem item) => _guard(() async {
-    _toast(await DutyFreeItemSheet.open(context, initial: item, rules: _rules));
+    _toast(
+      await DutyFreeItemSheet.open(
+        context,
+        initial: item,
+        rules: _rules,
+        rates: _rates,
+      ),
+    );
   });
 
   /// 여행 시작·`변경`: 여행 정보 카드.
@@ -205,6 +218,10 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
     final colorScheme = theme.colorScheme;
     final rulesAsync = ref.watch(dutyFreeRulesProvider);
     final rules = rulesAsync.value;
+    final ratesAsync = ref.watch(dutyFreeRatesProvider);
+    final rates = ratesAsync.value;
+    // 저장값 없이 환율을 처음 받는 중: 수량·용량 판정은 먼저 보이고 금액은 받는 중으로 보인다.
+    final ratesLoading = ratesAsync.isLoading && rates == null;
     final summary = ref.watch(dutyFreeSummaryProvider);
     final now = ref.read(dutyFreeClockProvider)();
     final items = [...state.items]
@@ -222,45 +239,67 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
         travelName: travel.name,
         returnDate: returnDate,
         returnFromSchedule: travel.returnFromSchedule,
-        country: rules?.country ?? '한국',
-        adult: state.adult,
+        country: rules?.countryName ?? '한국',
+        birthYear: state.birthYear,
         onChange: _editTravel,
       ),
       if (rulesAsync.isLoading && rules == null)
         const LinearProgressIndicator()
-      else if (rules == null || summary == null)
+      else if (rules == null)
         DutyFreeNotice(
           error: true,
           text: DutyFreeScreen.rulesFailedMessage,
           action: '다시 시도',
           onAction: () => ref.invalidate(dutyFreeRulesProvider),
         )
+      else if (summary == null)
+        const LinearProgressIndicator()
       else ...[
         if (rules.stale)
           DutyFreeNotice(
             text:
-                '저장된 환율로 계산했어요 · ${DutyFreeFormat.dateTime(rules.checkedAt)} 기준. 인터넷에 연결되면 다시 계산해요.',
+                '저장된 면세 기준으로 계산했어요 · ${DutyFreeFormat.dateTime(rules.receivedAt)}에 받은 기준. 앱을 다시 켜면 새로 받아요.',
+          ),
+        if (ratesLoading)
+          const LinearProgressIndicator(
+            key: ValueKey('duty-free-rates-loading'),
+          )
+        else if (rates == null)
+          DutyFreeNotice(
+            error: true,
+            text: DutyFreeScreen.ratesFailedMessage,
+            action: '다시 시도',
+            onAction: () => ref.invalidate(dutyFreeRatesProvider),
+          )
+        else if (rates.stale)
+          DutyFreeNotice(
+            text:
+                '저장된 환율로 계산했어요 · ${DutyFreeFormat.dateTime(rates.fetchedAt)} 기준. 앱을 다시 켜면 새로 받아요.',
           ),
         GeneralLimitSection(
           summary: summary.general,
-          rules: rules,
+          rates: rates,
           localCurrency: travel.primary.currency,
+          ratesLoading: ratesLoading,
         ),
         SeparateLimitsSection(
           summary: summary,
           rules: rules,
-          adult: state.adult,
+          ratesLoading: ratesLoading,
         ),
         DutyFreeRulesInfoRow(
           rules: rules,
+          rates: rates,
           now: now,
           onOpenCustoms: _openCustoms,
         ),
         if (summary.anyOver)
-          DeclareNotice(
-            summary: summary,
-            rules: rules,
-            onOpenCustoms: _openCustoms,
+          DeclareNotice(summary: summary, onOpenCustoms: _openCustoms)
+        else if (summary.anyUnknown)
+          DutyFreeNotice(
+            key: const ValueKey('duty-free-unknown-notice'),
+            text: DutyFreeScreen.unknownMessage,
+            details: '판정하지 못한 항목: ${summary.unknownReasons.join(' · ')}',
           ),
       ],
       Padding(
@@ -307,7 +346,12 @@ class _DutyFreeScreenState extends ConsumerState<DutyFreeScreen> {
           ),
         ),
       for (final item in items)
-        DutyFreeItemRow(item: item, rules: rules, onTap: () => _edit(item)),
+        DutyFreeItemRow(
+          item: item,
+          rules: rules,
+          rates: rates,
+          onTap: () => _edit(item),
+        ),
     ];
 
     return Column(
