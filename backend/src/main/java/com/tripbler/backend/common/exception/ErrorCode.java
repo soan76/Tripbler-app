@@ -280,6 +280,12 @@ public enum ErrorCode {
         "비밀번호 재설정 인증이 만료되었습니다. 다시 인증해 주세요."
     ),
 
+    DUTY_FREE_COUNTRY_NOT_SUPPORTED(
+        HttpStatus.NOT_FOUND,
+        "DUTY_FREE_COUNTRY_NOT_SUPPORTED",
+        "면세 규칙을 제공하지 않는 나라입니다."
+    ),
+
     INTERNAL_SERVER_ERROR(
         HttpStatus.INTERNAL_SERVER_ERROR,
         "INTERNAL_SERVER_ERROR",
