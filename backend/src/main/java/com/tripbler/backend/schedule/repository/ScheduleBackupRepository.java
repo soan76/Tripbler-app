@@ -1,5 +1,6 @@
 package com.tripbler.backend.schedule.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,18 @@ public interface ScheduleBackupRepository extends JpaRepository<ScheduleBackup, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ScheduleBackup b where b.userId = :userId and b.publicId = :publicId")
     int deleteByUserIdAndPublicId(@Param("userId") Long userId, @Param("publicId") UUID publicId);
+
+    // 여러 개 삭제의 대상 고르기. 내 기록 중 고른 id만 돌려주며, 엔티티(암호문 포함)를 읽지 않고 id만 읽는다.
+    @Query("select b.publicId from ScheduleBackup b where b.userId = :userId and b.publicId in :publicIds")
+    List<UUID> findPublicIdsByUserIdAndPublicIdIn(
+        @Param("userId") Long userId,
+        @Param("publicIds") Collection<UUID> publicIds
+    );
+
+    // 여러 개 삭제. 삭제 쿼리 자체에도 사용자 조건을 걸어 다른 사용자의 id가 들어와도 지우지 않는다.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from ScheduleBackup b where b.userId = :userId and b.publicId in :publicIds")
+    int deleteByUserIdAndPublicIdIn(@Param("userId") Long userId, @Param("publicIds") Collection<UUID> publicIds);
 
     // 동의 철회·탈퇴 때 그 사용자의 백업을 모두 지운다.
     @Modifying(flushAutomatically = true, clearAutomatically = true)

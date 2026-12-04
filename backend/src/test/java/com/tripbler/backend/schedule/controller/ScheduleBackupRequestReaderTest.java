@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -229,5 +231,87 @@ class ScheduleBackupRequestReaderTest {
         assertInvalid(withLabel("true"));
         assertInvalid(withLabel("[\"a\"]"));
         assertInvalid(withLabel("{\"a\":\"b\"}"));
+    }
+
+    // 여러 개 삭제 본문 {"backupIds":[...]}: 배열, 1~50개, 모두 UUID 문자열, 중복 없음(대소문자만 달라도 중복).
+
+    private static final String ID_A = "4f0c2a6e-3b8d-4c1a-9e57-1f2d3c4b5a69";
+    private static final String ID_B = "8d3e1b2c-4a5f-4e6d-8c7b-9a0f1e2d3c4b";
+
+    private List<UUID> readIds(String json) {
+        byte[] content = json.getBytes(StandardCharsets.UTF_8);
+        return reader.readBackupIds(requestWith(new ByteArrayInputStream(content), content.length));
+    }
+
+    private static String idsJson(int count) {
+        StringBuilder json = new StringBuilder("{\"backupIds\":[");
+        for (int i = 0; i < count; i++) {
+            json.append(i == 0 ? "" : ",").append('"').append(UUID.randomUUID()).append('"');
+        }
+        return json.append("]}").toString();
+    }
+
+    private void assertInvalidIds(String json) {
+        assertThatThrownBy(() -> readIds(json))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getErrorCode())
+            .isEqualTo(ErrorCode.INVALID_SCHEDULE_BACKUP);
+    }
+
+    @Test
+    void 삭제할_id를_보낸_순서대로_읽는다() {
+        assertThat(readIds("{\"backupIds\":[\"" + ID_B + "\",\"" + ID_A.toUpperCase() + "\"]}"))
+            .containsExactly(UUID.fromString(ID_B), UUID.fromString(ID_A));
+        assertThat(readIds(idsJson(ScheduleBackupPolicy.MAX_BACKUPS))).hasSize(50);
+    }
+
+    @Test
+    void 삭제할_id가_0개거나_51개면_400() {
+        assertInvalidIds(idsJson(0));
+        assertInvalidIds(idsJson(ScheduleBackupPolicy.MAX_BACKUPS + 1));
+    }
+
+    @Test
+    void 삭제할_id가_겹치면_대소문자만_달라도_400() {
+        assertInvalidIds("{\"backupIds\":[\"" + ID_A + "\",\"" + ID_A + "\"]}");
+        assertInvalidIds("{\"backupIds\":[\"" + ID_A + "\",\"" + ID_A.toUpperCase() + "\"]}");
+    }
+
+    @Test
+    void 삭제할_id가_UUID_문자열이_아니면_400() {
+        assertInvalidIds("{\"backupIds\":[\"../x\"]}");
+        // UUID.fromString은 받아 주지만 UUID 형식이 아님
+        assertInvalidIds("{\"backupIds\":[\"1-1-1-1-1\"]}");
+        assertInvalidIds("{\"backupIds\":[\"" + ID_A + "0\"]}");
+        assertInvalidIds("{\"backupIds\":[123]}");
+        assertInvalidIds("{\"backupIds\":[null]}");
+        assertInvalidIds("{\"backupIds\":[[\"" + ID_A + "\"]]}");
+    }
+
+    @Test
+    void backupIds가_없거나_배열이_아니면_400() {
+        assertInvalidIds("{}");
+        assertInvalidIds("{\"backupIds\":null}");
+        assertInvalidIds("{\"backupIds\":\"" + ID_A + "\"}");
+        assertInvalidIds("{\"backupIds\":{\"0\":\"" + ID_A + "\"}}");
+        assertInvalidIds("[\"" + ID_A + "\"]");
+        assertInvalidIds("not json");
+        assertInvalidIds("");
+    }
+
+    @Test
+    void 삭제_본문도_길이를_알려야_하고_한도를_넘으면_413() {
+        MockHttpServletRequest unknownLength = requestWith(new ByteArrayInputStream(new byte[0]), -1);
+        assertThatThrownBy(() -> reader.readBackupIds(unknownLength))
+            .extracting(e -> ((BusinessException) e).getErrorCode())
+            .isEqualTo(ErrorCode.SCHEDULE_BACKUP_LENGTH_REQUIRED);
+
+        byte[] big = new byte[ScheduleBackupPolicy.MAX_DELETE_BODY_BYTES + 1];
+        assertThatThrownBy(() -> reader.readBackupIds(requestWith(new ByteArrayInputStream(big), big.length)))
+            .extracting(e -> ((BusinessException) e).getErrorCode())
+            .isEqualTo(ErrorCode.SCHEDULE_BACKUP_TOO_LARGE);
+        assertThatThrownBy(() -> reader.readBackupIds(requestWith(new ByteArrayInputStream(big), 10)))
+            .extracting(e -> ((BusinessException) e).getErrorCode())
+            .isEqualTo(ErrorCode.SCHEDULE_BACKUP_TOO_LARGE);
     }
 }

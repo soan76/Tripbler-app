@@ -2,10 +2,14 @@ package com.tripbler.backend.schedule.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,10 +31,12 @@ import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
 import com.tripbler.backend.user.entity.User;
 import com.tripbler.backend.user.repository.UserRepository;
 
-// 일정 서버 백업: 동의, 목록, 만들기(최근 3개 유지), 내려받기, 삭제(docs/schedule-backup-api.md).
+// 일정 서버 백업: 동의, 목록, 만들기(최대 50개), 내려받기, 삭제·여러 개 삭제(docs/schedule-backup-api.md).
 // 사용자는 JWT sub로만 정하고, 모든 조회·삭제에 사용자 id 조건을 건다. 원문·기록 이름은 로그에 남기지 않는다.
 @Service
 public class ScheduleBackupService {
+
+    private static final Logger log = LoggerFactory.getLogger(ScheduleBackupService.class);
 
     private static final List<RateLimitBucket> CREATE_LIMITS = List.of(
         RateLimitBucket.SCHEDULE_BACKUP_CREATE_USER_MINUTE,
@@ -251,6 +257,24 @@ public class ScheduleBackupService {
         if (backupRepository.deleteByUserIdAndPublicId(userId, publicId) == 0) {
             throw notFound();
         }
+    }
+
+    // 여러 개 삭제(본문 검증은 ScheduleBackupRequestReader). 고른 개수와 상관없이 "삭제·동의 변경" 한도를 1회 쓴다.
+    // 하나 삭제처럼 동의 행 잠금으로 줄 세우고, 동의가 없어도 진행한다. 암호문을 읽지 않도록 내 기록 중 고른 id만
+    // 조회한 뒤 사용자 조건을 건 쿼리로 지운다. 없는 id·다른 사용자 id는 조용히 건너뛴다(존재 여부를 알리지 않음).
+    // 지운 id를 요청 순서대로 돌려준다. 로그에는 사용자 id와 개수만 남긴다.
+    @Transactional
+    public List<UUID> deleteMany(String subject, List<UUID> backupIds) {
+        rateLimiter.acquireAll(subject, WRITE_LIMITS);
+        Long userId = userId(subject);
+        consentRepository.findForUpdate(userId);
+        Set<UUID> owned = new HashSet<>(backupRepository.findPublicIdsByUserIdAndPublicIdIn(userId, backupIds));
+        if (!owned.isEmpty()) {
+            backupRepository.deleteByUserIdAndPublicIdIn(userId, owned);
+        }
+        log.info("일정 서버 기록 여러 개 삭제: userId={}, requested={}, deleted={}",
+            userId, backupIds.size(), owned.size());
+        return backupIds.stream().filter(owned::contains).toList();
     }
 
     private ScheduleBackup find(Long userId, String backupId) {

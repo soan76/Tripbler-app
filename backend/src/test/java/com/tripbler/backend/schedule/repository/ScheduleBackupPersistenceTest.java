@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -147,5 +148,30 @@ class ScheduleBackupPersistenceTest {
             .extracting(ScheduleBackupSummary::backupId, ScheduleBackupSummary::label)
             .containsExactlyInAnyOrder(tuple(labeledId, label), tuple(unlabeledId, null));
         assertThat(service.get(subject, labeledId.toString()).backup().label()).isEqualTo(label);
+    }
+
+    // 여러 개 삭제: 삭제 쿼리 자체에 user_id 조건이 있어 다른 사용자의 id를 섞어 보내도 그 기록은 남는다.
+    @Test
+    void 여러_개_삭제는_내_기록만_지우고_다른_사용자의_기록은_남긴다() {
+        String owner = newUser();
+        String other = newUser();
+        service.giveConsent(owner, 1);
+        service.giveConsent(other, 1);
+        UUID mineA = create(owner).response().backup().backupId();
+        UUID mineB = create(owner).response().backup().backupId();
+        UUID mineKept = create(owner).response().backup().backupId();
+        UUID othersId = create(other).response().backup().backupId();
+
+        List<UUID> deleted = service.deleteMany(owner, List.of(othersId, mineB, UUID.randomUUID(), mineA));
+
+        assertThat(deleted).containsExactly(mineB, mineA);
+        assertThat(service.list(owner).backups()).extracting(ScheduleBackupSummary::backupId)
+            .containsExactly(mineKept);
+        assertThat(service.list(other).backups()).extracting(ScheduleBackupSummary::backupId)
+            .containsExactly(othersId);
+
+        // 서비스를 거치지 않고 삭제 쿼리에 남의 id만 넣어도 지워지지 않는다.
+        assertThat(backupRepository.deleteByUserIdAndPublicIdIn(Long.valueOf(owner), List.of(othersId))).isZero();
+        assertThat(backupRepository.findByUserIdAndPublicId(Long.valueOf(other), othersId)).isPresent();
     }
 }

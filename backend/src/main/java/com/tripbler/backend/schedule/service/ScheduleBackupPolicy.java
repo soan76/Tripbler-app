@@ -12,6 +12,9 @@ public final class ScheduleBackupPolicy {
     // 요청 본문 전체 한도. payload가 JSON 문자열로 한 번 더 감싸져 따옴표 등이 이스케이프되므로 넉넉히 둔다.
     public static final int MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
+    // 여러 개 삭제 요청 본문 한도. UUID 50개(약 2 KiB)에 공백·줄바꿈을 넉넉히 더한 값이다.
+    public static final int MAX_DELETE_BODY_BYTES = 16 * 1024;
+
     // 타임라인 일정 + 보관함 일정 개수 한도.
     public static final int MAX_ENTRIES = 1000;
 

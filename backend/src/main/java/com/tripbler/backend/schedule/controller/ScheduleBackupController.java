@@ -1,5 +1,8 @@
 package com.tripbler.backend.schedule.controller;
 
+import java.util.List;
+import java.util.UUID;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.tripbler.backend.schedule.dto.ScheduleBackupBulkDeleteResponse;
 import com.tripbler.backend.schedule.dto.ScheduleBackupConsentRequest;
 import com.tripbler.backend.schedule.dto.ScheduleBackupConsentResponse;
 import com.tripbler.backend.schedule.dto.ScheduleBackupCreateResponse;
@@ -106,6 +110,19 @@ public class ScheduleBackupController {
     ) {
         scheduleBackupService.delete(jwt.getSubject(), backupId);
         return ResponseEntity.noContent().build();
+    }
+
+    // 여러 개 삭제. 본문 {"backupIds":[...]}(1~50개 UUID, 중복 없음). 지운 내 기록 id만 돌려준다(없으면 빈 목록, 200).
+    @PostMapping("/delete")
+    public ResponseEntity<ScheduleBackupBulkDeleteResponse> deleteMany(
+        @AuthenticationPrincipal Jwt jwt,
+        HttpServletRequest request
+    ) {
+        List<UUID> backupIds = requestReader.readBackupIds(request);
+        return noStore(
+            HttpStatus.OK,
+            ScheduleBackupBulkDeleteResponse.of(scheduleBackupService.deleteMany(jwt.getSubject(), backupIds))
+        );
     }
 
     private static <T> ResponseEntity<T> noStore(HttpStatus status, T body) {
