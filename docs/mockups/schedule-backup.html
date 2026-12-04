@@ -140,10 +140,15 @@
   .row .acts2 .rm:hover { background:var(--errc); }
   .row .static { flex:1; min-width:0; padding:12px 8px 12px 20px; min-height:72px; }
   .soon { color:var(--err); font-weight:500; }
+  .row .pickbox { flex:none; margin-left:20px; }
+  .row.picked { background:var(--pc); }
+  .pickbar { display:flex; align-items:center; gap:4px; padding:0 4px; height:56px; background:var(--pc); color:var(--onpc); }
+  .pickbar .ttl { flex:1; font-size:18px; font-weight:700; padding-left:4px; }
+  .pickbar .txtbtn { height:48px; padding:0 12px; border-radius:4px; font-size:14px; font-weight:700; color:var(--p); }
+  .foot .btn.del-n { background:var(--err); }
   .sect { padding:20px 20px 4px; font-size:14px; font-weight:700; color:var(--on); border-top:8px solid var(--sc); margin-top:8px; }
   .dlg .pre.off { color:var(--o); }
   .dlg .pre.off small { color:var(--sv); }
-  .linkish { display:block; margin:16px auto 24px; height:48px; padding:0 16px; color:var(--err); font-size:14px; font-weight:500; border-radius:4px; }
 </style>
 </head>
 <body>
@@ -157,18 +162,19 @@
     <label><input type="checkbox" id="small"> 작은 화면(폭 320 · 높이 640)</label><br>
     <label><input type="checkbox" id="signedOut"> 로그인 안 한 상태</label><br>
     <label><input type="checkbox" id="noConsent"> 서버 전송 동의 전</label><br>
-    <label><input type="checkbox" id="offline"> 서버 저장 실패(인터넷 연결 없음)</label><br>
+    <label><input type="checkbox" id="offline"> 서버 연결 실패(인터넷 연결 없음: 서버 저장·기록 삭제 실패)</label><br>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       <button class="pbtn" id="day1">하루 지나기</button>
       <button class="pbtn" id="day30">30일 지나기</button>
       <button class="pbtn" id="relaunch">앱 다시 켜기</button>
     </div>
     <ul>
-      <li><b>삭제는 휴지통으로</b>: 일정을 누른 수정 화면의 <b>삭제</b>나 위 오른쪽 <b>전체 삭제</b>(휴지통 아이콘)는 일정을 휴지통으로 옮깁니다. 30일 동안 되살릴 수 있고, 지나면 자동으로 사라집니다(아래 "30일 지나기"로 확인).</li>
-      <li><b>서버에 저장하기</b>: 삭제 확인창의 칸(기본 꺼짐)을 켜면 지우는 일정만 담은 기록을 서버에 남깁니다. 로그아웃·50개 가득 참이면 칸이 꺼지고, 동의 전이면 동의 창을 먼저 띄웁니다. 서버 저장이 실패하면 아무것도 지우지 않습니다.</li>
+      <li><b>삭제는 휴지통으로</b>: 일정을 누른 수정 화면의 <b>삭제</b>나 위 오른쪽 <b>전체 삭제</b>(휴지통 아이콘)는 일정을 휴지통으로 옮깁니다("서버에 저장하기"를 켜면 휴지통 대신 서버 기록으로). 30일 동안 되살릴 수 있고, 지나면 자동으로 사라집니다(아래 "30일 지나기"로 확인).</li>
+      <li><b>서버에 저장하기</b>: 삭제 확인창의 칸(기본 꺼짐)을 켜면 지우는 일정만 담은 기록을 서버에 남기고, <b>휴지통에는 넣지 않습니다</b>(서버 기록에 영구히 남으므로). 로그아웃·50개 가득 참이면 칸이 꺼지고, 동의 전이면 동의 창을 먼저 띄웁니다. 서버 저장이 실패하면 아무것도 지우지 않습니다.</li>
       <li><b>보관함</b>(위 오른쪽 상자 아이콘): <b>휴지통</b>과 <b>서버 저장</b> 두 탭. 예전 보관함 기능과 기기 직접 백업은 없어졌습니다.</li>
+      <li><b>여러 개 지우기</b>: 서버 저장 탭에서 기록을 <b>길게 누르면</b> 선택 칸이 나타납니다. 여러 개를 고르거나 위의 <b>전체 선택</b>으로 모두 고른 뒤 아래 <b>삭제</b>로 지웁니다. 선택 삭제는 서버에 한 번만 요청합니다(여러 개 삭제 API). 줄마다 있는 <b>삭제</b>는 그대로입니다.</li>
       <li><b>예전 백업</b>: 읽지 못해 보관한 원래 내용과 이전 버전의 직접 백업은 휴지통 아래 따로 남고, 30일이 지나도 지우지 않습니다.</li>
-      <li><b>서버 저장</b>은 지난 여행의 기록입니다. 이름(장소·기간)으로 고르고, 눌러서 필요한 일정만 되살립니다. 계정당 최대 50개, 가득 차면 오래된 것을 지우지 않고 저장을 막습니다.</li>
+      <li><b>서버 저장</b>은 지난 여행의 기록입니다. 일정을 지울 때 "서버에 저장하기"를 켠 경우에만 생기고(<b>지금 저장</b>·<b>서버 저장 끄기</b>는 없음), 이름(장소·기간)으로 골라 필요한 일정만 되살립니다. 계정당 최대 50개, 가득 차면 오래된 것을 지우지 않고 저장을 막습니다.</li>
       <li>일정을 불러오지 못한 상태("불러오기 실패")에서는 삭제·되살리기를 막습니다.</li>
     </ul>
   </div>
@@ -244,7 +250,7 @@ const SCENARIOS = {
     server: () => [R('s4', ago(0, 11, 0), [], { status: 'version' })],
   },
   full: {
-    name: '서버 저장 가득 참', desc: '서버 기록 50개: 삭제 확인창의 칸과 "지금 저장"이 꺼짐',
+    name: '서버 저장 가득 참', desc: '서버 기록 50개: 삭제 확인창의 "서버에 저장하기" 칸이 꺼짐',
     items: tokyoNow, trash: () => [], legacy: () => [],
     server: () => Array.from({ length: MAX }, (_, i) => R('f' + i, ago(i + 1, 20, 0), [I('f' + i + 'a', `여행 ${MAX - i}`, -(i + 1), 9, 0, `도시 ${MAX - i}`), I('f' + i + 'b', '저녁', -(i + 1), 19, 0)])),
   },
@@ -263,7 +269,7 @@ function load(key) {
   const sc = SCENARIOS[key];
   shift = 0;
   st = { key, items: sc.items(), trash: sc.trash(), legacy: sc.legacy(), server: sc.server(),
-    failed: !!sc.failed, seen: new Set(), view: 'schedule', tab: 'trash', open: null, sel: new Set(), sheet: null, dialog: null, hl: [] };
+    failed: !!sc.failed, seen: new Set(), pick: null, view: 'schedule', tab: 'trash', open: null, sel: new Set(), sheet: null, dialog: null, hl: [] };
   $('scen').innerHTML = Object.entries(SCENARIOS).map(([k, v]) => `<button class="${k === key ? 'on' : ''}" data-k="${k}"><b>${v.name}</b><small>${v.desc}</small></button>`).join('');
   render();
 }
@@ -280,8 +286,6 @@ const autoLegacy = () => st.legacy.filter((b) => b.kind === 'auto');
 const hasUnread = () => autoLegacy().some((b) => !st.seen.has(b.id));
 const markSeen = () => autoLegacy().forEach((b) => st.seen.add(b.id));
 const daysLeft = (x) => Math.max(1, Math.ceil((x.trashedAt + KEEP * DAY - now()) / DAY));
-const sig = (list) => JSON.stringify(byTime(list).map((x) => [x.title, x.date, x.h, x.m, x.place, x.memo]));
-const sameAsLast = () => { const last = byNew(st.server)[0]; return !!last && readable(last) && sig(last.items) === sig(st.items); };
 // 30일 정리: 앱을 켤 때·다시 앞으로 올 때(목업에서는 시간을 넘기거나 다시 켤 때)
 function purge() {
   const before = st.trash.length;
@@ -316,6 +320,8 @@ function scheduleView() {
 
 function boxView() {
   const tab = st.tab;
+  // 서버 기록 여러 개 선택 중: 위 막대가 "N개 선택 · 전체 선택"으로 바뀌고 아래에 삭제 버튼
+  if (tab === 'server' && st.pick) return pickView();
   let h = bar('보관함', 'toSchedule') + '<div class="content">';
   h += `<div class="seg" role="tablist">${[['trash', '휴지통', st.trash.length], ['server', '서버 저장', signedIn() ? st.server.length : '']].map(([k, n, c]) => `<button class="btn${k === tab ? ' on' : ''}" role="tab" aria-selected="${k === tab}" data-act="tab" data-t="${k}">${ic(k === 'trash' ? 'trash' : 'cloud')}${n}${c !== '' ? ' ' + c : ''}</button>`).join('')}</div>`;
   return h + (tab === 'trash' ? trashTab() : serverTab()) + '</div>';
@@ -346,21 +352,26 @@ function legacyLine(b) {
 
 function serverTab() {
   if (!signedIn()) return `<div class="msg">로그인하면 여행 일정을 서버에 기록으로 남기고<br>다른 기기에서도 꺼내 쓸 수 있어요.<br><button class="btn outline" data-act="login">로그인</button></div>`;
-  let h = `<div class="lead">로그인한 계정의 서버에 저장한 여행 기록이에요. 지우기 전에는 사라지지 않아요. 최대 ${MAX}개(지금 ${st.server.length}개).</div>`;
-  const same = sameAsLast();
-  const can = !st.failed && st.items.length && !same && !full();
-  h += `<div class="acts-row"><button class="btn b-fill" data-act="askSaveNow" ${can ? '' : 'disabled'}>지금 저장</button></div>`;
+  let h = `<div class="lead">일정을 지울 때 서버에 저장한 여행 기록이에요. 지우기 전에는 사라지지 않아요. 최대 ${MAX}개(지금 ${st.server.length}개).${st.server.length > 1 ? '<br>기록을 길게 누르면 여러 개를 골라 지울 수 있어요.' : ''}</div>`;
   if (full()) h += `<div class="note warn">서버 저장이 ${MAX}개로 가득 찼어요. 오래된 기록을 지워 주세요.</div>`;
-  else if (st.failed) h += '<div class="note warn">일정을 불러오지 못해 지금은 저장하거나 되살릴 수 없어요.</div>';
-  else if (!st.items.length) h += '<div class="note">저장할 일정이 없어요.</div>';
-  else if (same) h += '<div class="note">지금 일정이 마지막 기록과 같아요.</div>';
-  if (!st.server.length) return h + `<div class="msg">서버에 저장한 기록이 없어요.<br><small>일정을 지울 때 "서버에 저장하기"를 켜거나 "지금 저장"을 누르면 여기에 남아요.</small></div>`;
+  else if (st.failed) h += '<div class="note warn">일정을 불러오지 못해 지금은 되살릴 수 없어요.</div>';
+  if (!st.server.length) return h + `<div class="msg">서버에 저장한 기록이 없어요.<br><small>일정을 지울 때 "서버에 저장하기"를 켜면 여기에 남아요.</small></div>`;
   for (const r of byNew(st.server)) {
     const sub = r.status === 'version' ? '<span class="bad">새 버전 앱에서 만든 형식이라 이 버전에서는 읽을 수 없어요</span>' : `${stamp(r.at)} · 일정 ${r.items.length}개`;
-    h += `<div class="row${st.hl.includes(r.id) ? ' hl' : ''}"><button class="btn open" data-act="openDetail" data-src="server" data-id="${r.id}"><span class="main">${esc(r.label || '기록')}</span><span class="sub">${sub}</span></button><button class="btn del" data-act="askDelRecord" data-id="${r.id}" aria-label="${esc(r.label || '기록')} 삭제">삭제</button></div>`;
+    h += `<div class="row${st.hl.includes(r.id) ? ' hl' : ''}"><button class="btn open" data-act="openDetail" data-src="server" data-id="${r.id}" data-lp="${r.id}"><span class="main">${esc(r.label || '기록')}</span><span class="sub">${sub}</span></button><button class="btn del" data-act="askDelRecord" data-id="${r.id}" aria-label="${esc(r.label || '기록')} 삭제">삭제</button></div>`;
   }
-  if (consented()) h += `<button class="btn linkish" data-act="askWithdraw">서버 저장 끄기</button>`;
   return h;
+}
+
+function pickView() {
+  const n = st.pick.size, all = n === st.server.length;
+  let h = `<div class="pickbar"><button class="btn ic" data-act="exitPick" aria-label="선택 취소" style="width:48px;height:48px;display:grid;place-items:center">${ic('close')}</button><span class="ttl">${n}개 선택</span><button class="btn txtbtn" data-act="pickAll">${all ? '선택 해제' : '전체 선택'}</button></div>`;
+  h += '<div class="content with-foot">';
+  for (const r of byNew(st.server)) {
+    const on = st.pick.has(r.id);
+    h += `<button class="btn pick${on ? '' : ''}" role="checkbox" aria-checked="${on}" data-act="pickOne" data-id="${r.id}"><span class="box">${ic('check')}</span><span class="txt"><span class="ti">${esc(r.label || '기록')}</span><span class="wh">${stamp(r.at)} · 일정 ${r.items.length}개</span></span></button>`;
+  }
+  return h + `</div><div class="foot"><button class="btn del-n" data-act="askDelPicked" ${n ? '' : 'disabled'}>삭제${n ? ` (${n})` : ''}</button></div>`;
 }
 
 function detailView() {
@@ -396,10 +407,13 @@ function serverBox() {
 }
 function askTrash(list) {
   const n = list.length, s = byTime(list);
-  const title = n === 1 ? '일정을 휴지통으로 옮길까요?' : `일정 ${n}개를 휴지통으로 옮길까요?`;
+  const title = n === 1 ? '일정을 지울까요?' : `일정 ${n}개를 지울까요?`;
+  const save = !!st.saveChecked && signedIn() && !full();
   const what = n === 1 ? `${dateLabel(s[0].date)} · ${timeLabel(s[0].h, s[0].m)} "${esc(s[0].title)}"`
     : (s[0].date === s[n - 1].date ? dateLabel(s[0].date) : `${dateLabel(s[0].date)} ~ ${dateLabel(s[n - 1].date)}`);
-  st.dialog = { title, lines: [what, `${KEEP}일 동안 휴지통에서 되살릴 수 있어요.`], ok: '휴지통으로 옮기기', danger: true, extra: serverBox(), fn: () => runTrash(list) };
+  // 칸에 따라 안내·버튼이 바뀐다: 서버에 저장하면 휴지통에 넣지 않는다.
+  const how = save ? '서버에 저장하고 타임라인에서 지워요. 휴지통에는 넣지 않아요. 보관함 › 서버 저장에서 되살릴 수 있어요.' : `휴지통으로 옮겨요. ${KEEP}일 동안 되살릴 수 있어요.`;
+  st.dialog = { title, lines: [what, how], ok: save ? '서버에 저장하고 지우기' : '휴지통으로 옮기기', danger: true, extra: serverBox(), fn: () => runTrash(list) };
   st.pendingTrash = list;
   render();
 }
@@ -411,12 +425,13 @@ function runTrash(list) {
   }
   if (save && $('offline').checked) { toast('인터넷에 연결되지 않아 서버에 저장하지 못했어요. 일정은 지우지 않았어요'); return; }
   const n = list.length;
+  // 서버에 저장하면 휴지통에 넣지 않는다(서버 기록에 영구히 남음). 저장하지 않으면 휴지통으로.
   if (save) { const r = R('n' + Date.now(), now(), list.map((x) => ({ ...x }))); st.server.push(r); }
   const ids = new Set(list.map((x) => x.id));
   st.items = st.items.filter((x) => !ids.has(x.id));
-  st.trash.push(...list.map((x) => ({ ...x, trashedAt: now() })));
+  if (!save) st.trash.push(...list.map((x) => ({ ...x, trashedAt: now() })));
   st.saveChecked = false;
-  toast(`일정 ${n}개를 휴지통으로 옮겼어요${save ? ' · 서버에 기록했어요' : ''}`);
+  toast(save ? `일정 ${n}개를 서버에 저장하고 지웠어요 · 보관함 › 서버 저장에서 되살릴 수 있어요` : `일정 ${n}개를 휴지통으로 옮겼어요`);
 }
 
 function dialogHtml() {
@@ -431,11 +446,12 @@ function flash(ids) { st.hl = ids; setTimeout(() => { st.hl = []; }, 1700); }
 const freshId = (x) => (st.items.some((y) => y.id === x.id) || st.trash.some((y) => y.id === x.id) ? x.id + '-r' + Date.now() : x.id);
 
 $('screen').addEventListener('click', (e) => {
+  if (lpFired) { lpFired = false; return; } // 길게 누른 뒤 손을 뗄 때의 클릭은 무시
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const a = el.dataset.act, id = el.dataset.id;
-  if (a === 'toSchedule') { st.view = 'schedule'; render(); }
+  if (a === 'toSchedule') { st.view = 'schedule'; st.pick = null; render(); }
   if (a === 'toBox') { st.view = 'box'; st.open = null; render(); }
-  if (a === 'tab') { st.tab = el.dataset.t; render(); }
+  if (a === 'tab') { st.tab = el.dataset.t; st.pick = null; render(); }
   if (a === 'noticeGo') { markSeen(); st.view = 'box'; st.tab = 'trash'; render(); }
   if (a === 'closeNotice') { markSeen(); render(); toast('보관함 › 휴지통의 예전 백업에서 언제든 다시 볼 수 있어요'); }
   if (a === 'retryLoad') { st.failed = false; render(); toast('일정을 불러왔어요'); }
@@ -453,27 +469,33 @@ $('screen').addEventListener('click', (e) => {
   }
   if (a === 'askPurgeOne') {
     const x = st.trash.find((y) => y.id === id);
-    confirm(`"${esc(x.title)}"을(를) 영구 삭제할까요?`, ['휴지통에서 지우면 되돌릴 수 없어요.', '서버에 저장한 기록이 있으면 거기서는 다시 꺼낼 수 있어요.'], '영구 삭제', () => { st.trash = st.trash.filter((y) => y !== x); toast('영구 삭제했어요'); });
+    confirm(`"${esc(x.title)}"을(를) 영구 삭제할까요?`, ['휴지통에서 지우면 되돌릴 수 없어요.'], '영구 삭제', () => { st.trash = st.trash.filter((y) => y !== x); toast('영구 삭제했어요'); });
   }
-  if (a === 'askEmpty') confirm(`휴지통의 일정 ${st.trash.length}개를 모두 지울까요?`, ['되돌릴 수 없어요.', '예전 백업과 서버 저장 기록은 그대로예요.'], '비우기', () => { st.trash = []; toast('휴지통을 비웠어요'); });
+  if (a === 'askEmpty') confirm(`휴지통의 일정 ${st.trash.length}개를 모두 지울까요?`, ['되돌릴 수 없어요.', '예전 백업은 그대로예요.'], '비우기', () => { st.trash = []; toast('휴지통을 비웠어요'); });
   if (a === 'askDelLegacy') {
     const b = st.legacy.find((y) => y.id === id);
     confirm(`예전 백업 · ${stamp(b.at)}을(를) 삭제할까요?`, ['지금 일정과 휴지통은 바뀌지 않아요.', ...(b.kind === 'auto' ? ['<span class="bad">읽지 못해 보관한 원래 내용도 함께 사라져요.</span>'] : []), '삭제한 백업은 되돌릴 수 없어요.'], '삭제', () => { st.legacy = st.legacy.filter((y) => y !== b); toast('예전 백업을 삭제했어요'); });
   }
   // 서버 저장
-  if (a === 'askSaveNow') {
-    const make = () => {
-      if ($('offline').checked) { toast('인터넷에 연결되지 않아 서버에 저장하지 못했어요'); return; }
-      const r = R('n' + Date.now(), now(), st.items.map((x) => ({ ...x }))); st.server.push(r); flash([r.id]); toast(`"${r.label}" 기록을 저장했어요`);
-    };
-    if (!consented()) confirm('일정을 서버에 저장할까요?', ['일정 제목·날짜·시간·장소·메모가 로그인한 계정의 서버로 보내져요.', '서버에서 암호화해 보관하고 언제든 지울 수 있어요.'], '동의하고 저장', () => { $('noConsent').checked = false; make(); }, false);
-    else { make(); render(); }
+  if (a === 'exitPick') { st.pick = null; render(); }
+  if (a === 'pickOne') { st.pick.has(id) ? st.pick.delete(id) : st.pick.add(id); render(); }
+  if (a === 'pickAll') { st.pick = st.pick.size === st.server.length ? new Set() : new Set(st.server.map((r) => r.id)); render(); }
+  if (a === 'askDelPicked') {
+    const list = st.server.filter((r) => st.pick.has(r.id)), n = list.length, all = n === st.server.length;
+    confirm(all ? `서버 기록 ${n}개를 모두 삭제할까요?` : `서버 기록 ${n}개를 삭제할까요?`, [list.slice(0, 3).map((r) => `"${esc(r.label || '기록')}"`).join(', ') + (n > 3 ? ` 외 ${n - 3}개` : ''), '지금 일정과 휴지통은 바뀌지 않아요.', '지운 기록은 되돌릴 수 없어요.'], `${n}개 삭제`,
+      () => {
+        // 여러 개 삭제 API를 한 번 부른다(설계 5-3·6절). 실패하면 아무것도 빼지 않고 선택 모드를 유지한다.
+        if ($('offline').checked) { toast('인터넷에 연결되지 않아 기록을 삭제하지 못했어요'); return; }
+        const ids = st.pick; st.server = st.server.filter((r) => !ids.has(r.id)); st.pick = null; toast(`서버 기록 ${n}개를 삭제했어요`);
+      });
   }
   if (a === 'askDelRecord') {
     const r = st.server.find((y) => y.id === id);
-    confirm(`"${esc(r.label || '기록')}"을(를) 삭제할까요?`, ['지금 일정과 휴지통은 바뀌지 않아요.', '이 기록을 지우면 되돌릴 수 없어요.'], '삭제', () => { st.server = st.server.filter((y) => y !== r); toast('기록을 삭제했어요'); });
+    confirm(`"${esc(r.label || '기록')}"을(를) 삭제할까요?`, ['지금 일정과 휴지통은 바뀌지 않아요.', '이 기록을 지우면 되돌릴 수 없어요.'], '삭제', () => {
+      if ($('offline').checked) { toast('인터넷에 연결되지 않아 기록을 삭제하지 못했어요'); return; }
+      st.server = st.server.filter((y) => y !== r); toast('기록을 삭제했어요');
+    });
   }
-  if (a === 'askWithdraw') confirm('서버 저장을 끌까요?', [`서버 기록 ${st.server.length}개가 모두 지워지고 되돌릴 수 없어요.`, '서버 전송 동의도 철회돼요.', '지금 일정과 휴지통은 바뀌지 않아요.'], '끄기', () => { st.server = []; $('noConsent').checked = true; toast('서버 저장을 껐어요'); });
   // 선택 되살리기
   if (a === 'openDetail') {
     const src = el.dataset.src, b = (src === 'server' ? st.server : st.legacy).find((y) => y.id === id);
@@ -496,6 +518,16 @@ $('screen').addEventListener('click', (e) => {
     const fn = st.dialog.fn; st.dialog = null; fn(); render();
   }
 });
+// 길게 누르기(0.5초): 서버 기록 줄에서 여러 개 선택을 시작하고 그 줄을 고른다
+let lpTimer = null, lpFired = false;
+$('screen').addEventListener('pointerdown', (e) => {
+  lpFired = false; // 다시 그리느라 클릭이 오지 않았어도 다음 누르기에서 풀린다
+  const row = e.target.closest('[data-lp]'); if (!row) return;
+  lpTimer = setTimeout(() => { lpTimer = null; lpFired = true; st.pick = new Set([row.dataset.lp]); render(); }, 500);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => $('screen').addEventListener(t, () => { clearTimeout(lpTimer); lpTimer = null; }, true));
+$('screen').addEventListener('contextmenu', (e) => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
+$('screen').addEventListener('change', (e) => { if (e.target.id === 'saveServer' && st.pendingTrash) { st.saveChecked = e.target.checked; askTrash(st.pendingTrash); } });
 $('scen').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) load(b.dataset.k); });
 $('small').onchange = () => $('phone').classList.toggle('small', $('small').checked);
 ['signedOut', 'noConsent', 'offline'].forEach((k) => { $(k).onchange = () => render(); });
