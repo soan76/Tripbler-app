@@ -10,7 +10,7 @@ import '../../providers/auth/auth_provider.dart';
 /// 있으므로 "다시 시도"를 둔다. 다시 시도도 실패하면 같은 안내를 다시 띄운다.
 /// 안내가 떠 있거나 대기 중일 때 새로 로그인하면 더 지울 것이 없으므로 안내를 닫는다.
 ///
-/// 호출하는 화면(서랍, 내 정보)이 먼저 닫힐 수 있어 [messenger]와 [notifier]를 미리 받아 둔다.
+/// 호출하는 화면(내 정보)이 먼저 닫힐 수 있어 [messenger]와 [notifier]를 미리 받아 둔다.
 void showLogoutResult({
   required ScaffoldMessengerState messenger,
   required AuthNotifier notifier,
@@ -29,7 +29,7 @@ void showLogoutResult({
     return;
   }
 
-  // 화면(서랍 등)이 닫혀도 남아 있는 앱의 상태 컨테이너로 로그인 여부를 확인한다.
+  // 화면(내 정보 등)이 닫혀도 남아 있는 앱의 상태 컨테이너로 로그인 여부를 확인한다.
   // [messenger]가 ProviderScope 아래에 있어야 한다(앱은 main.dart의 buildAppScope가
   // MaterialApp 전체를 감싸므로 ScaffoldMessenger도 그 아래에 있다).
   final container = ProviderScope.containerOf(messenger.context, listen: false);

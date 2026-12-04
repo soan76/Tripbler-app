@@ -7,11 +7,11 @@ import '../providers/schedule/schedule_alarm_provider.dart';
 import '../providers/tab_provider.dart';
 import '../widgets/auth/session_restore_banner.dart';
 import '../widgets/bottom_tab_bar.dart';
-import '../widgets/navigation/app_drawer.dart';
 import '../widgets/navigation/app_top_bar.dart';
 import '../widgets/navigation/navigation_capture_controller.dart';
 import '../widgets/schedule/schedule_delete_all_action.dart';
 
+import 'auth/login_screen.dart';
 import 'coming_soon_screen.dart';
 import 'duty_free_screen.dart';
 import 'exchange_screen.dart';
@@ -20,6 +20,7 @@ import 'photo_translation_screen.dart';
 import 'schedule_archive_screen.dart';
 import 'schedule_backup_screen.dart';
 import 'schedule_screen.dart';
+import 'user/user_page.dart';
 
 // 메인 화면을 구성하는 StatelessWidget
 class MainScreen extends ConsumerStatefulWidget {
@@ -59,6 +60,17 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     _lifecycle.dispose();
     _capture.dispose();
     super.dispose();
+  }
+
+  /// 상단 메뉴 버튼: 로그인했으면 내 정보, 아니면 로그인 화면을 연다.
+  void _openAccount() {
+    final isAuthenticated = ref.read(authProvider).isAuthenticated;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            isAuthenticated ? const UserPage() : const LoginScreen(),
+      ),
+    );
   }
 
   // 현재 선택된 화면 이름
@@ -114,16 +126,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     return Scaffold(
       backgroundColor: colorScheme.surface,
 
-      // 공통 Navigation Drawer
-      drawer: const AppDrawer(),
-
       body: SafeArea(
         child: Stack(
           children: [
             Column(
               children: [
                 // 번역 촬영 화면(기존·사진 번역 모두)은 카메라가 화면 전체를 채우고 위에 "Tripbler"를 두므로 상단 바를 숨긴다
-                // (목업 translation-camera.html). 앱 서랍은 화면 가장자리에서 끌어 연다.
+                // (목업 translation-camera.html). 내 정보는 다른 탭의 상단 메뉴 버튼으로 연다.
                 ValueListenableBuilder<bool>(
                   valueListenable: _capture.cameraScreen,
                   builder: (context, cameraScreen, child) =>
@@ -132,6 +141,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                       : child!,
                   child: AppTopBar(
                     title: screenTitle,
+                    onMenuPressed: _openAccount,
                     // 일정 탭: 보관함·백업(docs/mockups/schedule.md 4절).
                     actions: selectedIndex == _scheduleTabIndex
                         ? [
