@@ -47,6 +47,7 @@ class ScheduleBackupServiceTest {
     private static final long USER_ID = 7L;
     private static final Instant NOW = Instant.parse("2026-12-03T10:00:00Z");
     private static final String PAYLOAD = "{\"version\":2,\"items\":[{\"title\":\"센소지\"}],\"archived\":[]}";
+    private static final String LABEL = "오사카 · 3/2~3/5";
 
     private ScheduleBackupRepository backupRepository;
     private ScheduleBackupConsentRepository consentRepository;
@@ -89,7 +90,18 @@ class ScheduleBackupServiceTest {
     }
 
     private ScheduleBackupCreateRequest request(UUID requestId) {
-        return new ScheduleBackupCreateRequest(requestId, 2, PAYLOAD, "Android");
+        return new ScheduleBackupCreateRequest(requestId, 2, PAYLOAD, "Android", null);
+    }
+
+    private ScheduleBackupCreateRequest labeled(UUID requestId, String label) {
+        return new ScheduleBackupCreateRequest(requestId, 2, PAYLOAD, "Android", label);
+    }
+
+    private ScheduleBackup storedWithLabel(Instant createdAt, ScheduleBackupCipher labelCipher, String label) {
+        ScheduleBackup backup = stored(createdAt);
+        ScheduleBackupCipher.Encrypted encrypted = labelCipher.encryptLabel(label, USER_ID, backup.getPublicId());
+        backup.attachLabel(encrypted.keyVersion(), encrypted.nonce(), encrypted.ciphertext());
+        return backup;
     }
 
     private ScheduleBackup stored(Instant createdAt) {
@@ -272,6 +284,90 @@ class ScheduleBackupServiceTest {
 
         assertThatThrownBy(() -> service.list(SUBJECT)).isInstanceOf(TooManyRequestsException.class);
         verify(backupRepository, never()).findAllByUserIdOrderByCreatedAtDescIdDesc(any());
+    }
+
+    @Test
+    void 이름을_암호화해_저장하고_응답에는_원래_이름을_준다() {
+        consented(1);
+
+        ScheduleBackupService.CreateResult result = service.create(SUBJECT, labeled(UUID.randomUUID(), LABEL));
+
+        ArgumentCaptor<ScheduleBackup> captor = ArgumentCaptor.forClass(ScheduleBackup.class);
+        verify(backupRepository).save(captor.capture());
+        ScheduleBackup saved = captor.getValue();
+        assertThat(result.response().backup().label()).isEqualTo(LABEL);
+        assertThat(saved.getLabelKeyVersion()).isEqualTo(1);
+        assertThat(saved.getLabelNonce()).hasSize(12);
+        assertThat(new String(saved.getLabelCiphertext(), java.nio.charset.StandardCharsets.UTF_8))
+            .doesNotContain("오사카");
+        assertThat(cipher.decryptLabel(new ScheduleBackupCipher.Encrypted(saved.getLabelKeyVersion(),
+            saved.getLabelNonce(), saved.getLabelCiphertext()), USER_ID, saved.getPublicId())).isEqualTo(LABEL);
+    }
+
+    @Test
+    void 이름이_없으면_이름_열을_비우고_응답도_null() {
+        consented(1);
+
+        ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(UUID.randomUUID()));
+
+        ArgumentCaptor<ScheduleBackup> captor = ArgumentCaptor.forClass(ScheduleBackup.class);
+        verify(backupRepository).save(captor.capture());
+        assertThat(result.response().backup().label()).isNull();
+        assertThat(captor.getValue().getLabelKeyVersion()).isNull();
+        assertThat(captor.getValue().getLabelNonce()).isNull();
+        assertThat(captor.getValue().getLabelCiphertext()).isNull();
+    }
+
+    @Test
+    void 목록은_이름을_복호화하고_없으면_null() {
+        ScheduleBackup labeled = storedWithLabel(NOW, cipher, LABEL);
+        ScheduleBackup unlabeled = stored(NOW.minusSeconds(10));
+        when(backupRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(USER_ID))
+            .thenReturn(List.of(labeled, unlabeled));
+
+        var backups = service.list(SUBJECT).backups();
+
+        assertThat(backups).extracting(b -> b.label()).containsExactly(LABEL, null);
+    }
+
+    @Test
+    void 이름_복호화가_실패하면_그_항목만_null이고_목록은_성공한다() {
+        byte[] otherKey = new byte[32];
+        new SecureRandom().nextBytes(otherKey);
+        ScheduleBackupCipher removedKey = new ScheduleBackupCipher("2:" + Base64.getEncoder().encodeToString(otherKey), "2");
+        ScheduleBackup unreadable = storedWithLabel(NOW, removedKey, LABEL);
+        ScheduleBackup readable = storedWithLabel(NOW.minusSeconds(10), cipher, "교토");
+        when(backupRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(USER_ID))
+            .thenReturn(List.of(unreadable, readable));
+
+        var backups = service.list(SUBJECT).backups();
+
+        assertThat(backups).extracting(b -> b.label()).containsExactly(null, "교토");
+    }
+
+    @Test
+    void 내려받기도_이름을_준다() {
+        ScheduleBackup backup = storedWithLabel(NOW, cipher, LABEL);
+        when(backupRepository.findByUserIdAndPublicId(USER_ID, backup.getPublicId())).thenReturn(Optional.of(backup));
+
+        var detail = service.get(SUBJECT, backup.getPublicId().toString());
+
+        assertThat(detail.backup().label()).isEqualTo(LABEL);
+        assertThat(detail.payload()).isEqualTo(PAYLOAD);
+    }
+
+    @Test
+    void 같은_requestId_중복은_저장된_이름을_그대로_돌려준다() {
+        consented(1);
+        ScheduleBackup existing = storedWithLabel(NOW.minusSeconds(10), cipher, LABEL);
+        UUID requestId = UUID.randomUUID();
+        when(backupRepository.findByUserIdAndRequestId(USER_ID, requestId)).thenReturn(Optional.of(existing));
+
+        ScheduleBackupService.CreateResult result = service.create(SUBJECT, labeled(requestId, "다른 이름"));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.response().backup().label()).isEqualTo(LABEL);
+        verify(backupRepository, never()).save(any());
     }
 
     private static void assertError(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {

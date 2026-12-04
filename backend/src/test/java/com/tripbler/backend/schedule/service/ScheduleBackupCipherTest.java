@@ -3,6 +3,7 @@ package com.tripbler.backend.schedule.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.UUID;
@@ -17,6 +18,7 @@ class ScheduleBackupCipherTest {
 
     private static final UUID BACKUP_ID = UUID.randomUUID();
     private static final String PAYLOAD = "{\"version\":2,\"items\":[{\"title\":\"루브르 박물관\"}]}";
+    private static final String LABEL = "오사카 · 3/2~3/5";
 
     private static String randomKey() {
         byte[] bytes = new byte[32];
@@ -109,6 +111,47 @@ class ScheduleBackupCipherTest {
         assertThat(new ScheduleBackupCipher("1:" + key, "2").isAvailable()).isFalse();
         assertThat(new ScheduleBackupCipher("1:" + key, "").isAvailable()).isFalse();
         assertThat(new ScheduleBackupCipher("0:" + key, "0").isAvailable()).isFalse();
+    }
+
+    @Test
+    void labelRoundTrip_기록_이름을_같은_키로_암호화해_되돌린다() {
+        ScheduleBackupCipher cipher = new ScheduleBackupCipher("1:" + randomKey(), "1");
+
+        ScheduleBackupCipher.Encrypted encrypted = cipher.encryptLabel(LABEL, 7L, BACKUP_ID);
+
+        assertThat(encrypted.keyVersion()).isEqualTo(1);
+        assertThat(encrypted.nonce()).hasSize(12);
+        assertThat(new String(encrypted.ciphertext(), StandardCharsets.UTF_8)).doesNotContain("오사카");
+        assertThat(cipher.decryptLabel(encrypted, 7L, BACKUP_ID)).isEqualTo(LABEL);
+    }
+
+    @Test
+    void labelAadDiffersFromPayload_이름과_원문_암호문은_서로_풀리지_않는다() {
+        ScheduleBackupCipher cipher = new ScheduleBackupCipher("1:" + randomKey(), "1");
+        ScheduleBackupCipher.Encrypted label = cipher.encryptLabel(LABEL, 7L, BACKUP_ID);
+        ScheduleBackupCipher.Encrypted payload = cipher.encrypt(PAYLOAD, 7L, BACKUP_ID);
+
+        assertUnreadable(() -> cipher.decrypt(label, 7L, BACKUP_ID));
+        assertThat(cipher.decryptLabel(payload, 7L, BACKUP_ID)).isNull();
+    }
+
+    @Test
+    void 다른_사용자나_다른_백업으로_옮긴_이름은_null이다() {
+        ScheduleBackupCipher cipher = new ScheduleBackupCipher("1:" + randomKey(), "1");
+        ScheduleBackupCipher.Encrypted encrypted = cipher.encryptLabel(LABEL, 7L, BACKUP_ID);
+
+        assertThat(cipher.decryptLabel(encrypted, 7L, UUID.randomUUID())).isNull();
+        assertThat(cipher.decryptLabel(encrypted, 8L, BACKUP_ID)).isNull();
+    }
+
+    @Test
+    void 이름의_키_번호가_없거나_키_설정이_없으면_null이다() {
+        ScheduleBackupCipher.Encrypted encrypted =
+            new ScheduleBackupCipher("1:" + randomKey(), "1").encryptLabel(LABEL, 7L, BACKUP_ID);
+
+        assertThat(new ScheduleBackupCipher("2:" + randomKey(), "2").decryptLabel(encrypted, 7L, BACKUP_ID))
+            .isNull();
+        assertThat(new ScheduleBackupCipher("", "").decryptLabel(encrypted, 7L, BACKUP_ID)).isNull();
     }
 
     private static void assertUnreadable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

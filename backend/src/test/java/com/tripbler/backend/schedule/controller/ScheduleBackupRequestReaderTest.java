@@ -22,6 +22,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
+import com.tripbler.backend.schedule.dto.ScheduleBackupCreateRequest;
 import com.tripbler.backend.schedule.service.ScheduleBackupPolicy;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -32,6 +33,8 @@ class ScheduleBackupRequestReaderTest {
     private static final long TIMEOUT_MS = 15_000;
     private static final String VALID = "{\"requestId\":\"8d3e1b2c-4a5f-4e6d-8c7b-9a0f1e2d3c4b\","
         + "\"schemaVersion\":2,\"payload\":\"{}\"}";
+    // 기록 이름 길이 검사용: UTF-16 두 칸, 코드 포인트 하나.
+    private static final String EMOJI = new String(Character.toChars(0x1F5FE));
     private static final ValidatorFactory VALIDATORS = Validation.buildDefaultValidatorFactory();
 
     private final AtomicLong now = new AtomicLong();
@@ -167,5 +170,64 @@ class ScheduleBackupRequestReaderTest {
         assertThatThrownBy(() -> reader.read(requestWith(new ByteArrayInputStream(big), 10)))
             .extracting(e -> ((BusinessException) e).getErrorCode())
             .isEqualTo(ErrorCode.SCHEDULE_BACKUP_TOO_LARGE);
+    }
+
+    // 기록 이름(label): 선택, 문자열, 공백만 아님, 코드 포인트 1~60개.
+
+    private ScheduleBackupCreateRequest readJson(String json) {
+        byte[] content = json.getBytes(StandardCharsets.UTF_8);
+        return reader.read(requestWith(new ByteArrayInputStream(content), content.length));
+    }
+
+    private static String withLabel(String labelJson) {
+        return VALID.substring(0, VALID.length() - 1) + ",\"label\":" + labelJson + "}";
+    }
+
+    private static String quoted(String text) {
+        return "\"" + text + "\"";
+    }
+
+    private void assertInvalid(String json) {
+        assertThatThrownBy(() -> readJson(json))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getErrorCode())
+            .isEqualTo(ErrorCode.INVALID_SCHEDULE_BACKUP);
+    }
+
+    @Test
+    void 이름이_없거나_null이면_이름_없이_읽는다() {
+        assertThat(readJson(VALID).label()).isNull();
+        assertThat(readJson(withLabel("null")).label()).isNull();
+    }
+
+    @Test
+    void 이름은_코드_포인트_60개까지_받는다() {
+        String sixtyEmoji = EMOJI.repeat(60);
+        assertThat(sixtyEmoji.length()).isEqualTo(120);
+
+        assertThat(readJson(withLabel(quoted("오사카 · 3/2~3/5"))).label()).isEqualTo("오사카 · 3/2~3/5");
+        assertThat(readJson(withLabel(quoted("가".repeat(60)))).label()).hasSize(60);
+        assertThat(readJson(withLabel(quoted(sixtyEmoji))).label()).isEqualTo(sixtyEmoji);
+    }
+
+    @Test
+    void 이름이_61자면_400() {
+        assertInvalid(withLabel(quoted("가".repeat(61))));
+        assertInvalid(withLabel(quoted(EMOJI.repeat(61))));
+    }
+
+    @Test
+    void 이름이_비었거나_공백뿐이면_400() {
+        assertInvalid(withLabel(quoted("")));
+        assertInvalid(withLabel(quoted("   ")));
+        assertInvalid(withLabel(quoted("\\t\\n")));
+    }
+
+    @Test
+    void 이름이_문자열이_아니면_400() {
+        assertInvalid(withLabel("123"));
+        assertInvalid(withLabel("true"));
+        assertInvalid(withLabel("[\"a\"]"));
+        assertInvalid(withLabel("{\"a\":\"b\"}"));
     }
 }

@@ -41,12 +41,14 @@ GET /api/v1/schedule-backups
   "maxPayloadBytes": 524288,
   "backups": [
     { "backupId": "4f0c…", "createdAt": "2026-12-03T10:00:00Z", "schemaVersion": 2,
-      "itemCount": 12, "archivedCount": 1, "sizeBytes": 8123, "deviceLabel": "Android" }
+      "itemCount": 12, "archivedCount": 1, "sizeBytes": 8123, "deviceLabel": "Android",
+      "label": "오사카 · 3/2~3/5" }
   ]
 }
 ```
 
 - 원문은 넣지 않는다. `itemCount`·`archivedCount`는 만들 때 서버가 센 값이다.
+- `label`은 만들 때 받은 기록 이름을 복호화한 값이다. 이름 없이 만든 기록(예전 기록 포함)은 null이다. 이름 복호화만 실패하면(키 번호 없음, 키 설정 없음, 암호문 손상) 그 항목의 `label`만 null로 주고 목록은 성공한다(내려받기의 500과 다름).
 - 동의하지 않았어도 목록은 답한다(철회 뒤 빈 목록 확인용). 만들기만 동의가 필요하다.
 
 ### 1-3. 만들기
@@ -54,7 +56,8 @@ GET /api/v1/schedule-backups
 ```text
 POST /api/v1/schedule-backups
 { "requestId": "8d3e…(UUID, 앱이 만듦)", "schemaVersion": 2,
-  "payload": "{\"version\":2,\"items\":[…],\"archived\":[…]}", "deviceLabel": "Android" }
+  "payload": "{\"version\":2,\"items\":[…],\"archived\":[…]}", "deviceLabel": "Android",
+  "label": "오사카 · 3/2~3/5" }
 201 { "backup": { …목록 항목과 같음… }, "replacedBackupId": null }
 ```
 
@@ -67,6 +70,7 @@ POST /api/v1/schedule-backups
   - 빈 백업(`items`·`archived` 모두 0개) → 400 `INVALID_SCHEDULE_BACKUP`(앱도 막음).
   - 항목 하나하나의 필드는 검사하지 않는다(앱이 읽을 때 형식이 틀린 항목을 버리는 규칙이 이미 있다).
   - `deviceLabel`은 선택, `Android`·`iOS` 둘 중 하나만 받는다(그 밖의 값은 400. 기기 이름·모델 등 식별 정보는 받지 않음).
+  - `label`(기록 이름)은 선택. 빠지거나 null이면 이름 없이 만든다. 있으면 문자열이고, 공백만이 아니며, 코드 포인트 1~60개(이모지 하나도 1자, `ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS`) → 아니면 400 `INVALID_SCHEDULE_BACKUP`. 숫자·true 같은 값을 문자열로 바꿔 받지 않는다. 앞뒤 공백을 다듬지 않고 받은 그대로 암호화해 저장한다(4-1).
   - 본문 전체는 1 MiB까지만 읽는다(넘으면 413, `ScheduleBackupRequestReader`). payload가 JSON 문자열로 한 번 더 감싸져 이스케이프되므로 512 KiB보다 넉넉히 둔다. `requestId`·`schemaVersion`·`payload`가 빠지거나 본문이 JSON이 아니면 400 `INVALID_SCHEDULE_BACKUP`.
   - 본문은 15초(`schedule-backup.create.body-read-timeout-ms`) 안에 다 받아야 한다. 넘으면 408 `SCHEDULE_BACKUP_UPLOAD_TIMEOUT`(3절).
   - `Content-Length` 헤더가 꼭 있어야 한다. 없으면(chunked 등) 본문을 읽지 않고 411 `SCHEDULE_BACKUP_LENGTH_REQUIRED`(3절). `Content-Length`와 `Transfer-Encoding: chunked`가 함께 오면 Tomcat이 `Content-Length`를 지우므로 이것도 411이다.
@@ -75,7 +79,7 @@ POST /api/v1/schedule-backups
 - 동의 기록이 없거나 옛 버전이면 403 `SCHEDULE_BACKUP_CONSENT_REQUIRED`.
 - **개수**: 계정마다 최대 `maxBackups`(50)개(2026-12-05 변경, 예전에는 3개를 넘으면 가장 오래된 것을 교체). 이미 50개면 409 `SCHEDULE_BACKUP_LIMIT_REACHED`이고 아무것도 지우지 않는다. 사용자가 직접 지워야 새로 만들 수 있다. `replacedBackupId`는 호환을 위해 필드만 두고 늘 null이다.
 - **동시 요청**: 같은 계정의 만들기·하나 삭제·동의 철회는 그 계정의 동의 행에 잠금(`SELECT … FOR UPDATE`)을 걸고 처리해, 두 기기에서 동시에 만들어도 50개를 넘지 않는다(만들기는 동의가 있어야 하므로 동의 행이 늘 있다).
-- **중복 요청**: 응답이 늦어 앱이 같은 `requestId`로 다시 보내면 새로 만들지 않고 이미 만든 백업을 200으로 돌려준다(50개가 차 있어도 409 없이 돌려준다, `replacedBackupId`는 null). 본문이 달라도 처음 것을 돌려준다. `requestId`는 계정 안에서만 유일하다. 그 백업이 이미 지워져 없으면 새로 만든다.
+- **중복 요청**: 응답이 늦어 앱이 같은 `requestId`로 다시 보내면 새로 만들지 않고 이미 만든 백업을 200으로 돌려준다(50개가 차 있어도 409 없이 돌려준다, `replacedBackupId`는 null). 본문이 달라도 처음 것을 돌려준다(`label`도 처음 저장한 이름). `requestId`는 계정 안에서만 유일하다. 그 백업이 이미 지워져 없으면 새로 만든다.
 
 ### 1-4. 내려받기
 
@@ -149,6 +153,9 @@ schedule_backups
   key_version       int   NOT NULL                 (암호화 키 번호)
   nonce             bytea NOT NULL                 (12바이트)
   ciphertext        bytea NOT NULL                 (AES-256-GCM 암호문 + 태그)
+  label_key_version int   NULL                     (기록 이름 암호화 키 번호. 이름 없으면 세 열 모두 NULL)
+  label_nonce       bytea NULL                     (12바이트)
+  label_ciphertext  bytea NULL                     (기록 이름 AES-256-GCM 암호문 + 태그)
 
 schedule_backup_consents
   user_id           bigint PK FK users(id)
@@ -157,15 +164,17 @@ schedule_backup_consents
 ```
 
 - 테이블은 지금처럼 `ddl-auto=update`로 만든다(마이그레이션 도구 없음). 운영 반영 전 생성 SQL을 확인한다.
-- 평문으로 두는 것은 개수·크기·시각·형식 버전·기기 종류뿐이다. 제목·날짜·장소·메모·좌표는 암호문 안에만 있다.
+- 평문으로 두는 것은 개수·크기·시각·형식 버전·기기 종류뿐이다. 제목·날짜·장소·메모·좌표와 기록 이름(`label`)은 암호문 안에만 있다.
+- `label_*` 세 열은 2026-12-05에 더했다. 예전 행이 있으므로 NULL을 허용하고 `ddl-auto=update`가 열을 더한다(예전 행은 이름 없음 = null).
 - 원문의 해시를 따로 저장하지 않는다(내용 추측에 쓰일 수 있음). "마지막 백업과 같음"은 앱이 최신 백업을 내려받아 비교한다.
 
 ### 4-1. 암호화 (사용자 결정 2026-12-03: 서버 키 AES-256-GCM)
 
 - **애플리케이션 계층 AES-256-GCM**. 키는 환경 변수 `SCHEDULE_BACKUP_ENCRYPTION_KEYS`(예: `1:<base64 32바이트>`, 여러 개면 쉼표)와 `SCHEDULE_BACKUP_ACTIVE_KEY_VERSION`으로 받는다(`application.properties`의 `schedule-backup.encryption.*`가 이 환경 변수를 읽는다). 저장소·로그에 키 값을 두지 않는다.
 - 백업마다 새 12바이트 난수 nonce. AAD는 `user_id`와 `public_id`라서 다른 사용자 행으로 암호문을 옮겨 붙이면 복호화가 실패한다.
+- **기록 이름(`label`)도 같은 키, 다른 AAD**: 원문과 같은 현재 키·키 번호로, 새 nonce를 써서 따로 암호화한다. AAD 접두사가 원문(`tripbler.schedule-backup.v1:`)과 다르게 `schedule-backup-label:` + `user_id` + `:` + `public_id`라서, 이름 암호문을 원문 열로(또는 반대로) 옮겨 붙이거나 다른 사용자·다른 기록으로 옮기면 복호화가 실패한다. 이름 복호화 실패는 오류로 올리지 않고 null로 답한다(1-2). 키 교체 때 이름도 `label_key_version`의 키로 읽으므로, 예전 키를 지우면 그 키로 만든 기록은 이름도 null이 된다.
 - 키 번호(`key_version`)를 백업마다 저장한다. 키 교체: 새 키로 쓰고, 예전 키는 읽기용으로 남긴다(절차는 9절). 예전 키로 된 백업이 모두 사라지면 예전 키를 지운다. 기록은 사용자가 지울 때까지 남으므로 예전 키를 오래 유지해야 할 수 있다.
-- 키가 설정되지 않았거나 형식이 틀리면(32바이트 아님, base64 아님, 번호 겹침, 현재 번호의 키 없음) 서버는 뜨지만 만들기·내려받기는 503이다. 시작 로그에 WARN(없음)·ERROR(틀림)를 남기며 키 값은 적지 않는다. 목록·삭제·동의는 키 없이도 된다.
+- 키가 설정되지 않았거나 형식이 틀리면(32바이트 아님, base64 아님, 번호 겹침, 현재 번호의 키 없음) 서버는 뜨지만 만들기·내려받기는 503이다. 시작 로그에 WARN(없음)·ERROR(틀림)를 남기며 키 값은 적지 않는다. 목록·삭제·동의는 키 없이도 된다(이때 목록의 `label`은 모두 null).
 - 테스트는 테스트 전용 고정 키를 쓴다.
 - 이 방식은 DB 덤프·백업 파일 유출을 막는다. 서버 자체(키를 가진 프로세스)가 뚫리면 막지 못한다. 그것까지 막으려면 종단 간 암호화(앱이 사용자 비밀로 암호화)가 필요하지만, 소셜 로그인은 비밀번호가 없고 비밀을 잃으면 백업도 잃어 이번 범위에서는 하지 않는다(8절).
 
@@ -177,7 +186,7 @@ schedule_backup_consents
 
 ## 6. 로그·보안
 
-- payload, 일정 제목·메모·장소, 복호화한 값을 로그·예외 메시지에 남기지 않는다. `spring.jpa.show-sql=true`는 바인딩 값을 찍지 않지만 바인딩 TRACE 로그를 켜지 않는다(암호문만 들어가므로 켜도 평문은 없다).
+- payload, 일정 제목·메모·장소, 기록 이름(`label`, 평문·암호문 모두), 복호화한 값을 로그·예외 메시지에 남기지 않는다. 이름 복호화 실패는 목록마다 생길 수 있어 WARN 없이 DEBUG로 오류 종류만 남긴다(`ScheduleBackupCipher.decryptLabel`). `spring.jpa.show-sql=true`는 바인딩 값을 찍지 않지만 바인딩 TRACE 로그를 켜지 않는다(암호문만 들어가므로 켜도 평문은 없다).
 - 요청 본문 크기는 한도+1바이트까지만, 시간은 15초 안에서만 읽어 제한한다(1 MiB, 일반 `@RequestBody` 대신 `ScheduleBackupRequestReader`, 3절).
 - `SecurityConfig`에서 `/api/v1/schedule-backups`, `/api/v1/schedule-backups/**`를 인증 필요로 지정했다(기본 규칙은 `permitAll`이라 명시가 필요).
 - 구현 뒤 `security-reviewer` 점검 대상: 다른 사용자 접근(IDOR), 키 처리, 로그 노출, 크기 제한, 탈퇴 삭제.
@@ -186,7 +195,7 @@ schedule_backup_consents
 
 `com.tripbler.backend.schedule`: `controller/ScheduleBackupController`, `controller/ScheduleBackupRequestReader`(본문 크기·시간 제한, 해석·검증), `service/ScheduleBackupService`(한도·개수 확인·중복 요청·동의 확인), `service/ScheduleBackupCipher`(AES-GCM, 키 설정), `service/SchedulePayloadInspector`(JSON 형식·개수 검사), `service/ScheduleBackupPolicy`(한도 상수), `service/ScheduleBackupCreateSlots`(서버 전체·사용자별 동시 만들기 자리), `entity/ScheduleBackup`·`ScheduleBackupConsent`, `repository/…`, `dto/…`. 외부 호출이 없어 `*Client`는 없다. 탈퇴 삭제는 `auth/service/AccountDeletionService`.
 
-테스트: 컨트롤러(401, 403 동의 없음, 400·413, 404 남의 것, 429, 동시 만들기 자리 없음 429·본문 안 읽음, 같은 사용자 동시 만들기 429·다른 사용자는 진행, 느린 본문 408·자리 반납, 길이 없는 본문 411·자리·한도 안 씀·본문 안 읽음, 성공·실패 뒤 자리 반납, `no-store`), 본문 읽기(가짜 시계로 시간 상한 408·소켓 시간 제한 408·다른 읽기 오류 400·길이 없는 본문 411·본문 1 MiB 초과 413), 동시 만들기 자리(전체·사용자별 상한·반납·두 번 닫기), 서비스(50개 409·49개 허용, 50개여도 중복 `requestId`, 동의 철회 삭제, 하나 삭제의 동의 행 잠금·조건 쿼리·0행 404, 탈퇴 삭제), payload 검사(형식·개수, 겹친 키·뒤따르는 값·중첩 키 등 트리 검사와 같은 판정), 저장(DB 왕복·사용자별 조회), 암호화(왕복, AAD 다르면 실패, 키 없음 503, 예전 키로 읽기). 동시 만들기·삭제의 실제 DB 동시 실행 테스트는 아직 없다(잠금은 호출 순서 단위 테스트와 코드로만 확인). DB가 필요한 테스트는 이 환경에서 `SPRING_DATASOURCE_PASSWORD`가 없으면 실패한다(알려진 제한).
+테스트: 컨트롤러(401, 403 동의 없음, 400·413, 404 남의 것, 429, 동시 만들기 자리 없음 429·본문 안 읽음, 같은 사용자 동시 만들기 429·다른 사용자는 진행, 느린 본문 408·자리 반납, 길이 없는 본문 411·자리·한도 안 씀·본문 안 읽음, 성공·실패 뒤 자리 반납, `no-store`), 본문 읽기(가짜 시계로 시간 상한 408·소켓 시간 제한 408·다른 읽기 오류 400·길이 없는 본문 411·본문 1 MiB 초과 413), 동시 만들기 자리(전체·사용자별 상한·반납·두 번 닫기), 기록 이름(본문 읽기: 없음·null 통과, 코드 포인트 60자 통과·61자 400, 빈 문자열·공백만·숫자·배열 400 / 컨트롤러: 400·201·목록 `label` / 서비스: 암호화 저장·응답 이름, 이름 없으면 열 비움, 목록 복호화·없으면 null, 키 번호 없어 복호화 실패 시 그 항목만 null, 내려받기 이름, 중복 `requestId`는 처음 이름 / 암호화: 왕복, 원문·이름 AAD 서로 안 풀림, 다른 사용자·기록 null, 키 없음 null / 저장: DB 왕복·암호문만 저장), 서비스(50개 409·49개 허용, 50개여도 중복 `requestId`, 동의 철회 삭제, 하나 삭제의 동의 행 잠금·조건 쿼리·0행 404, 탈퇴 삭제), payload 검사(형식·개수, 겹친 키·뒤따르는 값·중첩 키 등 트리 검사와 같은 판정), 저장(DB 왕복·사용자별 조회), 암호화(왕복, AAD 다르면 실패, 키 없음 503, 예전 키로 읽기). 동시 만들기·삭제의 실제 DB 동시 실행 테스트는 아직 없다(잠금은 호출 순서 단위 테스트와 코드로만 확인). DB가 필요한 테스트는 이 환경에서 `SPRING_DATASOURCE_PASSWORD`가 없으면 실패한다(알려진 제한).
 
 ## 8. 결정 (사용자 결정 2026-12-03)
 

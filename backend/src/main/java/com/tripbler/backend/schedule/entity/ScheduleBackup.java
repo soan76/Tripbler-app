@@ -17,7 +17,7 @@ import jakarta.persistence.UniqueConstraint;
 
 import com.tripbler.backend.user.entity.User;
 
-// 일정 서버 백업 하나. 일정 원문은 암호문(ciphertext)으로만 둔다. 평문 열은 개수·크기·시각·형식 버전·기기 종류뿐이다.
+// 일정 서버 백업 하나. 일정 원문과 기록 이름은 암호문으로만 둔다. 평문 열은 개수·크기·시각·형식 버전·기기 종류뿐이다.
 // 계약: docs/schedule-backup-api.md 4절.
 @Entity
 @Table(
@@ -82,6 +82,17 @@ public class ScheduleBackup {
     @Column(name = "ciphertext", nullable = false)
     private byte[] ciphertext;
 
+    // 사용자가 붙인 기록 이름(선택). 원문과 같은 키, 다른 AAD로 따로 암호화한다. 이름이 없으면 세 열 모두 null.
+    // 예전 행은 이 열이 없었으므로 nullable이다(ddl-auto=update로 추가).
+    @Column(name = "label_key_version")
+    private Integer labelKeyVersion;
+
+    @Column(name = "label_nonce")
+    private byte[] labelNonce;
+
+    @Column(name = "label_ciphertext")
+    private byte[] labelCiphertext;
+
     protected ScheduleBackup() {
     }
 
@@ -112,6 +123,13 @@ public class ScheduleBackup {
         this.keyVersion = keyVersion;
         this.nonce = nonce;
         this.ciphertext = ciphertext;
+    }
+
+    // 저장 전에 한 번 붙인다(만들기에서만 부름).
+    public void attachLabel(int keyVersion, byte[] nonce, byte[] ciphertext) {
+        this.labelKeyVersion = keyVersion;
+        this.labelNonce = nonce;
+        this.labelCiphertext = ciphertext;
     }
 
     public Long getId() {
@@ -164,5 +182,17 @@ public class ScheduleBackup {
 
     public byte[] getCiphertext() {
         return ciphertext;
+    }
+
+    public Integer getLabelKeyVersion() {
+        return labelKeyVersion;
+    }
+
+    public byte[] getLabelNonce() {
+        return labelNonce;
+    }
+
+    public byte[] getLabelCiphertext() {
+        return labelCiphertext;
     }
 }

@@ -18,6 +18,9 @@ public final class ScheduleBackupPolicy {
     // 서버가 받는 가장 높은 일정 저장값 형식 버전(앱 SchedulePayload.formatVersion). 앱이 올리면 함께 올린다.
     public static final int MAX_SCHEMA_VERSION = 3;
 
+    // 기록 이름(label) 최대 길이. UTF-16 길이가 아니라 코드 포인트로 센다(이모지 하나도 1자).
+    public static final int MAX_LABEL_CODE_POINTS = 60;
+
     // 앱의 동의 문구 버전. 문구를 바꾸면 올리고, 예전 버전 동의는 동의 없음으로 본다.
     public static final int CURRENT_CONSENT_VERSION = 1;
 

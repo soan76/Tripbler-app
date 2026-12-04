@@ -28,7 +28,7 @@ import com.tripbler.backend.user.entity.User;
 import com.tripbler.backend.user.repository.UserRepository;
 
 // 일정 서버 백업: 동의, 목록, 만들기(최근 3개 유지), 내려받기, 삭제(docs/schedule-backup-api.md).
-// 사용자는 JWT sub로만 정하고, 모든 조회·삭제에 사용자 id 조건을 건다. 원문은 로그에 남기지 않는다.
+// 사용자는 JWT sub로만 정하고, 모든 조회·삭제에 사용자 id 조건을 건다. 원문·기록 이름은 로그에 남기지 않는다.
 @Service
 public class ScheduleBackupService {
 
@@ -126,13 +126,15 @@ public class ScheduleBackupService {
     }
 
     // 동의하지 않았어도 목록은 답한다(철회 뒤 빈 목록 확인용). 새 것부터.
+    // 기록 이름은 항목마다 복호화하고, 풀지 못한 항목만 이름을 null로 둔다(키 설정이 없어도 목록은 답함).
     @Transactional(readOnly = true)
     public ScheduleBackupListResponse list(String subject) {
         rateLimiter.acquireAll(subject, READ_LIMITS);
+        Long userId = userId(subject);
         List<ScheduleBackupSummary> backups = backupRepository
-            .findAllByUserIdOrderByCreatedAtDescIdDesc(userId(subject))
+            .findAllByUserIdOrderByCreatedAtDescIdDesc(userId)
             .stream()
-            .map(ScheduleBackupSummary::from)
+            .map(backup -> summary(backup, userId))
             .toList();
         return new ScheduleBackupListResponse(
             ScheduleBackupPolicy.MAX_BACKUPS,
@@ -161,8 +163,9 @@ public class ScheduleBackupService {
         Optional<ScheduleBackup> duplicate =
             backupRepository.findByUserIdAndRequestId(userId, request.requestId());
         if (duplicate.isPresent()) {
+            // 처음 저장한 그대로(이름 포함) 돌려준다. 이번 요청의 이름은 쓰지 않는다.
             return new CreateResult(
-                new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(duplicate.get()), null),
+                new ScheduleBackupCreateResponse(summary(duplicate.get(), userId), null),
                 false
             );
         }
@@ -178,7 +181,7 @@ public class ScheduleBackupService {
         UUID publicId = UUID.randomUUID();
         ScheduleBackupCipher.Encrypted encrypted = cipher.encrypt(request.payload(), userId, publicId);
 
-        ScheduleBackup saved = backupRepository.save(new ScheduleBackup(
+        ScheduleBackup backup = new ScheduleBackup(
             publicId,
             userRepository.getReferenceById(userId),
             request.requestId(),
@@ -191,10 +194,15 @@ public class ScheduleBackupService {
             encrypted.keyVersion(),
             encrypted.nonce(),
             encrypted.ciphertext()
-        ));
+        );
+        if (request.label() != null) {
+            ScheduleBackupCipher.Encrypted label = cipher.encryptLabel(request.label(), userId, publicId);
+            backup.attachLabel(label.keyVersion(), label.nonce(), label.ciphertext());
+        }
+        ScheduleBackup saved = backupRepository.save(backup);
 
         return new CreateResult(
-            new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(saved), null),
+            new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(saved, request.label()), null),
             true
         );
     }
@@ -210,7 +218,25 @@ public class ScheduleBackupService {
             userId,
             backup.getPublicId()
         );
-        return new ScheduleBackupDetailResponse(ScheduleBackupSummary.from(backup), payload);
+        return new ScheduleBackupDetailResponse(summary(backup, userId), payload);
+    }
+
+    private ScheduleBackupSummary summary(ScheduleBackup backup, Long userId) {
+        return ScheduleBackupSummary.from(backup, label(backup, userId));
+    }
+
+    // 이름이 없으면(예전 행 포함) null. 복호화 실패도 null이다(ScheduleBackupCipher.decryptLabel).
+    private String label(ScheduleBackup backup, Long userId) {
+        if (backup.getLabelKeyVersion() == null || backup.getLabelNonce() == null
+            || backup.getLabelCiphertext() == null) {
+            return null;
+        }
+        return cipher.decryptLabel(
+            new ScheduleBackupCipher.Encrypted(
+                backup.getLabelKeyVersion(), backup.getLabelNonce(), backup.getLabelCiphertext()),
+            userId,
+            backup.getPublicId()
+        );
     }
 
     // 만들기의 개수 확인과 어긋나지 않게, 만들기처럼 동의 행 잠금으로 줄 세운다.

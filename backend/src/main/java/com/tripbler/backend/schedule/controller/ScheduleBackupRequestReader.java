@@ -88,10 +88,20 @@ public class ScheduleBackupRequestReader {
             throw new BusinessException(ErrorCode.INVALID_SCHEDULE_BACKUP);
         }
 
-        if (parsed == null || !validator.validate(parsed).isEmpty()) {
+        if (parsed == null || !validator.validate(parsed).isEmpty() || !isValidLabel(parsed.label())) {
             throw new BusinessException(ErrorCode.INVALID_SCHEDULE_BACKUP);
         }
         return parsed;
+    }
+
+    // 기록 이름은 선택이다(없거나 null이면 통과). 있으면 공백만이 아니고 코드 포인트 1~60개.
+    // 문자열이 아닌 값(숫자 등)은 역직렬화에서 이미 거절된다(ScheduleBackupCreateRequest.StrictString).
+    private static boolean isValidLabel(String label) {
+        if (label == null) {
+            return true;
+        }
+        int length = label.codePointCount(0, label.length());
+        return !label.isBlank() && length <= ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS;
     }
 
     // 한도+1바이트까지, 시간 상한 안에서만 읽는다.

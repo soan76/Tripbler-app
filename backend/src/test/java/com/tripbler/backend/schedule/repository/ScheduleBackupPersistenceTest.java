@@ -1,10 +1,14 @@
 package com.tripbler.backend.schedule.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tripbler.backend.auth.service.AccountDeletionService;
 import com.tripbler.backend.schedule.dto.ScheduleBackupCreateRequest;
+import com.tripbler.backend.schedule.dto.ScheduleBackupSummary;
+import com.tripbler.backend.schedule.entity.ScheduleBackup;
 import com.tripbler.backend.schedule.service.ScheduleBackupService;
 import com.tripbler.backend.user.entity.User;
 import com.tripbler.backend.user.repository.UserRepository;
@@ -51,6 +57,9 @@ class ScheduleBackupPersistenceTest {
     @Autowired
     private AccountDeletionService accountDeletionService;
 
+    @Autowired
+    private EntityManager entityManager;
+
     private String newUser() {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         User user = userRepository.save(new User("backup-" + unique, "백업" + unique, "encoded-test-password"));
@@ -58,7 +67,7 @@ class ScheduleBackupPersistenceTest {
     }
 
     private ScheduleBackupService.CreateResult create(String subject) {
-        return service.create(subject, new ScheduleBackupCreateRequest(UUID.randomUUID(), 2, PAYLOAD, "iOS"));
+        return service.create(subject, new ScheduleBackupCreateRequest(UUID.randomUUID(), 2, PAYLOAD, "iOS", null));
     }
 
     @Test
@@ -111,5 +120,32 @@ class ScheduleBackupPersistenceTest {
 
         assertThat(service.list(subject).backups()).isEmpty();
         assertThat(service.getConsent(subject).consented()).isFalse();
+    }
+
+    @Test
+    void 기록_이름은_암호문으로만_저장하고_목록과_내려받기에서_되돌린다() {
+        String subject = newUser();
+        service.giveConsent(subject, 1);
+        String label = "오사카 · 3/2~3/5";
+
+        UUID labeledId = service.create(subject,
+            new ScheduleBackupCreateRequest(UUID.randomUUID(), 2, PAYLOAD, "iOS", label))
+            .response().backup().backupId();
+        UUID unlabeledId = create(subject).response().backup().backupId();
+        // 영속성 컨텍스트를 비워 DB에서 다시 읽는다.
+        entityManager.flush();
+        entityManager.clear();
+
+        ScheduleBackup stored = backupRepository.findByUserIdAndPublicId(Long.valueOf(subject), labeledId).orElseThrow();
+        assertThat(stored.getLabelKeyVersion()).isEqualTo(1);
+        assertThat(stored.getLabelNonce()).hasSize(12);
+        assertThat(new String(stored.getLabelCiphertext(), StandardCharsets.UTF_8)).doesNotContain("오사카");
+        assertThat(backupRepository.findByUserIdAndPublicId(Long.valueOf(subject), unlabeledId).orElseThrow()
+            .getLabelCiphertext()).isNull();
+
+        assertThat(service.list(subject).backups())
+            .extracting(ScheduleBackupSummary::backupId, ScheduleBackupSummary::label)
+            .containsExactlyInAnyOrder(tuple(labeledId, label), tuple(unlabeledId, null));
+        assertThat(service.get(subject, labeledId.toString()).backup().label()).isEqualTo(label);
     }
 }
