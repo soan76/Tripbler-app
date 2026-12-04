@@ -89,6 +89,33 @@ class ScheduleBackupLabelControllerTest {
     }
 
     @Test
+    void 이름에_제어_서식_문자_짝_없는_서로게이트가_있거나_보이는_글자가_없으면_400이고_만들지_않는다() throws Exception {
+        expectInvalid("\"도쿄\\n오사카\"");
+        expectInvalid("\"abc\\u202Etxt\"");
+        expectInvalid("\"\\u200B\"");
+        expectInvalid("\"\\uFEFF도쿄\"");
+        expectInvalid("\"도쿄\\uD800\"");
+        expectInvalid("\"\\u3164\"");
+        expectInvalid("\"\\u00A0 \"");
+
+        verify(service, never()).create(any(), any());
+    }
+
+    @Test
+    void 이모지_이음_시퀀스가_든_이름은_201로_그대로_넘긴다() throws Exception {
+        String label = "가족 \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        when(service.create(eq("7"), any())).thenReturn(new ScheduleBackupService.CreateResult(
+            new ScheduleBackupCreateResponse(summary(BACKUP_ID, label), null), true));
+
+        mockMvc.perform(post(PATH).with(jwt().jwt(j -> j.subject("7")))
+                .contentType(MediaType.APPLICATION_JSON).content(body("\"" + label + "\"")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.backup.label").value(label));
+
+        verify(service).create("7", new ScheduleBackupCreateRequest(REQUEST_ID, 3, "{}", null, label));
+    }
+
+    @Test
     void 이름이_없으면_201이고_이름_없이_만든다() throws Exception {
         when(service.create(eq("7"), any())).thenReturn(new ScheduleBackupService.CreateResult(
             new ScheduleBackupCreateResponse(summary(BACKUP_ID, null), null), true));

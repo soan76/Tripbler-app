@@ -49,6 +49,17 @@ public class ScheduleBackupRequestReader {
     private static final Pattern UUID_FORMAT =
         Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
+    // 기록 이름 문자 검사용(isValidLabel).
+    private static final int ZERO_WIDTH_JOINER = 0x200D;
+    private static final int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
+    private static final int SKIN_TONE_FIRST = 0x1F3FB;
+    private static final int SKIN_TONE_LAST = 0x1F3FF;
+    private static final int BLACK_FLAG = 0x1F3F4;
+    private static final int TAG_FIRST = 0xE0020;
+    private static final int CANCEL_TAG = 0xE007F;
+    // 글자로 분류되지만 빈칸으로 보이는 채움 문자: 한글 초성·중성 채움, 한글 채움(전각·반각), 빈 점자.
+    private static final Set<Integer> BLANK_FILLERS = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800);
+
     private final ObjectMapper objectMapper;
     private final Validator validator;
     private final long readTimeoutNanos;
@@ -135,14 +146,73 @@ public class ScheduleBackupRequestReader {
         return List.copyOf(parsed);
     }
 
-    // 기록 이름은 선택이다(없거나 null이면 통과). 있으면 공백만이 아니고 코드 포인트 1~60개.
-    // 문자열이 아닌 값(숫자 등)은 역직렬화에서 이미 거절된다(ScheduleBackupCreateRequest.StrictString).
+    // 기록 이름은 선택이다(없거나 null이면 통과). 있으면 코드 포인트 1~60개이고, 아래 문자가 하나도 없으며,
+    // 보이는 글자가 하나 이상 있어야 한다. 문자열이 아닌 값(숫자 등)은 역직렬화에서 이미 거절된다
+    // (ScheduleBackupCreateRequest.StrictString).
+    // - 짝 없는 서로게이트: UTF-8로 바꿀 때 '?'가 되어 저장 값이 입력과 달라진다.
+    // - 제어 문자(Cc: 줄바꿈·탭·NUL 등)와 줄·문단 구분 문자(U+2028, U+2029): 목록·확인 대화상자 배치를 깨뜨린다.
+    // - 서식 문자(Cf: U+200B, U+202E·U+2066 같은 방향 바꿈, U+FEFF 등): 보이지 않게 이름을 꾸미거나 다른 기록처럼
+    //   보이게 할 수 있다. 예외는 이모지 시퀀스에 쓰이는 두 가지다. 폭 없는 이음 문자(U+200D)는 이모지 사이에서만,
+    //   태그 문자(U+E0020~E007F)는 깃발(U+1F3F4) 뒤에서만 받는다.
     private static boolean isValidLabel(String label) {
         if (label == null) {
             return true;
         }
-        int length = label.codePointCount(0, label.length());
-        return !label.isBlank() && length <= ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS;
+        int[] codePoints = label.codePoints().toArray();
+        if (codePoints.length == 0 || codePoints.length > ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS) {
+            return false;
+        }
+        boolean visible = false;
+        for (int i = 0; i < codePoints.length; i++) {
+            if (!isAllowedInLabel(codePoints, i)) {
+                return false;
+            }
+            visible |= isVisible(codePoints[i]);
+        }
+        return visible;
+    }
+
+    private static boolean isAllowedInLabel(int[] codePoints, int index) {
+        int codePoint = codePoints[index];
+        switch (Character.getType(codePoint)) {
+            case Character.SURROGATE, Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR:
+                return false;
+            case Character.FORMAT:
+                break;
+            default:
+                return true;
+        }
+        if (codePoint == ZERO_WIDTH_JOINER) {
+            return index > 0 && index + 1 < codePoints.length
+                && joinsEmojiAfter(codePoints[index - 1])
+                && Character.getType(codePoints[index + 1]) == Character.OTHER_SYMBOL;
+        }
+        if (isTag(codePoint)) {
+            int previous = index > 0 ? codePoints[index - 1] : -1;
+            return previous == BLACK_FLAG || (isTag(previous) && previous != CANCEL_TAG);
+        }
+        return false;
+    }
+
+    // 이음 문자 앞에 올 수 있는 것: 이모지(So), 피부색 수정자, 이모지 모양 선택자(U+FE0F).
+    private static boolean joinsEmojiAfter(int codePoint) {
+        return Character.getType(codePoint) == Character.OTHER_SYMBOL
+            || (codePoint >= SKIN_TONE_FIRST && codePoint <= SKIN_TONE_LAST)
+            || codePoint == EMOJI_PRESENTATION_SELECTOR;
+    }
+
+    private static boolean isTag(int codePoint) {
+        return codePoint >= TAG_FIRST && codePoint <= CANCEL_TAG;
+    }
+
+    // 공백류, 홀로 보이지 않는 결합 표시(Mn·Me, U+FE0F 포함), 서식 문자, 빈칸으로 보이는 채움 문자는 보이는 글자가 아니다.
+    private static boolean isVisible(int codePoint) {
+        if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
+            || BLANK_FILLERS.contains(codePoint)) {
+            return false;
+        }
+        int type = Character.getType(codePoint);
+        return type != Character.NON_SPACING_MARK && type != Character.ENCLOSING_MARK && type != Character.FORMAT;
     }
 
     // 한도+1바이트까지, 시간 상한 안에서만 읽는다.

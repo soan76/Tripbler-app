@@ -225,6 +225,85 @@ class ScheduleBackupRequestReaderTest {
         assertInvalid(withLabel(quoted("\\t\\n")));
     }
 
+    // 기록 이름 문자 검사(보안 점검 L1·L2). JSON 이스케이프로 보내 테스트 소스에 보이지 않는 문자를 두지 않는다.
+
+    @Test
+    void 이름에_제어_문자나_줄_구분_문자가_있으면_400() {
+        assertInvalid(withLabel(quoted("\\u0000")));
+        assertInvalid(withLabel(quoted("도쿄\\u0000")));
+        assertInvalid(withLabel(quoted("도쿄\\n오사카")));
+        assertInvalid(withLabel(quoted("도쿄\\t오사카")));
+        assertInvalid(withLabel(quoted("도쿄\\u007F")));
+        assertInvalid(withLabel(quoted("도쿄\\u0085")));
+        assertInvalid(withLabel(quoted("도쿄\\u2028오사카")));
+        assertInvalid(withLabel(quoted("도쿄\\u2029오사카")));
+    }
+
+    @Test
+    void 이름에_서식_문자가_있으면_400() {
+        assertInvalid(withLabel(quoted("\\u200B")));
+        assertInvalid(withLabel(quoted("도\\u200B쿄")));
+        assertInvalid(withLabel(quoted("abc\\u202Etxt.exe")));
+        assertInvalid(withLabel(quoted("\\u2066도쿄\\u2069")));
+        assertInvalid(withLabel(quoted("\\uFEFF도쿄")));
+        assertInvalid(withLabel(quoted("도쿄\\u00AD")));
+        assertInvalid(withLabel(quoted("도쿄\\u200C")));
+        assertInvalid(withLabel(quoted("도쿄\\u180E")));
+    }
+
+    @Test
+    void 짝_없는_서로게이트는_400() {
+        // Jackson은 짝 없는 서로게이트 이스케이프를 그대로 문자열에 넣는다(그래서 이름 검사에서 막아야 한다).
+        assertThat(JsonMapper.builder().build().readTree("\"\\uD800\"").asString()).isEqualTo("\uD800");
+
+        assertInvalid(withLabel(quoted("\\uD800")));
+        assertInvalid(withLabel(quoted("도쿄\\uD83D")));
+        assertInvalid(withLabel(quoted("\\uDC00도쿄")));
+        assertInvalid(withLabel(quoted("도쿄\\uDE00\\uD83D")));
+    }
+
+    @Test
+    void 보이는_글자가_하나도_없으면_400() {
+        assertInvalid(withLabel(quoted("\\u00A0")));
+        assertInvalid(withLabel(quoted("\\u3000 \\u00A0")));
+        assertInvalid(withLabel(quoted("\\u3164")));
+        assertInvalid(withLabel(quoted("\\u3164\\u3164 ")));
+        assertInvalid(withLabel(quoted("\\u115F\\u1160")));
+        assertInvalid(withLabel(quoted("\\uFFA0")));
+        assertInvalid(withLabel(quoted("\\u2800")));
+        assertInvalid(withLabel(quoted("\\u0301")));
+        assertInvalid(withLabel(quoted("\\uFE0F")));
+    }
+
+    @Test
+    void 폭_없는_이음_문자는_이모지_사이에서만_받는다() {
+        assertInvalid(withLabel(quoted("\\u200D")));
+        assertInvalid(withLabel(quoted("도\\u200D쿄")));
+        assertInvalid(withLabel(quoted("\\uD83D\\uDC68\\u200D")));
+        assertInvalid(withLabel(quoted("\\u200D\\uD83D\\uDC68")));
+        assertInvalid(withLabel(quoted("\\uD83D\\uDC68\\u200D\\u200D\\uD83D\\uDC69")));
+        assertInvalid(withLabel(quoted("도쿄\\uDB40\\uDC67")));
+    }
+
+    @Test
+    void 공백이_섞인_이름과_이모지_시퀀스는_받는다() {
+        String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        String rainbowFlag = "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08";
+        String technologist = "\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB";
+        String heartOnFire = "\u2764\uFE0F\u200D\uD83D\uDD25";
+        String englandFlag = "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F";
+
+        assertThat(readJson(withLabel(quoted("  도쿄 여행  "))).label()).isEqualTo("  도쿄 여행  ");
+        assertThat(readJson(withLabel(quoted("도쿄\\u00A0여행"))).label()).isEqualTo("도쿄\u00A0여행");
+        assertThat(readJson(withLabel(quoted("\\u3000도쿄"))).label()).isEqualTo("\u3000도쿄");
+        assertThat(readJson(withLabel(quoted("가족 " + family))).label()).isEqualTo("가족 " + family);
+        assertThat(readJson(withLabel(quoted(rainbowFlag))).label()).isEqualTo(rainbowFlag);
+        assertThat(readJson(withLabel(quoted(technologist))).label()).isEqualTo(technologist);
+        assertThat(readJson(withLabel(quoted(heartOnFire + " 오사카"))).label()).isEqualTo(heartOnFire + " 오사카");
+        assertThat(readJson(withLabel(quoted("런던 " + englandFlag))).label()).isEqualTo("런던 " + englandFlag);
+        assertThat(readJson(withLabel(quoted("☕\\uFE0F 카페"))).label()).isEqualTo("☕\uFE0F 카페");
+    }
+
     @Test
     void 이름이_문자열이_아니면_400() {
         assertInvalid(withLabel("123"));
