@@ -49,7 +49,7 @@
 - [app_theme.dart](../../lib/core/theme/app_theme.dart): 테마와 모서리 규칙
 - [app_top_bar.dart](../../lib/widgets/navigation/app_top_bar.dart): 상단 바
 - [currency_management_bottom_sheet.dart](../../lib/widgets/exchange/currency_management_bottom_sheet.dart): 실제 통화 편집 흐름
-- [user_page.dart](../../lib/screens/user/user_page.dart), [app_drawer.dart](../../lib/widgets/navigation/app_drawer.dart): 설정 화면 진입
+- [user_page.dart](../../lib/screens/user/user_page.dart): 설정 화면 진입(상단 메뉴 버튼 → 내 정보. 앱 서랍은 2026-12-05에 없앰)
 - [settings_provider_test.dart](../../test/providers/settings_provider_test.dart): 자동·수동 자릿수와 테마 테스트
 
 ## 6. 검토 기준과 제한

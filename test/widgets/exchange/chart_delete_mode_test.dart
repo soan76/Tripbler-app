@@ -14,7 +14,6 @@ import '../../helpers/chart_selection_handle.dart';
 import 'package:tripbler/screens/exchange_screen.dart';
 import 'package:tripbler/widgets/charts/chart_pair_carousel.dart';
 import 'package:tripbler/widgets/charts/market_chart_delete_mode.dart';
-import 'package:tripbler/widgets/navigation/app_drawer.dart';
 
 import '../../crypto/crypto_test.dart' show makeApi, FiatApi;
 import '../../helpers/chart_amount_finder.dart';
@@ -798,12 +797,13 @@ void main() {
   testWidgets('opening a drawer closes the mode and back closes the drawer', (
     tester,
   ) async {
-    // 실제 화면(MainScreen)과 같은 구조: 같은 route의 Scaffold에 AppDrawer를 둔다.
+    // 같은 route의 Scaffold에 서랍을 둔 구조. 메인 화면은 서랍을 쓰지 않지만(상단 메뉴는 내 정보를
+    // 연다) 삭제 모드는 route를 쌓지 않는 서랍도 다룬다.
     await tester.pumpWidget(
       buildAppScope(
         child: MaterialApp(
           home: Scaffold(
-            drawer: const AppDrawer(),
+            drawer: const Drawer(child: Text('서랍')),
             body: SafeArea(
               child: Column(
                 children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/auth/auth_provider.dart';
+import '../settings_screen.dart';
 import 'signup_screen.dart';
 import 'find_id_screen.dart';
 import 'find_password_screen.dart';
@@ -113,6 +114,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 },
           icon: const Icon(Icons.arrow_back),
         ),
+        // 로그인하지 않아도 설정(자릿수, 화면 모드 등)을 바꿀 수 있게 한다.
+        actions: [
+          IconButton(
+            key: const ValueKey('login-open-settings'),
+            tooltip: '설정',
+            onPressed: isLoading
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SettingsScreen(),
+                    ),
+                  ),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

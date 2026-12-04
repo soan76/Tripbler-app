@@ -8,6 +8,7 @@ class AppTopBar extends StatelessWidget {
     required this.title,
     this.showBackButton = false,
     this.actions = const [],
+    this.onMenuPressed,
   });
 
   /// 제목 양옆 여백 계산용: 왼쪽 메뉴 버튼(여백 8 + 48), 오른쪽 동작 버튼 하나(48)와 끝 여백.
@@ -22,6 +23,9 @@ class AppTopBar extends StatelessWidget {
 
   // 설정 화면처럼 뒤로가기 버튼이 필요한 경우 사용
   final bool showBackButton;
+
+  /// 왼쪽 메뉴 버튼을 눌렀을 때 할 일(메인 화면: 내 정보 또는 로그인 화면 열기).
+  final VoidCallback? onMenuPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -99,17 +103,13 @@ class AppTopBar extends StatelessWidget {
             // 일반 화면 햄버거 메뉴
             Positioned(
               left: 8,
-              child: Builder(
-                builder: (context) {
-                  return IconButton(
-                    icon: const Icon(Icons.menu),
-                    iconSize: 28,
-                    color: colorScheme.onSurface,
-                    onPressed: () {
-                      Scaffold.of(context).openDrawer();
-                    },
-                  );
-                },
+              child: IconButton(
+                key: const ValueKey('app-top-bar-menu'),
+                icon: const Icon(Icons.menu),
+                iconSize: 28,
+                color: colorScheme.onSurface,
+                tooltip: '내 정보',
+                onPressed: onMenuPressed,
               ),
             ),
           ],

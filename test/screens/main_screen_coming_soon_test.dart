@@ -8,10 +8,13 @@ import 'package:tripbler/main.dart' show TripblerApp;
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/tab_provider.dart';
+import 'package:tripbler/screens/auth/login_screen.dart';
 import 'package:tripbler/screens/coming_soon_screen.dart';
 import 'package:tripbler/screens/duty_free_screen.dart';
 import 'package:tripbler/screens/main_screen.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
+import 'package:tripbler/screens/settings_screen.dart';
+import 'package:tripbler/screens/user/user_page.dart';
 import 'package:tripbler/services/local_storage_service.dart';
 import 'package:tripbler/widgets/bottom_tab_bar.dart';
 import 'package:tripbler/widgets/duty_free/duty_free_travel_parts.dart';
@@ -32,10 +35,19 @@ Finder _tab(int index) => find.byKey(ValueKey('bottom-menu-tab-$index'));
 double _width(WidgetTester tester) =>
     tester.getSize(bottomMenuBackground).width;
 
+/// 내 정보 화면이 열릴 때 서버에 소셜 연동 상태를 묻지 않는 가짜 인증 상태.
+class _AccountAuth extends FakeAuthNotifier {
+  _AccountAuth({super.initiallySignedIn});
+
+  @override
+  Future<void> loadLinkedSocialAccounts() async {}
+}
+
 /// 메인 화면을 [tab] 탭으로 띄운다(main_screen_capture_test.dart와 같은 하네스).
 Future<ProviderContainer> _pumpMain(
   WidgetTester tester, {
   required int tab,
+  bool signedIn = true,
 }) async {
   // 지도 위젯은 테스트 환경에서 지도 ID를 고르다 UnsupportedError를 낸다(map_tab_session_test 참고).
   final reportError = FlutterError.onError;
@@ -71,7 +83,9 @@ Future<ProviderContainer> _pumpMain(
         cryptoApi: cryptoApi,
         storage: LocalStorageService(),
       ),
-      authProvider.overrideWith(FakeAuthNotifier.new),
+      authProvider.overrideWith(
+        () => _AccountAuth(initiallySignedIn: signedIn),
+      ),
       placeApiServiceProvider.overrideWithValue(HeldPlaceApi()),
       authorizedRequestRunnerProvider.overrideWithValue(passThroughRunner),
     ],
@@ -138,6 +152,63 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  for (final (signedIn, page) in [(true, UserPage), (false, LoginScreen)]) {
+    testWidgets('상단 메뉴 버튼은 ${signedIn ? '로그인하면 내 정보' : '로그인 전이면 로그인'} 화면을 연다', (
+      tester,
+    ) async {
+      await _pumpMain(tester, tab: _exchangeTab, signedIn: signedIn);
+      expect(find.byType(Drawer), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('app-top-bar-menu')));
+      await _settle(tester);
+
+      expect(find.byType(page), findsOneWidget);
+      expect(find.byType(Drawer), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      '상단 메뉴 버튼을 빠르게 두 번 눌러도 ${signedIn ? '내 정보' : '로그인'} 화면은 하나만 열린다',
+      (tester) async {
+        await _pumpMain(tester, tab: _exchangeTab, signedIn: signedIn);
+        final menu = find.byKey(const ValueKey('app-top-bar-menu'));
+        // 아래 깔린 화면은 offstage라 기본 찾기에서 빠지므로 offstage도 센다.
+        final pages = find.byType(page, skipOffstage: false);
+
+        // 같은 프레임(push 직후 AbsorbPointer)과 새 화면이 들어오는 전환 중(새 route의
+        // 화면 전체 장벽) 두 번째 탭이 모두 막혀야 한다. 두 번째 탭은 버튼에 닿지 않는 것이 정상이다.
+        for (final gap in [Duration.zero, const Duration(milliseconds: 30)]) {
+          await tester.tap(menu);
+          await tester.pump(gap);
+          await tester.tap(menu, warnIfMissed: false);
+          await _settle(tester);
+          expect(pages, findsOneWidget, reason: '$gap');
+
+          Navigator.of(tester.element(pages)).pop();
+          await _settle(tester);
+          expect(pages, findsNothing, reason: '$gap');
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('로그인 화면의 설정 버튼은 설정 화면을 연다', (tester) async {
+    await _pumpMain(tester, tab: _exchangeTab, signedIn: false);
+    await tester.tap(find.byKey(const ValueKey('app-top-bar-menu')));
+    await _settle(tester);
+    expect(find.byType(LoginScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('login-open-settings')));
+    await _settle(tester);
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final (from, title) in [(_dutyFreeTab, '면세'), (_scheduleTab, '일정')]) {
     testWidgets('$title 화면에서 환율·AI로 나갈 수 있다', (tester) async {
