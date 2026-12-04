@@ -27,6 +27,7 @@ import com.tripbler.backend.schedule.dto.ScheduleBackupSummary;
 import com.tripbler.backend.schedule.entity.ScheduleBackup;
 import com.tripbler.backend.schedule.entity.ScheduleBackupConsent;
 import com.tripbler.backend.schedule.repository.ScheduleBackupConsentRepository;
+import com.tripbler.backend.schedule.repository.ScheduleBackupListRow;
 import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
 import com.tripbler.backend.user.entity.User;
 import com.tripbler.backend.user.repository.UserRepository;
@@ -132,15 +133,16 @@ public class ScheduleBackupService {
     }
 
     // 동의하지 않았어도 목록은 답한다(철회 뒤 빈 목록 확인용). 새 것부터.
+    // 원문 암호문은 읽지 않고 목록에 필요한 열만 읽는다(ScheduleBackupListRow).
     // 기록 이름은 항목마다 복호화하고, 풀지 못한 항목만 이름을 null로 둔다(키 설정이 없어도 목록은 답함).
     @Transactional(readOnly = true)
     public ScheduleBackupListResponse list(String subject) {
         rateLimiter.acquireAll(subject, READ_LIMITS);
         Long userId = userId(subject);
         List<ScheduleBackupSummary> backups = backupRepository
-            .findAllByUserIdOrderByCreatedAtDescIdDesc(userId)
+            .findListRowsByUserId(userId)
             .stream()
-            .map(backup -> summary(backup, userId))
+            .map(row -> summary(row, userId))
             .toList();
         return new ScheduleBackupListResponse(
             ScheduleBackupPolicy.MAX_BACKUPS,
@@ -228,21 +230,31 @@ public class ScheduleBackupService {
     }
 
     private ScheduleBackupSummary summary(ScheduleBackup backup, Long userId) {
-        return ScheduleBackupSummary.from(backup, label(backup, userId));
+        return ScheduleBackupSummary.from(backup, label(
+            backup.getLabelKeyVersion(), backup.getLabelNonce(), backup.getLabelCiphertext(),
+            userId, backup.getPublicId()));
+    }
+
+    private ScheduleBackupSummary summary(ScheduleBackupListRow row, Long userId) {
+        return new ScheduleBackupSummary(
+            row.publicId(),
+            row.createdAt(),
+            row.schemaVersion(),
+            row.itemCount(),
+            row.archivedCount(),
+            row.sizeBytes(),
+            row.deviceLabel(),
+            label(row.labelKeyVersion(), row.labelNonce(), row.labelCiphertext(), userId, row.publicId())
+        );
     }
 
     // 이름이 없으면(예전 행 포함) null. 복호화 실패도 null이다(ScheduleBackupCipher.decryptLabel).
-    private String label(ScheduleBackup backup, Long userId) {
-        if (backup.getLabelKeyVersion() == null || backup.getLabelNonce() == null
-            || backup.getLabelCiphertext() == null) {
+    private String label(Integer keyVersion, byte[] nonce, byte[] ciphertext, Long userId, UUID publicId) {
+        if (keyVersion == null || nonce == null || ciphertext == null) {
             return null;
         }
         return cipher.decryptLabel(
-            new ScheduleBackupCipher.Encrypted(
-                backup.getLabelKeyVersion(), backup.getLabelNonce(), backup.getLabelCiphertext()),
-            userId,
-            backup.getPublicId()
-        );
+            new ScheduleBackupCipher.Encrypted(keyVersion, nonce, ciphertext), userId, publicId);
     }
 
     // 만들기의 개수 확인과 어긋나지 않게, 만들기처럼 동의 행 잠금으로 줄 세운다.

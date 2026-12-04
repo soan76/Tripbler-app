@@ -21,8 +21,16 @@ public interface ScheduleBackupRepository extends JpaRepository<ScheduleBackup, 
     // 개수만 센다(암호문을 읽지 않는다). 만들기의 한도 확인용.
     long countByUserId(Long userId);
 
-    // 새 것부터
-    List<ScheduleBackup> findAllByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+    // 목록용. 새 것부터, 원문 암호문·nonce를 빼고 목록에 필요한 열만 읽는다(ScheduleBackupListRow).
+    @Query("""
+        select new com.tripbler.backend.schedule.repository.ScheduleBackupListRow(
+            b.publicId, b.createdAt, b.schemaVersion, b.itemCount, b.archivedCount, b.sizeBytes, b.deviceLabel,
+            b.labelKeyVersion, b.labelNonce, b.labelCiphertext)
+        from ScheduleBackup b
+        where b.userId = :userId
+        order by b.createdAt desc, b.id desc
+        """)
+    List<ScheduleBackupListRow> findListRowsByUserId(@Param("userId") Long userId);
 
     Optional<ScheduleBackup> findByUserIdAndPublicId(Long userId, UUID publicId);
 

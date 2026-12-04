@@ -150,6 +150,39 @@ class ScheduleBackupPersistenceTest {
         assertThat(service.get(subject, labeledId.toString()).backup().label()).isEqualTo(label);
     }
 
+    // 목록 조회는 원문 암호문 없이 목록 열과 이름 열 3개만, 새 것부터, 내 기록만 돌려준다(JPQL 생성자 조회가 실제 DB에서 도는지).
+    @Test
+    void 목록_열_조회는_내_기록만_새_것부터_이름_열과_함께_돌려준다() {
+        String subject = newUser();
+        String other = newUser();
+        service.giveConsent(subject, 1);
+        service.giveConsent(other, 1);
+        UUID first = create(subject).response().backup().backupId();
+        UUID labeled = service.create(subject,
+            new ScheduleBackupCreateRequest(UUID.randomUUID(), 2, PAYLOAD, "iOS", "교토"))
+            .response().backup().backupId();
+        create(other);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<ScheduleBackupListRow> rows = backupRepository.findListRowsByUserId(Long.valueOf(subject));
+
+        assertThat(rows).extracting(ScheduleBackupListRow::publicId).containsExactly(labeled, first);
+        ScheduleBackupListRow newest = rows.get(0);
+        assertThat(newest.schemaVersion()).isEqualTo(2);
+        assertThat(newest.itemCount()).isEqualTo(1);
+        assertThat(newest.sizeBytes()).isEqualTo(PAYLOAD.getBytes(StandardCharsets.UTF_8).length);
+        assertThat(newest.deviceLabel()).isEqualTo("iOS");
+        assertThat(newest.labelKeyVersion()).isEqualTo(1);
+        assertThat(newest.labelNonce()).hasSize(12);
+        assertThat(newest.labelCiphertext()).isNotEmpty();
+        assertThat(rows.get(1).labelKeyVersion()).isNull();
+        assertThat(rows.get(1).labelCiphertext()).isNull();
+        assertThat(service.list(subject).backups())
+            .extracting(ScheduleBackupSummary::backupId, ScheduleBackupSummary::label)
+            .containsExactly(tuple(labeled, "교토"), tuple(first, null));
+    }
+
     // 여러 개 삭제: 삭제 쿼리 자체에 user_id 조건이 있어 다른 사용자의 id를 섞어 보내도 그 기록은 남는다.
     @Test
     void 여러_개_삭제는_내_기록만_지우고_다른_사용자의_기록은_남긴다() {

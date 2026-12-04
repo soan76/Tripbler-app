@@ -10,6 +10,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.security.SecureRandom;
@@ -32,9 +33,11 @@ import com.tripbler.backend.common.exception.ErrorCode;
 import com.tripbler.backend.common.exception.TooManyRequestsException;
 import com.tripbler.backend.common.ratelimit.AuthRateLimiter;
 import com.tripbler.backend.schedule.dto.ScheduleBackupCreateRequest;
+import com.tripbler.backend.schedule.dto.ScheduleBackupSummary;
 import com.tripbler.backend.schedule.entity.ScheduleBackup;
 import com.tripbler.backend.schedule.entity.ScheduleBackupConsent;
 import com.tripbler.backend.schedule.repository.ScheduleBackupConsentRepository;
+import com.tripbler.backend.schedule.repository.ScheduleBackupListRow;
 import com.tripbler.backend.schedule.repository.ScheduleBackupRepository;
 import com.tripbler.backend.user.entity.User;
 import com.tripbler.backend.user.repository.UserRepository;
@@ -102,6 +105,13 @@ class ScheduleBackupServiceTest {
         ScheduleBackupCipher.Encrypted encrypted = labelCipher.encryptLabel(label, USER_ID, backup.getPublicId());
         backup.attachLabel(encrypted.keyVersion(), encrypted.nonce(), encrypted.ciphertext());
         return backup;
+    }
+
+    // 저장된 행을 목록 조회 결과(원문 암호문 없음)로 바꾼다.
+    private static ScheduleBackupListRow row(ScheduleBackup backup) {
+        return new ScheduleBackupListRow(backup.getPublicId(), backup.getCreatedAt(), backup.getSchemaVersion(),
+            backup.getItemCount(), backup.getArchivedCount(), backup.getSizeBytes(), backup.getDeviceLabel(),
+            backup.getLabelKeyVersion(), backup.getLabelNonce(), backup.getLabelCiphertext());
     }
 
     private ScheduleBackup stored(Instant createdAt) {
@@ -283,7 +293,7 @@ class ScheduleBackupServiceTest {
         doThrow(new TooManyRequestsException(30)).when(rateLimiter).acquireAll(eq(SUBJECT), anyList());
 
         assertThatThrownBy(() -> service.list(SUBJECT)).isInstanceOf(TooManyRequestsException.class);
-        verify(backupRepository, never()).findAllByUserIdOrderByCreatedAtDescIdDesc(any());
+        verify(backupRepository, never()).findListRowsByUserId(any());
     }
 
     @Test
@@ -322,12 +332,31 @@ class ScheduleBackupServiceTest {
     void 목록은_이름을_복호화하고_없으면_null() {
         ScheduleBackup labeled = storedWithLabel(NOW, cipher, LABEL);
         ScheduleBackup unlabeled = stored(NOW.minusSeconds(10));
-        when(backupRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(USER_ID))
-            .thenReturn(List.of(labeled, unlabeled));
+        when(backupRepository.findListRowsByUserId(USER_ID)).thenReturn(List.of(row(labeled), row(unlabeled)));
 
         var backups = service.list(SUBJECT).backups();
 
         assertThat(backups).extracting(b -> b.label()).containsExactly(LABEL, null);
+    }
+
+    // 목록은 원문 암호문을 읽지 않는 열 조회 하나만 쓰고, 엔티티(원문 포함) 조회는 부르지 않는다.
+    // 응답 필드와 순서는 조회 결과 그대로다.
+    @Test
+    void 목록은_원문을_읽지_않는_열_조회만_쓰고_필드와_순서를_유지한다() {
+        ScheduleBackup newer = storedWithLabel(NOW, cipher, LABEL);
+        ScheduleBackup older = new ScheduleBackup(UUID.randomUUID(), user, UUID.randomUUID(), NOW.minusSeconds(60),
+            3, 4, 2, 321, "iOS", 1, new byte[12], new byte[16]);
+        when(backupRepository.findListRowsByUserId(USER_ID)).thenReturn(List.of(row(newer), row(older)));
+
+        var response = service.list(SUBJECT);
+
+        verify(backupRepository).findListRowsByUserId(USER_ID);
+        verifyNoMoreInteractions(backupRepository);
+        assertThat(response.maxBackups()).isEqualTo(ScheduleBackupPolicy.MAX_BACKUPS);
+        assertThat(response.backups()).containsExactly(
+            new ScheduleBackupSummary(newer.getPublicId(), NOW, 2, 1, 0, 10, null, LABEL),
+            new ScheduleBackupSummary(older.getPublicId(), NOW.minusSeconds(60), 3, 4, 2, 321, "iOS", null)
+        );
     }
 
     @Test
@@ -337,8 +366,7 @@ class ScheduleBackupServiceTest {
         ScheduleBackupCipher removedKey = new ScheduleBackupCipher("2:" + Base64.getEncoder().encodeToString(otherKey), "2");
         ScheduleBackup unreadable = storedWithLabel(NOW, removedKey, LABEL);
         ScheduleBackup readable = storedWithLabel(NOW.minusSeconds(10), cipher, "교토");
-        when(backupRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(USER_ID))
-            .thenReturn(List.of(unreadable, readable));
+        when(backupRepository.findListRowsByUserId(USER_ID)).thenReturn(List.of(row(unreadable), row(readable)));
 
         var backups = service.list(SUBJECT).backups();
 
