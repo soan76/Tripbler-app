@@ -133,6 +133,10 @@ class DutyFreeTravel {
 }
 
 /// 마친 여행의 요약. 물건 목록과 영수증 기록은 남기지 않는다.
+///
+/// [summaryVersion]과 [rulesVersion]이 모두 없으면 예전(예시 기준·예시 환율) 앱이 남긴
+/// 요약이다([legacy]). 물건이 없어 다시 계산할 수 없으므로 값은 그대로 두고 화면에서 그렇다고
+/// 알린다. 지금 앱은 규칙을 받지 못했어도 [summaryVersion]을 남긴다.
 class PastDutyFreeTrip {
   const PastDutyFreeTrip({
     required this.id,
@@ -144,7 +148,17 @@ class PastDutyFreeTrip {
     this.liquorBottles = 0,
     this.tobaccoPacks = 0,
     this.perfumeMl = 0,
+    this.liquorLiters,
+    this.tobacco = const {},
+    this.tobaccoUnknownItems = 0,
+    this.liquorUnknownVolumeItems = 0,
+    this.perfumeUnknownVolumeItems = 0,
+    this.rulesVersion,
+    this.summaryVersion,
   });
+
+  /// 지금 앱이 남기는 요약 판.
+  static const int currentSummaryVersion = 2;
 
   final String id;
   final List<String> countries;
@@ -152,11 +166,37 @@ class PastDutyFreeTrip {
   final DateTime to;
   final int itemCount;
 
-  /// 일반 물품 합계(달러). 마칠 때 환율이 없었으면 null.
+  /// 일반 물품 합계(달러). 마칠 때 환율이 없었거나 환산 못 한 물건이 있었으면 null.
   final double? generalUsd;
   final int liquorBottles;
+
+  /// 예전 요약의 담배 갑 수. 새 요약은 0이고 [tobacco]를 쓴다.
   final int tobaccoPacks;
   final double perfumeMl;
+
+  /// 주류 용량 합계(L). 예전 요약은 null.
+  final double? liquorLiters;
+
+  /// 담배 종류 코드 → 양 합계(그 종류 단위). 종류·갑당 양을 아는 물건만 더한다.
+  final Map<String, double> tobacco;
+
+  /// 종류나 갑당 양을 몰라 [tobacco]에 넣지 못한 담배 물건 수.
+  final int tobaccoUnknownItems;
+
+  /// 병당 용량을 몰라 [liquorLiters]에 더하지 못한 주류 물건 수. 예전 요약은 0.
+  final int liquorUnknownVolumeItems;
+
+  /// 개당 용량을 몰라 [perfumeMl]에 더하지 못한 향수 물건 수. 예전 요약은 0.
+  final int perfumeUnknownVolumeItems;
+
+  /// 요약을 계산한 면세 규칙 판. 예전 요약이나 규칙 없이 마친 요약은 null.
+  final String? rulesVersion;
+
+  /// 요약 형식 판([currentSummaryVersion]). 예전 요약은 null.
+  final int? summaryVersion;
+
+  /// 예전(예시 기준·예시 환율) 앱이 남긴 요약인지.
+  bool get legacy => summaryVersion == null && rulesVersion == null;
 
   String get name => TravelCountry.names(countries);
 
@@ -170,6 +210,15 @@ class PastDutyFreeTrip {
     'liquorBottles': liquorBottles,
     'tobaccoPacks': tobaccoPacks,
     'perfumeMl': perfumeMl,
+    'liquorLiters': ?liquorLiters,
+    if (tobacco.isNotEmpty) 'tobacco': tobacco,
+    if (tobaccoUnknownItems > 0) 'tobaccoUnknownItems': tobaccoUnknownItems,
+    if (liquorUnknownVolumeItems > 0)
+      'liquorUnknownVolumeItems': liquorUnknownVolumeItems,
+    if (perfumeUnknownVolumeItems > 0)
+      'perfumeUnknownVolumeItems': perfumeUnknownVolumeItems,
+    'rulesVersion': ?rulesVersion,
+    'summaryVersion': ?summaryVersion,
   };
 
   static PastDutyFreeTrip? fromJson(Object? json) {
@@ -182,6 +231,10 @@ class PastDutyFreeTrip {
     final usd = json['generalUsd'];
     int count0(Object? v) => v is int && v >= 0 ? v : 0;
     final ml = json['perfumeMl'];
+    final liters = json['liquorLiters'];
+    final rawTobacco = json['tobacco'];
+    final version = json['rulesVersion'];
+    final summaryVersion = json['summaryVersion'];
     if (id is! String ||
         id.isEmpty ||
         countries == null ||
@@ -202,6 +255,20 @@ class PastDutyFreeTrip {
       liquorBottles: count0(json['liquorBottles']),
       tobaccoPacks: count0(json['tobaccoPacks']),
       perfumeMl: ml is num && ml >= 0 ? ml.toDouble() : 0,
+      liquorLiters: liters is num && liters >= 0 ? liters.toDouble() : null,
+      tobacco: {
+        if (rawTobacco is Map)
+          for (final e in rawTobacco.entries)
+            if (e.key is String && e.value is num && (e.value as num) >= 0)
+              e.key as String: (e.value as num).toDouble(),
+      },
+      tobaccoUnknownItems: count0(json['tobaccoUnknownItems']),
+      liquorUnknownVolumeItems: count0(json['liquorUnknownVolumeItems']),
+      perfumeUnknownVolumeItems: count0(json['perfumeUnknownVolumeItems']),
+      rulesVersion: version is String && version.isNotEmpty ? version : null,
+      summaryVersion: summaryVersion is int && summaryVersion > 0
+          ? summaryVersion
+          : null,
     );
   }
 }

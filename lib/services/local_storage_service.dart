@@ -21,13 +21,17 @@ class LocalStorageService {
   static const String _lastUpdatedKeyPrefix = 'exchange_last_updated';
   static const String _amountKey = 'exchange_input_amount';
 
-  String _cachedRatesKeyFor(String baseCurrency) {
-    return '${_cachedRatesKeyPrefix}_${_normalizeCurrencyCode(baseCurrency)}';
+  /// [scope]가 있으면 같은 기준 통화라도 다른 키를 쓴다(면세 화면 환율이 환율 화면 저장값을
+  /// 덮어쓰지 않게). 없으면 환율 화면이 쓰던 키 그대로다.
+  String _cachedRatesKeyFor(String baseCurrency, [String? scope]) {
+    return '$_cachedRatesKeyPrefix${_scopePart(scope)}_${_normalizeCurrencyCode(baseCurrency)}';
   }
 
-  String _lastUpdatedKeyFor(String baseCurrency) {
-    return '${_lastUpdatedKeyPrefix}_${_normalizeCurrencyCode(baseCurrency)}';
+  String _lastUpdatedKeyFor(String baseCurrency, [String? scope]) {
+    return '$_lastUpdatedKeyPrefix${_scopePart(scope)}_${_normalizeCurrencyCode(baseCurrency)}';
   }
+
+  static String _scopePart(String? scope) => scope == null ? '' : '_$scope';
 
   String _normalizeCurrencyCode(String code) {
     final normalized = code.trim().toUpperCase();
@@ -80,11 +84,19 @@ class LocalStorageService {
   Future<void> saveCachedRates({
     required String baseCurrency,
     required Map<String, double> rates,
-  }) async {
+  }) => _saveRates(_cachedRatesKeyFor(baseCurrency), rates);
+
+  /// [saveCachedRates]와 같은 형식으로, 다른 기능([scope], 예: `dutyFree`)의 환율을 따로 저장한다.
+  Future<void> saveScopedCachedRates({
+    required String scope,
+    required String baseCurrency,
+    required Map<String, double> rates,
+  }) => _saveRates(_cachedRatesKeyFor(baseCurrency, scope), rates);
+
+  Future<void> _saveRates(String key, Map<String, double> rates) async {
     _validateRatesForCache(rates);
 
     final prefs = await _prefs;
-    final key = _cachedRatesKeyFor(baseCurrency);
     final encoded = jsonEncode(rates);
 
     await prefs.setString(key, encoded);
@@ -96,9 +108,19 @@ class LocalStorageService {
   /// 해당 캐시를 삭제하고 `null`을 반환하여 "사용 가능한 캐시 없음"으로 처리한다.
   Future<Map<String, double>?> loadCachedRates({
     required String baseCurrency,
-  }) async {
+  }) => _loadRates(_cachedRatesKeyFor(baseCurrency), baseCurrency);
+
+  /// [saveScopedCachedRates]로 저장한 환율을 [loadCachedRates]와 같은 규칙으로 불러온다.
+  Future<Map<String, double>?> loadScopedCachedRates({
+    required String scope,
+    required String baseCurrency,
+  }) => _loadRates(_cachedRatesKeyFor(baseCurrency, scope), baseCurrency);
+
+  Future<Map<String, double>?> _loadRates(
+    String key,
+    String baseCurrency,
+  ) async {
     final prefs = await _prefs;
-    final key = _cachedRatesKeyFor(baseCurrency);
     final encoded = prefs.getString(key);
 
     if (encoded == null) {
@@ -145,9 +167,17 @@ class LocalStorageService {
   Future<void> saveLastUpdated({
     required String baseCurrency,
     required DateTime dateTime,
-  }) async {
+  }) => _saveTime(_lastUpdatedKeyFor(baseCurrency), dateTime);
+
+  /// [saveScopedCachedRates]와 짝을 이루는 갱신 시각 저장.
+  Future<void> saveScopedLastUpdated({
+    required String scope,
+    required String baseCurrency,
+    required DateTime dateTime,
+  }) => _saveTime(_lastUpdatedKeyFor(baseCurrency, scope), dateTime);
+
+  Future<void> _saveTime(String key, DateTime dateTime) async {
     final prefs = await _prefs;
-    final key = _lastUpdatedKeyFor(baseCurrency);
 
     await prefs.setString(key, dateTime.toIso8601String());
   }
@@ -156,9 +186,17 @@ class LocalStorageService {
   ///
   /// 값이 존재하지만 DateTime으로 파싱할 수 없다면 손상된 값으로 판단해
   /// 저장소에서 제거하고 `null`을 반환한다.
-  Future<DateTime?> loadLastUpdated({required String baseCurrency}) async {
+  Future<DateTime?> loadLastUpdated({required String baseCurrency}) =>
+      _loadTime(_lastUpdatedKeyFor(baseCurrency), baseCurrency);
+
+  /// [saveScopedLastUpdated]로 저장한 시각을 [loadLastUpdated]와 같은 규칙으로 불러온다.
+  Future<DateTime?> loadScopedLastUpdated({
+    required String scope,
+    required String baseCurrency,
+  }) => _loadTime(_lastUpdatedKeyFor(baseCurrency, scope), baseCurrency);
+
+  Future<DateTime?> _loadTime(String key, String baseCurrency) async {
     final prefs = await _prefs;
-    final key = _lastUpdatedKeyFor(baseCurrency);
 
     final value = prefs.getString(key);
 

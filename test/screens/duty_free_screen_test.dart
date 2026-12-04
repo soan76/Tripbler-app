@@ -1,30 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbler/domain/duty_free/receipt_parser.dart';
 import 'package:tripbler/models/duty_free/duty_free_item.dart';
-import 'package:tripbler/models/duty_free/duty_free_rules.dart';
 import 'package:tripbler/screens/duty_free_screen.dart';
 import 'package:tripbler/screens/receipt_review_screen.dart';
-import 'package:tripbler/services/duty_free/duty_free_rules_service.dart';
 
 import '../helpers/duty_free_screen_harness.dart';
-
-class _FailingRules extends DutyFreeRulesService {
-  const _FailingRules();
-
-  @override
-  Future<DutyFreeRules> fetch() async => throw Exception('offline');
-}
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 void main() {
-  testWidgets('구매가 없으면 빈 상태와 남은 한도 전체, 예시 표시', (tester) async {
+  testWidgets('구매가 없으면 빈 상태와 남은 한도 전체, 법령 확인일·환율 기준 표시', (tester) async {
     await pumpDutyFree(tester);
     expect(find.text(DutyFreeScreen.emptyMessage), findsOneWidget);
     expect(find.text('남은 한도 \$800'), findsOneWidget);
-    expect(find.text('예시 기준'), findsOneWidget);
-    expect(find.textContaining('한국 입국 기준'), findsOneWidget);
+    expect(find.textContaining('대한민국 기준 · 법령 확인 2026-12-04'), findsOneWidget);
+    expect(find.textContaining('참고용, 세관 환율과 다를 수 있음'), findsOneWidget);
+    expect(find.textContaining('1990년생'), findsOneWidget);
+    expect(find.textContaining('대한민국 입국 기준'), findsOneWidget);
     expect(find.textContaining('일본 여행'), findsOneWidget);
     expect(find.textContaining('세관 신고'), findsNothing);
     expect(_key('duty-free-end-trip'), findsOneWidget);
@@ -45,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('USD').last);
     await tester.pumpAndSettle();
-    expect(find.text('≈ \$900 (예시 환율)'), findsOneWidget);
+    expect(find.text('≈ \$900'), findsOneWidget);
     await tester.tap(_key('duty-free-save'));
     await tester.pumpAndSettle();
 
@@ -58,7 +53,8 @@ void main() {
     await tester.tap(_key('duty-free-tax-toggle'));
     await tester.pumpAndSettle();
     expect(find.text('예상 세금'), findsOneWidget);
-    expect(find.text('₩19,460'), findsOneWidget);
+    // 초과 \$100 × 1,390원 = ₩139,000 → 15% ₩20,850 − 감면 30% ₩6,255.
+    expect(find.text('₩14,595'), findsOneWidget);
   });
 
   testWidgets('수정 카드에서 삭제하면 확인 뒤 지운다', (tester) async {
@@ -79,19 +75,43 @@ void main() {
     expect(find.text(DutyFreeScreen.emptyMessage), findsOneWidget);
   });
 
-  testWidgets('만 19세 미만으로 바꾸면 주류·담배는 면세 안 됨', (tester) async {
-    await pumpDutyFree(
+  testWidgets('출생 연도로 나이 기준에 못 미치면 주류·담배는 면세 안 됨', (tester) async {
+    final storage = await pumpDutyFree(
       tester,
-      items: [dutyFreeItem('a', category: DutyFreeCategory.tobacco)],
+      items: [
+        dutyFreeItem(
+          'a',
+          category: DutyFreeCategory.tobacco,
+          volume: 20,
+          tobaccoType: 'CIGARETTE',
+        ),
+      ],
     );
     await tester.tap(_key('duty-free-basis-change'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('만 19세 미만').last);
-    await tester.pumpAndSettle();
+    await tester.enterText(_key('duty-free-birth-year'), '2010');
+    await tester.ensureVisible(_key('duty-free-travel-save'));
     await tester.tap(_key('duty-free-travel-save'));
     await tester.pumpAndSettle();
-    expect(find.text('만 19세 미만은 면세 안 됨'), findsNWidgets(2));
+    expect(storage.stored.birthYear, 2010);
+    expect(find.textContaining('2010년생'), findsOneWidget);
     expect(find.textContaining('담배 기준 초과'), findsOneWidget);
+  });
+
+  testWidgets('출생 연도가 없으면 주류·담배를 이내로 보이지 않고 판정 불가로 알린다', (tester) async {
+    await pumpDutyFree(
+      tester,
+      birthYear: null,
+      legacyAdult: true,
+      items: [
+        dutyFreeItem('a', category: DutyFreeCategory.liquor, volume: 0.7),
+      ],
+    );
+    expect(find.textContaining('출생 연도 확인 필요'), findsOneWidget);
+    expect(_key('duty-free-unknown-notice'), findsOneWidget);
+    expect(find.textContaining('세관 신고가 필요할 수 있어요'), findsNothing);
+    expect(find.textContaining('신고 불필요'), findsNothing);
+    expect(find.text('판정 불가'), findsWidgets);
   });
 
   testWidgets('영수증: 불확실한 줄은 처음에 빼고, 같은 영수증을 다시 넣으면 경고', (tester) async {
@@ -142,12 +162,24 @@ void main() {
     await pumpDutyFree(
       tester,
       items: [dutyFreeItem('a')],
-      rules: const _FailingRules(),
+      rules: FakeDutyFreeRulesService(fail: true),
     );
     expect(find.text(DutyFreeScreen.rulesFailedMessage), findsOneWidget);
     expect(find.text('다시 시도'), findsOneWidget);
     expect(find.textContaining('남은 한도'), findsNothing);
+    // 환율은 규칙과 따로 받으므로 목록 환산은 그대로 보인다.
+    expect(find.text('≈ \$100'), findsOneWidget);
+  });
+
+  testWidgets('환율을 받지 못하면 금액 기준은 판정 불가, 목록은 환산 불가', (tester) async {
+    await pumpDutyFree(
+      tester,
+      items: [dutyFreeItem('a')],
+      rates: FakeDutyFreeRatesService(fail: true),
+    );
+    expect(find.text(DutyFreeScreen.ratesFailedMessage), findsOneWidget);
     expect(find.text('환산 불가'), findsOneWidget);
+    expect(find.text('남은 한도 \$800'), findsNothing);
   });
 
   testWidgets('작은 화면에서도 넘치지 않는다', (tester) async {
@@ -205,7 +237,7 @@ void main() {
     await tester.enterText(_key('duty-free-volume'), '0');
     await tester.tap(_key('duty-free-save'));
     await tester.pumpAndSettle();
-    expect(find.text('용량을 0보다 큰 숫자로 입력해 주세요'), findsOneWidget);
+    expect(find.text('0보다 큰 숫자로 입력해 주세요'), findsOneWidget);
     expect(storage.stored.items, isEmpty);
 
     await tester.enterText(_key('duty-free-volume'), '0.7');
@@ -329,5 +361,75 @@ void main() {
       ],
     );
     expect(find.textContaining('환율이 없는 주류 1개는 금액에서 뺐어요'), findsOneWidget);
+  });
+
+  testWidgets('용량을 모르는 주류·향수는 이내가 아니라 판정 불가이고 물건 줄에 확인 필요', (tester) async {
+    await pumpDutyFree(
+      tester,
+      items: [
+        dutyFreeItem('w', category: DutyFreeCategory.liquor, name: 'Whisky'),
+        dutyFreeItem('p', category: DutyFreeCategory.perfume, name: 'Parfum'),
+      ],
+    );
+    expect(find.text('이내'), findsNothing);
+    expect(find.text('판정 불가'), findsNWidgets(2));
+    expect(find.textContaining('병당 용량을 모르는 주류 1개'), findsOneWidget);
+    expect(find.textContaining('개당 용량을 모르는 향수 1개'), findsOneWidget);
+    expect(find.text('확인 필요'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('duty-free-unknown-notice')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('저장값 없이 환율을 처음 받는 중에도 별도 기준을 먼저 보이고, 받으면 남은 한도', (tester) async {
+    final gate = Completer<void>();
+    await pumpDutyFree(
+      tester,
+      rates: FakeDutyFreeRatesService(gate: gate),
+      settle: false,
+      items: [
+        dutyFreeItem('g', amount: 100),
+        dutyFreeItem(
+          'p',
+          category: DutyFreeCategory.perfume,
+          quantity: 3,
+          volume: 50,
+        ),
+      ],
+    );
+    // 기록·규칙을 읽는다(환율은 진행 표시가 끝없이 움직여 pumpAndSettle을 쓰지 않는다).
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(_key('duty-free-rates-loading'), findsOneWidget);
+    expect(find.text('환율을 불러오는 중'), findsOneWidget);
+    expect(find.text('판정할 수 없어요'), findsNothing);
+    expect(find.text(DutyFreeScreen.ratesFailedMessage), findsNothing);
+    expect(find.text('초과'), findsOneWidget, reason: '향수 150mL는 환율 없이 판정');
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(_key('duty-free-rates-loading'), findsNothing);
+    expect(find.text('남은 한도 \$700'), findsOneWidget);
+  });
+
+  testWidgets('저장된 환율을 먼저 보이고 새 값을 받으면 저장값 안내를 지운다', (tester) async {
+    final gate = Completer<void>();
+    await pumpDutyFree(
+      tester,
+      rates: FakeDutyFreeRatesService(
+        cached: sampleRates(fetchedAt: DateTime(2026, 11, 27, 9), stale: true),
+        gate: gate,
+      ),
+      items: [dutyFreeItem('g', amount: 100)],
+    );
+    expect(find.textContaining('저장된 환율로 계산했어요'), findsOneWidget);
+    expect(find.text('남은 한도 \$700'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('저장된 환율로 계산했어요'), findsNothing);
+    expect(find.text('남은 한도 \$700'), findsOneWidget);
   });
 }

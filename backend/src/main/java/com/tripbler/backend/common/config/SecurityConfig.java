@@ -83,6 +83,12 @@ public class SecurityConfig {
                         "/api/v1/crypto/**"
                     ).permitAll()
 
+                    // 면세 규칙은 서버 리소스의 공개 법령 기준이라 로그인 없이 조회한다(외부 호출·DB 없음).
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/duty-free/rules"
+                    ).permitAll()
+
                     // 주변 장소는 앱이 쓰지 않아 외부 접근을 막는다(코드는 남겨 둠).
                     // 다시 열 때는 로그인만이 아니라 사용자별 호출 제한도 함께 두고,
                     // 지운 컨트롤러 테스트는 git 기록에서 되살린다.

@@ -89,6 +89,13 @@ class ApiConfig {
     pathSegments: [...scheduleBackupsPath.split('/').skip(1), backupId],
   );
 
+  /// 입국 면세 규칙(로그인 없음, backend/docs/duty-free-rules-api.md).
+  static const String dutyFreeRulesPath = '/api/v1/duty-free/rules';
+
+  static Uri dutyFreeRulesUri({String country = 'KR'}) => Uri.parse(
+    baseUrl,
+  ).replace(path: dutyFreeRulesPath, queryParameters: {'country': country});
+
   static const String placesPath = '/api/v1/places';
   static const String placesSearchPath = '$placesPath/search';
 

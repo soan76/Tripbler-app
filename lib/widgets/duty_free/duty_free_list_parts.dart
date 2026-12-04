@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/duty_free/duty_free_codes.dart';
 import '../../models/duty_free/duty_free_item.dart';
+import '../../models/duty_free/duty_free_rates.dart';
 import '../../models/duty_free/duty_free_rules.dart';
 import '../../utils/duty_free/duty_free_format.dart';
 
@@ -25,7 +27,7 @@ ButtonStyle dutyFreeSegmentStyle(BuildContext context) {
   );
 }
 
-/// 기준 줄: "일본 여행 · 11/30 귀국(일정) · 한국 입국 기준 · 만 19세 이상"과 변경
+/// 기준 줄: "일본 여행 · 11/30 귀국(일정) · 대한민국 입국 기준 · 2001년생"과 변경
 /// (docs/mockups/duty-free.md 3절 1번). `변경`은 여행 정보 카드를 연다.
 class DutyFreeBasisRow extends StatelessWidget {
   const DutyFreeBasisRow({
@@ -34,7 +36,7 @@ class DutyFreeBasisRow extends StatelessWidget {
     required this.returnDate,
     required this.returnFromSchedule,
     required this.country,
-    required this.adult,
+    required this.birthYear,
     required this.onChange,
   });
 
@@ -48,7 +50,9 @@ class DutyFreeBasisRow extends StatelessWidget {
 
   /// 입국 국가.
   final String country;
-  final bool adult;
+
+  /// 출생 연도. 없으면 "출생 연도 확인 필요"로 보인다.
+  final int? birthYear;
   final VoidCallback onChange;
 
   @override
@@ -60,6 +64,8 @@ class DutyFreeBasisRow extends StatelessWidget {
         ? '귀국일 없음'
         : '${DutyFreeFormat.monthDay(returnDate)} 귀국'
               '${returnFromSchedule ? '(일정)' : ''}';
+    // 판정에 필요한데 빠진 값(귀국일·출생 연도)은 주의색으로 보여 `변경`에서 채울 곳을 알린다.
+    final missing = TextStyle(color: colorScheme.warning);
     return Container(
       constraints: const BoxConstraints(minHeight: 52),
       decoration: BoxDecoration(
@@ -80,10 +86,15 @@ class DutyFreeBasisRow extends StatelessWidget {
                       color: colorScheme.onSurface,
                     ),
                   ),
+                  const TextSpan(text: ' · '),
                   TextSpan(
-                    text:
-                        ' · $returnText · $country 입국 기준'
-                        ' · ${adult ? '만 19세 이상' : '만 19세 미만'}',
+                    text: returnText,
+                    style: returnDate == null ? missing : null,
+                  ),
+                  TextSpan(text: ' · $country 입국 기준 · '),
+                  TextSpan(
+                    text: birthYear == null ? '출생 연도 확인 필요' : '$birthYear년생',
+                    style: birthYear == null ? missing : null,
                   ),
                 ],
               ),
@@ -103,18 +114,22 @@ class DutyFreeBasisRow extends StatelessWidget {
   }
 }
 
-/// 경고(환율 오래됨)·오류(계산 불가) 띠.
+/// 경고(환율 오래됨·판정 불가)·오류(계산 불가) 띠.
 class DutyFreeNotice extends StatelessWidget {
   const DutyFreeNotice({
     super.key,
     required this.text,
     this.error = false,
+    this.details,
     this.action,
     this.onAction,
   });
 
   final String text;
   final bool error;
+
+  /// [text] 아래 한 줄씩 보일 보충 글자(예: 판정하지 못한 항목). 본문보다 한 단계 작게 보인다.
+  final String? details;
   final String? action;
   final VoidCallback? onAction;
 
@@ -129,6 +144,7 @@ class DutyFreeNotice extends StatelessWidget {
         ? colorScheme.onErrorContainer
         : colorScheme.onWarningContainer;
     final action = this.action;
+    final details = this.details;
     // 글자를 키워도 버튼이 글자를 밀어내지 않게, 버튼은 글자 아래 오른쪽에 둔다.
     return Semantics(
       liveRegion: true,
@@ -145,6 +161,14 @@ class DutyFreeNotice extends StatelessWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(color: fg),
               ),
             ),
+            if (details != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  details,
+                  style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                ),
+              ),
             if (action != null)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
@@ -164,17 +188,25 @@ class DutyFreeNotice extends StatelessWidget {
   }
 }
 
-/// 산 물건 한 줄: 이름·분류·확인 필요, 구매처·날짜·수량, 현지 금액과 달러 환산.
+/// 산 물건 한 줄: 이름·분류(담배 종류)·확인 필요, 구매처·날짜·수량, 현지 금액과 달러 환산.
+///
+/// 판정에 필요한 정보가 없는 물건(종류·개당 양을 모르는 담배, 용량을 모르는 주류·향수)은
+/// "확인 필요", 세율 품목을
+/// 고르지 않은 일반 물건은 "세율 품목 없음"을 붙인다.
 class DutyFreeItemRow extends StatelessWidget {
   const DutyFreeItemRow({
     super.key,
     required this.item,
     required this.rules,
+    required this.rates,
     required this.onTap,
   });
 
   final DutyFreeItem item;
+
+  /// 담배 단위 글자에 쓴다.
   final DutyFreeRules? rules;
+  final DutyFreeRates? rates;
   final VoidCallback onTap;
 
   @override
@@ -184,11 +216,22 @@ class DutyFreeItemRow extends StatelessWidget {
     final sub = theme.textTheme.bodySmall?.copyWith(
       color: colorScheme.onSurfaceVariant,
     );
-    final usd = rules?.toUsd(item.amount, item.currency);
+    final usd = rates?.toUsd(item.amount, item.currency);
+    final tobaccoType = item.tobaccoType;
+    // 판정에 필요한 양을 모름: 개당 양이 없는 주류·향수·담배, 종류가 없는 담배.
+    // 규칙에 없는 담배 종류나 단위를 모르는 종류도 계산기가 판정하지 못한다(규칙을 받은 뒤만).
+    final tobaccoLimit = tobaccoType == null
+        ? null
+        : rules?.tobaccoLimits[tobaccoType];
+    final infoMissing =
+        (item.category.hasVolume && item.volume <= 0) ||
+        (item.category == DutyFreeCategory.tobacco && tobaccoType == null) ||
+        (rules != null &&
+            tobaccoType != null &&
+            (tobaccoLimit == null || !tobaccoLimit.unitKnown));
 
     Widget tag(String text, {bool warn = false}) => Container(
-      margin: const EdgeInsets.only(left: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: warn
             ? colorScheme.warningContainer
@@ -221,17 +264,28 @@ class DutyFreeItemRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 긴 상품명·꼬리표가 여러 개면 줄을 바꾼다. 바뀐 줄의 꼬리표도 왼쪽 끝에 맞춘다.
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       Text(item.name, style: theme.textTheme.titleMedium),
-                      tag(item.category.label),
-                      if (item.needsCheck) tag('확인 필요', warn: true),
+                      tag(
+                        tobaccoType == null
+                            ? item.category.label
+                            : DutyFreeCodes.tobaccoLabel(tobaccoType),
+                      ),
+                      if (item.needsCheck || infoMissing)
+                        tag('확인 필요', warn: true),
+                      if (item.category == DutyFreeCategory.general &&
+                          item.taxCategory == null)
+                        tag('세율 품목 없음'),
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${item.place.label} · ${DutyFreeFormat.day(item.purchasedAt)}${DutyFreeFormat.quantity(item)}',
+                    '${item.place.label} · ${DutyFreeFormat.day(item.purchasedAt)}${DutyFreeFormat.quantity(item, rules: rules)}',
                     style: sub,
                   ),
                 ],

@@ -1,0 +1,118 @@
+{
+  "country": "KR",
+  "countryName": "대한민국",
+  "rulesVersion": "KR-2026-12-04",
+  "checkedDate": "2026-12-04",
+  "currency": "USD",
+  "basicAllowance": {
+    "limitUsd": 800,
+    "includesDomesticDutyFreePurchases": true,
+    "sourceIds": ["customs-rule-48"]
+  },
+  "agriculturalProducts": {
+    "maxKgPerItem": 5,
+    "maxTotalKg": 40,
+    "maxTotalPriceKrw": 100000,
+    "countsTowardBasicAllowance": true,
+    "sourceIds": ["kcs-traveler-guide"]
+  },
+  "ageRestriction": {
+    "minimumAge": 19,
+    "ageBasis": "BIRTH_YEAR",
+    "appliesTo": ["LIQUOR", "TOBACCO"],
+    "sourceIds": ["customs-rule-48"]
+  },
+  "liquor": {
+    "maxTotalLiters": 2,
+    "maxTotalUsd": 400,
+    "maxBottles": null,
+    "includesDomesticDutyFreePurchases": true,
+    "wholeItemTaxedWhenExceeded": true,
+    "sourceIds": ["customs-rule-48"]
+  },
+  "tobacco": {
+    "singleTypeOnly": true,
+    "includesDomesticDutyFreePurchases": true,
+    "wholeItemTaxedWhenExceeded": true,
+    "types": [
+      { "type": "CIGARETTE", "quantity": 200, "unit": "STICK" },
+      { "type": "CIGAR", "quantity": 50, "unit": "STICK" },
+      { "type": "HEATED_TOBACCO", "quantity": 200, "unit": "STICK" },
+      { "type": "NICOTINE_LIQUID", "quantity": 20, "unit": "MILLILITER" },
+      { "type": "E_CIGARETTE_OTHER", "quantity": 110, "unit": "GRAM" },
+      { "type": "OTHER_TOBACCO", "quantity": 250, "unit": "GRAM" }
+    ],
+    "sourceIds": ["customs-rule-48"]
+  },
+  "perfume": {
+    "maxMilliliters": 100,
+    "includesDomesticDutyFreePurchases": true,
+    "wholeItemTaxedWhenExceeded": true,
+    "sourceIds": ["customs-rule-48"]
+  },
+  "selfReport": {
+    "reductionRate": 0.30,
+    "maxReductionKrw": 200000,
+    "sourceIds": ["customs-act-96"]
+  },
+  "undeclaredPenalty": {
+    "rate": 0.40,
+    "repeatRate": 0.60,
+    "sourceIds": ["kcs-traveler-guide"]
+  },
+  "simplifiedTaxRates": {
+    "generalRate": 0.15,
+    "generalRateExcludedCategories": ["LIQUOR", "TOBACCO", "HIGH_END_FUR", "HIGH_END_CARPET", "HIGH_END_FURNITURE", "PASSENGER_CAR", "HUNTING_GUN"],
+    "categoryRates": [
+      { "category": "GAMING_MACHINE", "rate": 0.47, "baseAmountKrw": null, "thresholdKrw": null },
+      { "category": "JEWELRY_PRECIOUS_METAL", "rate": 0.45, "baseAmountKrw": 721200, "thresholdKrw": 4808000 },
+      { "category": "LUXURY_WATCH_BAG", "rate": 0.45, "baseAmountKrw": 288450, "thresholdKrw": 1923000 },
+      { "category": "FUR_PRODUCT", "rate": 0.19, "baseAmountKrw": null, "thresholdKrw": null },
+      { "category": "LEATHER_TEXTILE_FOOTWEAR", "rate": 0.18, "baseAmountKrw": null, "thresholdKrw": null },
+      { "category": "DEER_ANTLER", "rate": 0.21, "baseAmountKrw": null, "thresholdKrw": null }
+    ],
+    "sourceIds": ["customs-decree-96", "customs-act-81"]
+  },
+  "sources": [
+    {
+      "id": "customs-rule-48",
+      "title": "관세법 시행규칙 제48조(관세가 면제되는 여행자 휴대품 등) 제2항·제3항과 별도면세범위 표",
+      "url": "https://www.law.go.kr/법령/관세법시행규칙/제48조",
+      "version": "[시행 2026. 7. 31.] [재정경제부령 제42호, 2026. 7. 31., 일부개정]",
+      "checkedDate": "2026-12-04"
+    },
+    {
+      "id": "customs-act-96",
+      "title": "관세법 제96조(여행자 휴대품 및 이사물품 등의 감면) 제2항",
+      "url": "https://www.law.go.kr/법령/관세법/제96조",
+      "version": "[시행 2026. 10. 2.] [법률 제21490호, 2026. 3. 24., 타법개정]",
+      "checkedDate": "2026-12-04"
+    },
+    {
+      "id": "customs-act-81",
+      "title": "관세법 제81조(간이세율의 적용)",
+      "url": "https://www.law.go.kr/법령/관세법/제81조",
+      "version": "[시행 2026. 10. 2.] [법률 제21490호, 2026. 3. 24., 타법개정]",
+      "checkedDate": "2026-12-04"
+    },
+    {
+      "id": "customs-decree-96",
+      "title": "관세법 시행령 제96조(간이세율의 적용)와 [별표 2] 간이세율(개정 2023. 2. 28.)",
+      "url": "https://www.law.go.kr/법령/관세법시행령/제96조",
+      "version": "[시행 2026. 7. 1.] [대통령령 제36140호, 2026. 2. 27., 일부개정]",
+      "checkedDate": "2026-12-04"
+    },
+    {
+      "id": "kcs-traveler-guide",
+      "title": "관세청 여행자 휴대품 통관 안내(관세행정 > 개인 통관 > 여행자 휴대품 통관)",
+      "url": "https://www.customs.go.kr/kcs/cm/cntnts/cntntsView.do?cntntsId=829&mi=2842",
+      "version": "페이지에 기준일 표시 없음",
+      "checkedDate": "2026-12-04"
+    }
+  ],
+  "notes": [
+    "면세 여부와 세액은 세관 심사로 정해진다. 이 값은 계산 참고용이다.",
+    "간이세율이 적용되지 않는 물품(관세법 시행령 제96조 제2항: 상업용 수량, 관세청장이 정하는 고가품 등)과 주류·담배의 세액은 이 응답으로 계산할 수 없다.",
+    "법 제81조 제4항의 단일 간이세율과 그 적용 금액은 확인하지 못해 넣지 않았다."
+  ]
+}

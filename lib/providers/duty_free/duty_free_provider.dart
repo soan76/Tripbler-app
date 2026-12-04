@@ -4,20 +4,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../domain/duty_free/duty_free_age.dart';
 import '../../domain/duty_free/duty_free_calculator.dart';
+import '../../domain/duty_free/duty_free_past_summary.dart';
 import '../../domain/schedule/schedule_return.dart';
 import '../../models/duty_free/duty_free_item.dart';
+import '../../models/duty_free/duty_free_rates.dart';
 import '../../models/duty_free/duty_free_rules.dart';
 import '../../models/duty_free/duty_free_travel.dart';
+import '../../services/duty_free/duty_free_rates_service.dart';
 import '../../services/duty_free/duty_free_rules_service.dart';
 import '../../services/duty_free/duty_free_storage_service.dart';
 import '../../services/duty_free/receipt_scan_service.dart';
+import '../exchange/exchange_provider.dart';
+import '../exchange/exchange_rate_fetcher.dart' show exchangeRateCacheMaxAge;
 import '../ocr_provider.dart';
 import '../schedule/schedule_provider.dart';
 
-/// 면세 규칙 Service. 지금은 앱 안의 예시 값을 준다. 테스트에서 바꾼다.
-final dutyFreeRulesServiceProvider = Provider<DutyFreeRulesService>(
-  (_) => const DutyFreeRulesService(),
+/// 서버 면세 규칙 Service(받기·마지막 성공값). 테스트에서 바꾼다.
+final dutyFreeRulesServiceProvider = Provider<DutyFreeRulesService>((ref) {
+  final service = DutyFreeRulesService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+/// 면세 계산용 USD 기준 환율 Service. 환율 화면과 같은 환율 API·캐시 형식을 쓴다.
+final dutyFreeRatesServiceProvider = Provider<DutyFreeRatesService>(
+  (ref) => DutyFreeRatesService(
+    api: ref.watch(exchangeRateApiServiceProvider),
+    storage: ref.watch(localStorageServiceProvider),
+    maxCacheAge: exchangeRateCacheMaxAge,
+  ),
 );
 
 /// 산 물건 저장소. 테스트에서 바꾼다.
@@ -30,10 +47,49 @@ final dutyFreeClockProvider = Provider<DateTime Function()>(
   (_) => DateTime.now,
 );
 
-/// 면세 규칙. 받지 못하면 오류이고, 다시 시도는 `ref.invalidate`로 한다.
+/// 면세 규칙. 받지 못하고 저장값도 없으면 오류이고, 다시 시도는 `ref.invalidate`로 한다.
 final dutyFreeRulesProvider = FutureProvider<DutyFreeRules>(
   (ref) => ref.watch(dutyFreeRulesServiceProvider).fetch(),
 );
+
+/// 면세 계산용 환율. 규칙과 따로 받고 따로 실패한다.
+///
+/// 저장값(기간 안)이 있으면 먼저 `stale`로 내보내고 새로 받은 값으로 바꾼다
+/// (stale-while-revalidate). 새로 받지 못하면 저장값을 그대로 두고, 저장값도 없으면 오류다.
+/// 다시 시도는 `ref.invalidate`로 한다.
+final dutyFreeRatesProvider =
+    AsyncNotifierProvider<DutyFreeRatesNotifier, DutyFreeRates>(
+      DutyFreeRatesNotifier.new,
+    );
+
+class DutyFreeRatesNotifier extends AsyncNotifier<DutyFreeRates> {
+  @override
+  Future<DutyFreeRates> build() async {
+    final service = ref.watch(dutyFreeRatesServiceProvider);
+    final cached = await service.loadCached();
+    if (cached == null) return service.fetch();
+    _revalidate(service, cached);
+    return cached;
+  }
+
+  /// 저장값을 보인 뒤 새로 받는다. 다시 만들어졌거나(invalidate) 정리된 뒤 온 응답은
+  /// 버리고, 받지 못하면 저장값을 그대로 둔다.
+  Future<void> _revalidate(
+    DutyFreeRatesService service,
+    DutyFreeRates cached,
+  ) async {
+    try {
+      final fresh = await service.fetch();
+      if (!ref.mounted) return;
+      // build가 돌려준 저장값이 먼저 반영된 뒤에 바꾼다(빠른 응답이 덮이지 않게).
+      await future;
+      if (!ref.mounted) return;
+      // 받지 못해 같은 저장값을 돌려받았으면 바꾸지 않는다.
+      if (fresh.stale && fresh.fetchedAt == cached.fetchedAt) return;
+      state = AsyncData(fresh);
+    } catch (_) {}
+  }
+}
 
 enum DutyFreeLoadStatus { loading, ready, failed }
 
@@ -47,7 +103,7 @@ class DutyFreeState {
   final DutyFreeTrip trip;
 
   bool get isReady => status == DutyFreeLoadStatus.ready;
-  bool get adult => trip.adult;
+  int? get birthYear => trip.birthYear;
   List<DutyFreeItem> get items => trip.items;
 
   /// 지금 여행. null이면 여행 없음.
@@ -99,8 +155,6 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
 
   DateTime now() => _now();
 
-  Future<void> setAdult(bool adult) => _change((t) => t.copyWith(adult: adult));
-
   /// 물건을 넣는다. 여행이 없으면 [StateError].
   Future<void> add(DutyFreeItem item) => _change((t) {
     _requireTravel(t);
@@ -141,6 +195,7 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
   }
 
   /// 여행 정보 카드의 값을 저장한다. 여행이 없으면 오늘 시작하는 새 여행을 만든다.
+  /// [birthYear]가 null이면 출생 연도를 지운다(나이 모름).
   ///
   /// [returnFromSchedule]이면 [returnDate]는 일정의 귀국 일정 날짜이고, 그 뒤로는 일정을
   /// 따라 바뀐다. 귀국일이 바뀌면 "아직 여행 중"으로 미룬 날을 지운다.
@@ -148,7 +203,7 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
     required List<String> countries,
     required DateTime? returnDate,
     required bool returnFromSchedule,
-    required bool adult,
+    required int? birthYear,
   }) {
     if (countries.isEmpty) throw ArgumentError('여행 나라가 없습니다.');
     return _change((t) {
@@ -171,7 +226,11 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
               returnFromSchedule: returnFromSchedule,
               clearEndAskedOn: day != current.returnDate,
             );
-      return t.copyWith(adult: adult, travel: travel);
+      return t.copyWith(
+        birthYear: birthYear,
+        clearBirthYear: birthYear == null,
+        travel: travel,
+      );
     });
   }
 
@@ -181,22 +240,34 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
   );
 
   /// 여행을 마친다. 산 물건·추가한 영수증·여행 정보를 지우고, [keepSummary]면 나라·기간·
-  /// 합계만 지난 여행 맨 앞에 남긴다. 나이와 다른 지난 여행은 그대로 둔다. 여행이 없으면
+  /// 합계만 지난 여행 맨 앞에 남긴다. 출생 연도·예전 나이 답과 다른 지난 여행은 그대로 둔다. 여행이 없으면
   /// [StateError].
-  Future<void> endTravel({required bool keepSummary}) => _change((t) {
+  ///
+  /// 일반 물품 합계를 낼 수 없으면(환율을 받는 중·받지 못함, 환율 없는 통화) 사용자가 합계 없이
+  /// 남기기를 고른 경우([allowMissingGeneral])만 남기고, 아니면 [StateError]다. 마친 뒤 다시
+  /// 계산하지 않는다.
+  Future<void> endTravel({
+    required bool keepSummary,
+    bool allowMissingGeneral = false,
+  }) => _change((t) {
     final travel = t.travel;
     if (travel == null) throw StateError('마칠 여행이 없습니다.');
-    final past = keepSummary
-        ? [
-            _summaryOf(
-              t,
-              travel,
-              'trip-${_now().microsecondsSinceEpoch}-${_idSeq++}',
-            ),
-            ...t.pastTrips,
-          ]
+    final summary = keepSummary
+        ? _summaryOf(
+            t,
+            travel,
+            'trip-${_now().microsecondsSinceEpoch}-${_idSeq++}',
+          )
         : null;
-    return DutyFreeTrip(adult: t.adult, pastTrips: past ?? t.pastTrips);
+    if (summary != null && summary.generalUsd == null && !allowMissingGeneral) {
+      throw StateError('일반 물품 합계를 낼 수 없습니다.');
+    }
+    final past = summary == null ? null : [summary, ...t.pastTrips];
+    return DutyFreeTrip(
+      birthYear: t.birthYear,
+      legacyAdult: t.legacyAdult,
+      pastTrips: past ?? t.pastTrips,
+    );
   });
 
   /// 마치기 카드에 보일 이번 여행 요약(지난 여행에 남길 값과 같다). 여행이 없으면 null.
@@ -205,44 +276,19 @@ class DutyFreeNotifier extends Notifier<DutyFreeState> {
     return travel == null ? null : _summaryOf(state.trip, travel, '');
   }
 
+  /// 규칙이 없어도 물건에서 직접 모은다(규칙 판만 비운다).
   PastDutyFreeTrip _summaryOf(
     DutyFreeTrip t,
     DutyFreeTravel travel,
     String id,
-  ) {
-    final rules = ref.read(dutyFreeRulesProvider).value;
-    final summary = rules == null
-        ? null
-        : const DutyFreeCalculator().summarize(
-            items: t.items,
-            rules: rules,
-            adult: t.adult,
-          );
-    int count(DutyFreeCategory c) => t.items
-        .where((i) => i.category == c)
-        .fold(0, (sum, i) => sum + i.quantity);
-    // 끝난 날: 귀국일과 오늘 중 이른 날(귀국일 전에 마치면 오늘). 시작일보다 이르지 않게 한다.
-    final now = _now();
-    final today = DateTime(now.year, now.month, now.day);
-    final returnDate = travel.returnDate;
-    var to = returnDate != null && returnDate.isBefore(today)
-        ? returnDate
-        : today;
-    if (to.isBefore(travel.startedAt)) to = travel.startedAt;
-    return PastDutyFreeTrip(
-      id: id,
-      countries: travel.countries,
-      from: travel.startedAt,
-      to: to,
-      itemCount: t.items.length,
-      generalUsd: summary?.general.spentUsd,
-      liquorBottles: count(DutyFreeCategory.liquor),
-      tobaccoPacks: count(DutyFreeCategory.tobacco),
-      perfumeMl: t.items
-          .where((i) => i.category == DutyFreeCategory.perfume)
-          .fold(0.0, (sum, i) => sum + i.totalVolume),
-    );
-  }
+  ) => summarizePastTrip(
+    id: id,
+    trip: t,
+    travel: travel,
+    rulesVersion: ref.read(dutyFreeRulesProvider).value?.rulesVersion,
+    rates: ref.read(dutyFreeRatesProvider).value,
+    now: _now(),
+  );
 
   /// 지난 여행 요약 하나를 지운다. 없으면 [StateError].
   Future<void> deletePastTrip(String id) => _change((t) {
@@ -312,15 +358,41 @@ final dutyFreeProvider = NotifierProvider<DutyFreeNotifier, DutyFreeState>(
   DutyFreeNotifier.new,
 );
 
-/// 산 물건과 규칙으로 계산한 요약. 규칙이 없거나 기록을 불러오기 전이면 null.
+/// [trip]의 물건을 규칙·환율·나이로 계산한다. 나이는 출생 연도와 [travel]의 시작일·귀국일로
+/// 정한다(귀국일이 없으면 현재 연도를 가정하지 않는다). [rates]가 없으면 금액 판정은 판정 불가다.
+DutyFreeSummary summarizeDutyFree({
+  required DutyFreeTrip trip,
+  required DutyFreeTravel travel,
+  required DutyFreeRules rules,
+  required DutyFreeRates? rates,
+}) {
+  return const DutyFreeCalculator().summarize(
+    items: trip.items,
+    rules: rules,
+    rates: rates,
+    age: judgeAge(
+      rules: rules,
+      birthYear: trip.birthYear,
+      travelStartedAt: travel.startedAt,
+      returnDate: travel.returnDate,
+    ),
+  );
+}
+
+/// 산 물건과 규칙·환율로 계산한 요약. 규칙이 없거나, 기록을 불러오기 전이거나, 여행이
+/// 없으면 null. 환율이 없으면(처음 받는 중이거나 받지 못했고 저장값도 없음) 환율 없이
+/// 계산해 수량·용량 판정을 먼저 보인다(금액 판정은 판정 불가).
 final dutyFreeSummaryProvider = Provider<DutyFreeSummary?>((ref) {
   final rules = ref.watch(dutyFreeRulesProvider).value;
+  final rates = ref.watch(dutyFreeRatesProvider).value;
   final state = ref.watch(dutyFreeProvider);
-  if (rules == null || !state.isReady) return null;
-  return const DutyFreeCalculator().summarize(
-    items: state.items,
+  final travel = state.travel;
+  if (rules == null || !state.isReady || travel == null) return null;
+  return summarizeDutyFree(
+    trip: state.trip,
+    travel: travel,
     rules: rules,
-    adult: state.adult,
+    rates: rates,
   );
 });
 

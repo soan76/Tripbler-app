@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -10,12 +11,11 @@ import '../../providers/schedule/schedule_provider.dart';
 import '../../utils/duty_free/duty_free_format.dart';
 import '../schedule/schedule_editor_fields.dart' show ScheduleFailureBanner;
 import '../schedule/schedule_sheet_parts.dart';
-import 'duty_free_list_parts.dart';
 
 /// 여행 정보 카드(docs/mockups/duty-free.md 2절): 여행 시작과 `변경`에서 함께 쓴다.
 ///
 /// 여행 나라(기본 하나, "다른 나라도 들러요"를 켜면 여러 나라), 귀국일(일정에서 가져오기 또는
-/// 직접 고르기), 입국 국가(한국 고정 안내), 나이를 고른다. 저장하면 화면에 보일 알림 글자를
+/// 직접 고르기), 입국 국가(한국 고정 안내), 출생 연도를 넣는다. 저장하면 화면에 보일 알림 글자를
 /// 돌려주며 닫는다.
 class DutyFreeTravelSheet extends ConsumerStatefulWidget {
   const DutyFreeTravelSheet({super.key});
@@ -52,9 +52,32 @@ class _DutyFreeTravelSheetState extends ConsumerState<DutyFreeTravelSheet> {
 
   /// 직접 고르기의 날짜.
   late DateTime? _manualDate = _initial?.returnDate;
-  late bool _adult = ref.read(dutyFreeProvider).adult;
+  late final TextEditingController _birthYear = TextEditingController(
+    text: ref.read(dutyFreeProvider).birthYear?.toString() ?? '',
+  );
+
+  /// 예전 기록에 "만 19세 이상/미만" 답이 있고 출생 연도는 없는지(다시 묻는 안내).
+  late final bool _legacyAge =
+      ref.read(dutyFreeProvider).trip.legacyAdult != null &&
+      ref.read(dutyFreeProvider).birthYear == null;
+  bool _birthYearError = false;
   bool _saving = false;
   bool _failed = false;
+
+  @override
+  void dispose() {
+    _birthYear.dispose();
+    super.dispose();
+  }
+
+  /// 출생 연도 칸 값. 비었으면 null(나이 모름), 1900년부터 올해 사이가 아니면 오류.
+  ({int? year, bool error}) _readBirthYear() {
+    final text = _birthYear.text.trim();
+    if (text.isEmpty) return (year: null, error: false);
+    final year = int.tryParse(text);
+    final ok = year != null && year >= 1900 && year <= _today().year;
+    return (year: ok ? year : null, error: !ok);
+  }
 
   bool get _isNew => _initial == null;
 
@@ -108,6 +131,11 @@ class _DutyFreeTravelSheetState extends ConsumerState<DutyFreeTravelSheet> {
 
   Future<void> _save(DateTime? scheduleDay) async {
     if (_saving) return;
+    final birth = _readBirthYear();
+    if (birth.error) {
+      setState(() => _birthYearError = true);
+      return;
+    }
     final fromSchedule = _fromSchedule && scheduleDay != null;
     setState(() {
       _saving = true;
@@ -120,7 +148,7 @@ class _DutyFreeTravelSheetState extends ConsumerState<DutyFreeTravelSheet> {
             countries: _countries,
             returnDate: fromSchedule ? scheduleDay : _manualDate,
             returnFromSchedule: fromSchedule,
-            adult: _adult,
+            birthYear: birth.year,
           );
     } catch (_) {
       if (mounted) {
@@ -193,7 +221,8 @@ class _DutyFreeTravelSheetState extends ConsumerState<DutyFreeTravelSheet> {
     // 새 여행인데 일정의 귀국일이 이미 지났으면 이번 여행의 귀국일을 고르게 안내한다.
     final schedulePast =
         _isNew && scheduleDay != null && scheduleDay.isBefore(_today());
-    final country = ref.watch(dutyFreeRulesProvider).value?.country ?? '한국';
+    // 국가 코드(KR)가 아니라 이름을 보인다(면세 화면 기준 줄과 같은 값).
+    final country = ref.watch(dutyFreeRulesProvider).value?.countryName ?? '한국';
     final fromSchedule = _fromSchedule && scheduleDay != null;
     final manual = _manualDate;
 
@@ -308,31 +337,52 @@ class _DutyFreeTravelSheetState extends ConsumerState<DutyFreeTravelSheet> {
         ),
         ScheduleSheetRow(
           icon: Icons.person_outline,
-          label: '나이',
+          label: '출생 연도',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<bool>(
-                key: const ValueKey('duty-free-adult'),
-                showSelectedIcon: false,
-                style: dutyFreeSegmentStyle(context),
-                segments: const [
-                  ButtonSegment(
-                    value: true,
-                    label: Text('만 19세 이상', textAlign: TextAlign.center),
+              ScheduleFieldLabel(
+                label: '출생 연도(선택)',
+                child: TextField(
+                  key: const ValueKey('duty-free-birth-year'),
+                  controller: _birthYear,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(4),
+                  ],
+                  decoration: InputDecoration(
+                    hintText: '예: 2001',
+                    suffixText: '년',
+                    errorText: _birthYearError
+                        ? '1900년부터 올해 사이의 연도를 넣어 주세요'
+                        : null,
+                    errorMaxLines: 2,
                   ),
-                  ButtonSegment(
-                    value: false,
-                    label: Text('만 19세 미만', textAlign: TextAlign.center),
-                  ),
-                ],
-                selected: {_adult},
-                onSelectionChanged: _saving
-                    ? null
-                    : (s) => setState(() => _adult = s.first),
+                  onChanged: (_) {
+                    if (_birthYearError) {
+                      setState(() => _birthYearError = false);
+                    }
+                  },
+                ),
               ),
               const SizedBox(height: 4),
-              Text('주류·담배 기준에만 써요. 생년월일은 받지 않아요.', style: hint),
+              // 예전 답을 다시 물어야 하는 안내는 일반 설명과 구분해 주의색으로 먼저 보인다.
+              if (_legacyAge) ...[
+                Text(
+                  '나이 기준이 "입국한 해 − 출생 연도"로 바뀌어 예전에 고른 나이는 쓰지 않아요. '
+                  '출생 연도를 넣어 주세요.',
+                  key: const ValueKey('duty-free-birth-year-legacy'),
+                  style: hint?.copyWith(color: colorScheme.warning),
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(
+                '주류·담배 나이 기준(입국한 해 − 출생 연도가 19 이상)에만 써요. '
+                '비워 두면 주류·담배는 판정하지 않아요. 이 기기에만 저장해요.',
+                style: hint,
+              ),
             ],
           ),
         ),

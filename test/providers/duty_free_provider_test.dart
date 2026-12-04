@@ -1,10 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripbler/domain/duty_free/duty_free_calculator.dart';
+import 'package:tripbler/models/duty_free/duty_free_codes.dart';
 import 'package:tripbler/models/duty_free/duty_free_item.dart';
+import 'package:tripbler/models/duty_free/duty_free_rates.dart';
 import 'package:tripbler/models/duty_free/duty_free_travel.dart';
 import 'package:tripbler/providers/duty_free/duty_free_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 
+import '../helpers/duty_free_rules_fixture.dart';
 import '../helpers/memory_duty_free_storage.dart';
 import '../helpers/memory_schedule_storage.dart';
 
@@ -16,6 +20,12 @@ Future<ProviderContainer> _ready(
     overrides: [
       dutyFreeStorageServiceProvider.overrideWithValue(storage),
       scheduleStorageServiceProvider.overrideWithValue(MemoryScheduleStorage()),
+      dutyFreeRulesServiceProvider.overrideWithValue(
+        FakeDutyFreeRulesService(),
+      ),
+      dutyFreeRatesServiceProvider.overrideWithValue(
+        FakeDutyFreeRatesService(),
+      ),
       if (clock != null) dutyFreeClockProvider.overrideWithValue(clock),
     ],
   );
@@ -30,17 +40,18 @@ final _travel = DutyFreeTravel(
 );
 
 void main() {
-  test('추가·수정·삭제·나이·여행 마치기를 저장한다', () async {
-    final storage = MemoryDutyFreeStorage(DutyFreeTrip(travel: _travel));
+  test('추가·수정·삭제·출생 연도·여행 마치기를 저장한다', () async {
+    final storage = MemoryDutyFreeStorage(
+      DutyFreeTrip(travel: _travel, legacyAdult: true),
+    );
     final c = await _ready(storage);
     final n = c.read(dutyFreeProvider.notifier);
     expect(c.read(dutyFreeProvider).isReady, isTrue);
+    expect(c.read(dutyFreeProvider).birthYear, isNull);
 
     await n.add(dutyFreeItem('a'));
     await n.update(dutyFreeItem('a', amount: 200));
-    await n.setAdult(false);
     expect(storage.stored.items.single.amount, 200);
-    expect(storage.stored.adult, isFalse);
 
     await n.addReceipt([dutyFreeItem('b'), dutyFreeItem('c')], 'key');
     expect(c.read(dutyFreeProvider).items.length, 3);
@@ -53,14 +64,17 @@ void main() {
       countries: const ['JP'],
       returnDate: null,
       returnFromSchedule: false,
-      adult: false,
+      birthYear: 1995,
     );
+    expect(storage.stored.birthYear, 1995);
+    expect(storage.stored.legacyAdult, isTrue, reason: '예전 답은 지우지 않는다');
     await n.endTravel(keepSummary: false);
     expect(storage.stored.travel, isNull);
     expect(storage.stored.pastTrips, isEmpty);
     expect(storage.stored.items, isEmpty);
     expect(storage.stored.receiptKeys, isEmpty);
-    expect(storage.stored.adult, isFalse, reason: '나이는 그대로 둔다');
+    expect(storage.stored.birthYear, 1995, reason: '출생 연도는 그대로 둔다');
+    expect(storage.stored.legacyAdult, isTrue);
   });
 
   test('여행이 없으면 물건 추가·영수증 추가·수정을 막고 저장하지 않는다', () async {
@@ -145,19 +159,130 @@ void main() {
     expect(c.read(dutyFreeProvider).isReady, isTrue);
   });
 
-  test('요약은 규칙과 기록이 모두 있을 때 계산한다', () async {
+  test('요약은 규칙·환율·기록이 모두 있을 때 계산한다', () async {
     final storage = MemoryDutyFreeStorage(
       DutyFreeTrip(
+        birthYear: 1990,
+        travel: _travel,
         items: [
-          dutyFreeItem('a', amount: 900),
-          dutyFreeItem('b', category: DutyFreeCategory.tobacco, quantity: 3),
+          dutyFreeItem('a', amount: 900, taxCategory: DutyFreeCodes.generalTax),
+          dutyFreeItem(
+            'b',
+            category: DutyFreeCategory.tobacco,
+            quantity: 3,
+            volume: 20,
+            tobaccoType: DutyFreeCodes.cigarette,
+          ),
         ],
       ),
     );
     final c = await _ready(storage);
     await c.read(dutyFreeRulesProvider.future);
+    await c.read(dutyFreeRatesProvider.future);
     final s = c.read(dutyFreeSummaryProvider)!;
+    expect(s.age, AgeEligibility.eligible);
     expect(s.general.over, isTrue);
-    expect(s.tobacco.packs, 3);
+    expect(s.tobacco.amounts, {DutyFreeCodes.cigarette: 60});
+    expect(s.tobacco.status, SeparateLimitStatus.within);
+    expect(s.tax!.estimate, isNotNull);
+  });
+
+  test('출생 연도가 없으면 주류·담배는 판정 불가', () async {
+    final storage = MemoryDutyFreeStorage(
+      DutyFreeTrip(
+        travel: _travel,
+        legacyAdult: true,
+        items: [
+          dutyFreeItem('b', category: DutyFreeCategory.liquor, volume: 0.7),
+        ],
+      ),
+    );
+    final c = await _ready(storage);
+    await c.read(dutyFreeRulesProvider.future);
+    await c.read(dutyFreeRatesProvider.future);
+    final s = c.read(dutyFreeSummaryProvider)!;
+    expect(s.age, AgeEligibility.needsBirthYear);
+    expect(s.liquor.status, SeparateLimitStatus.unknown);
+  });
+
+  test('지난 여행 요약에 주류 용량·담배 종류별 양·판정 불가 수·규칙 버전을 남긴다', () async {
+    final storage = MemoryDutyFreeStorage(
+      DutyFreeTrip(
+        birthYear: 1990,
+        travel: _travel,
+        items: [
+          dutyFreeItem('a', amount: 100, taxCategory: DutyFreeCodes.generalTax),
+          dutyFreeItem(
+            'l',
+            category: DutyFreeCategory.liquor,
+            quantity: 2,
+            volume: 0.7,
+          ),
+          dutyFreeItem(
+            't',
+            category: DutyFreeCategory.tobacco,
+            quantity: 2,
+            volume: 20,
+            tobaccoType: DutyFreeCodes.cigarette,
+          ),
+          dutyFreeItem('old', category: DutyFreeCategory.tobacco),
+        ],
+      ),
+    );
+    final c = await _ready(storage);
+    await c.read(dutyFreeRulesProvider.future);
+    await c.read(dutyFreeRatesProvider.future);
+    await c.read(dutyFreeProvider.notifier).endTravel(keepSummary: true);
+    final past = storage.stored.pastTrips.single;
+    expect(past.generalUsd, 100);
+    expect(past.liquorBottles, 2);
+    expect(past.liquorLiters, closeTo(1.4, 1e-9));
+    expect(past.tobacco, {DutyFreeCodes.cigarette: 40});
+    expect(past.tobaccoUnknownItems, 1);
+    expect(past.rulesVersion, 'KR-2026-12-04');
+  });
+
+  test('환율이 없는 물건이 있으면 지난 여행의 일반 물품 금액을 남기지 않는다', () async {
+    final storage = MemoryDutyFreeStorage(
+      DutyFreeTrip(
+        birthYear: 1990,
+        travel: _travel,
+        items: [dutyFreeItem('a', currency: 'TWD')],
+      ),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        dutyFreeStorageServiceProvider.overrideWithValue(storage),
+        scheduleStorageServiceProvider.overrideWithValue(
+          MemoryScheduleStorage(),
+        ),
+        dutyFreeRulesServiceProvider.overrideWithValue(
+          FakeDutyFreeRulesService(),
+        ),
+        dutyFreeRatesServiceProvider.overrideWithValue(
+          FakeDutyFreeRatesService(
+            rates: DutyFreeRates(
+              usdPerUnit: const {'USD': 1, 'KRW': 1 / 1390},
+              fetchedAt: DateTime(2026, 11, 28),
+            ),
+          ),
+        ),
+      ],
+    );
+    container.read(dutyFreeProvider);
+    await Future<void>.delayed(Duration.zero);
+    await container.read(dutyFreeRulesProvider.future);
+    await container.read(dutyFreeRatesProvider.future);
+    expect(container.read(dutyFreeSummaryProvider)!.general.unknown, isTrue);
+    // 합계 없이 남기기를 고르지 않으면 마치지 않는다(저장하지 않음).
+    await expectLater(
+      container.read(dutyFreeProvider.notifier).endTravel(keepSummary: true),
+      throwsStateError,
+    );
+    expect(storage.stored.pastTrips, isEmpty);
+    await container
+        .read(dutyFreeProvider.notifier)
+        .endTravel(keepSummary: true, allowMissingGeneral: true);
+    expect(storage.stored.pastTrips.single.generalUsd, isNull);
   });
 }
