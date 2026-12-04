@@ -137,30 +137,53 @@ class ScheduleBackupServiceTest {
             saved.getCiphertext()), USER_ID, saved.getPublicId())).isEqualTo(PAYLOAD);
     }
 
-    @Test
-    void 이미_3개면_가장_오래된_것만_지우고_넣는다() {
-        consented(1);
-        List<ScheduleBackup> existing = new ArrayList<>(List.of(
-            stored(NOW.minusSeconds(300)), stored(NOW.minusSeconds(200)), stored(NOW.minusSeconds(100))
-        ));
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existing);
-
-        ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(UUID.randomUUID()));
-
-        assertThat(result.response().replacedBackupId()).isEqualTo(existing.get(0).getPublicId());
-        verify(backupRepository).delete(existing.get(0));
-        verify(backupRepository, never()).delete(existing.get(1));
-        verify(backupRepository, never()).delete(existing.get(2));
+    private List<ScheduleBackup> storedList(int count) {
+        List<ScheduleBackup> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(stored(NOW.minusSeconds(1000 - i)));
+        }
+        return list;
     }
 
     @Test
-    void 두_개면_지우지_않는다() {
+    void 이미_50개면_409이고_지우거나_저장하지_않는다() {
         consented(1);
-        List<ScheduleBackup> existing = List.of(stored(NOW.minusSeconds(200)), stored(NOW.minusSeconds(100)));
-        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existing);
+        List<ScheduleBackup> existingList = storedList(50);
+        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
 
-        assertThat(service.create(SUBJECT, request(UUID.randomUUID())).response().replacedBackupId()).isNull();
+        assertError(() -> service.create(SUBJECT, request(UUID.randomUUID())),
+            ErrorCode.SCHEDULE_BACKUP_LIMIT_REACHED);
         verify(backupRepository, never()).delete(any());
+        verify(backupRepository, never()).save(any());
+    }
+
+    @Test
+    void 마흔아홉개면_하나도_지우지_않고_만든다() {
+        consented(1);
+        List<ScheduleBackup> existingList = storedList(49);
+        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
+
+        ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(UUID.randomUUID()));
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.response().replacedBackupId()).isNull();
+        verify(backupRepository, never()).delete(any());
+    }
+
+    @Test
+    void 같은_requestId_중복은_50개여도_기존_백업을_돌려준다() {
+        consented(1);
+        ScheduleBackup existing = stored(NOW.minusSeconds(10));
+        UUID requestId = UUID.randomUUID();
+        when(backupRepository.findByUserIdAndRequestId(USER_ID, requestId)).thenReturn(Optional.of(existing));
+        List<ScheduleBackup> existingList = storedList(50);
+        when(backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(existingList);
+
+        ScheduleBackupService.CreateResult result = service.create(SUBJECT, request(requestId));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.response().backup().backupId()).isEqualTo(existing.getPublicId());
+        verify(backupRepository, never()).save(any());
     }
 
     @Test

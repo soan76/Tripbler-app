@@ -62,17 +62,17 @@ class ScheduleBackupPersistenceTest {
     }
 
     @Test
-    void 저장한_원문을_그대로_내려받고_넷째_백업은_가장_오래된_것을_교체한다() {
+    void 저장한_원문을_그대로_내려받고_여러_개를_모두_보관한다() {
         String subject = newUser();
         service.giveConsent(subject, 1);
 
-        UUID first = create(subject).response().backup().backupId();
+        create(subject);
         create(subject);
         create(subject);
         ScheduleBackupService.CreateResult fourth = create(subject);
 
-        assertThat(fourth.response().replacedBackupId()).isEqualTo(first);
-        assertThat(service.list(subject).backups()).hasSize(3);
+        assertThat(fourth.response().replacedBackupId()).isNull();
+        assertThat(service.list(subject).backups()).hasSize(4);
         assertThat(service.get(subject, fourth.response().backup().backupId().toString()).payload())
             .isEqualTo(PAYLOAD);
     }

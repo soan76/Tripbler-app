@@ -150,12 +150,12 @@ class ScheduleBackupControllerTest {
 
     @Test
     void 목록은_원문_없이_no_store로_답한다() throws Exception {
-        when(service.list("7")).thenReturn(new ScheduleBackupListResponse(3, 524288, List.of(SUMMARY)));
+        when(service.list("7")).thenReturn(new ScheduleBackupListResponse(50, 524288, List.of(SUMMARY)));
 
         mockMvc.perform(get(PATH).with(jwt().jwt(j -> j.subject("7"))))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
-            .andExpect(jsonPath("$.maxBackups").value(3))
+            .andExpect(jsonPath("$.maxBackups").value(50))
             .andExpect(jsonPath("$.backups[0].backupId").value(BACKUP_ID.toString()))
             .andExpect(jsonPath("$.backups[0].itemCount").value(12))
             .andExpect(jsonPath("$.backups[0].payload").doesNotExist());

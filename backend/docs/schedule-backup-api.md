@@ -2,7 +2,7 @@
 
 작성: 2026-12-03 · 상태: **서버 구현(2026-12-03, 커밋 안 함). 결정은 8절, 키 운영은 9절** · 앱 쪽 화면·상태는 `../../docs/mockups/schedule.md` 4-1절. 코드: `com.tripbler.backend.schedule`.
 
-일정 앱이 만든 일정 저장값(`SchedulePayload`, 지금 버전 2)을 로그인한 계정의 서버에 최근 몇 개 보관하고, 다른 기기에서 내려받아 되살릴 수 있게 한다. 서버는 일정 내용을 해석해 쓰지 않는다. 보관·목록·내려받기·삭제만 한다. 되살리기(어떤 일정을 고를지, id 겹침)는 앱이 기기 백업과 같은 규칙(`ScheduleBackupRules`)으로 한다.
+일정 앱이 만든 일정 저장값(`SchedulePayload`, 지금 버전 3)을 로그인한 계정의 서버에 최대 50개까지 보관하고, 다른 기기에서 내려받아 되살릴 수 있게 한다. 서버는 일정 내용을 해석해 쓰지 않는다. 보관·목록·내려받기·삭제만 한다. 되살리기(어떤 일정을 고를지, id 겹침)는 앱이 기기 백업과 같은 규칙(`ScheduleBackupRules`)으로 한다.
 
 ## 1. 엔드포인트
 
@@ -14,7 +14,7 @@
 | `PUT /api/v1/schedule-backups/consent` | 동의 기록(처음 백업 전) | 200 |
 | `DELETE /api/v1/schedule-backups/consent` | 동의 철회 = 그 계정의 서버 백업 **모두 삭제** + 동의 기록 삭제 | 204 |
 | `GET /api/v1/schedule-backups` | 백업 목록(메타데이터만, 새 것부터) | 200 |
-| `POST /api/v1/schedule-backups` | 백업 만들기(넘치면 가장 오래된 것 교체) | 201 |
+| `POST /api/v1/schedule-backups` | 백업 만들기(50개가 차 있으면 409) | 201 |
 | `GET /api/v1/schedule-backups/{backupId}` | 백업 하나 내려받기(원문 포함) | 200 |
 | `DELETE /api/v1/schedule-backups/{backupId}` | 백업 하나 삭제 | 204 |
 
@@ -37,7 +37,7 @@ PUT  { "consentVersion": 1 }  → 200 (위와 같은 형식)
 ```text
 GET /api/v1/schedule-backups
 200 {
-  "maxBackups": 3,
+  "maxBackups": 50,
   "maxPayloadBytes": 524288,
   "backups": [
     { "backupId": "4f0c…", "createdAt": "2026-12-03T10:00:00Z", "schemaVersion": 2,
@@ -55,14 +55,14 @@ GET /api/v1/schedule-backups
 POST /api/v1/schedule-backups
 { "requestId": "8d3e…(UUID, 앱이 만듦)", "schemaVersion": 2,
   "payload": "{\"version\":2,\"items\":[…],\"archived\":[…]}", "deviceLabel": "Android" }
-201 { "backup": { …목록 항목과 같음… }, "replacedBackupId": "1a2b…" | null }
+201 { "backup": { …목록 항목과 같음… }, "replacedBackupId": null }
 ```
 
 - `payload`는 앱의 `SchedulePayload.encode` 결과 **문자열 그대로**다. 서버는 다시 직렬화하지 않고 받은 바이트 그대로 암호화해 보관하고, 내려받기에서 같은 문자열을 돌려준다(앱이 "마지막 백업과 같음"을 문자열 비교로 판단).
 - 서버 검사(검사만 하고 내용은 바꾸지 않음):
   - `payload` UTF-8 크기 ≤ `maxPayloadBytes`(512 KiB) → 넘으면 413 `SCHEDULE_BACKUP_TOO_LARGE`.
   - JSON 객체이고, 정수 `version`이 `schemaVersion`과 같으며, `items` 배열이 있고 `archived`가 있으면 배열 → 아니면 400 `INVALID_SCHEDULE_BACKUP`.
-  - `schemaVersion`은 1 이상, 서버가 아는 최대(`ScheduleBackupPolicy.MAX_SCHEMA_VERSION`, 지금 2) 이하 → 아니면 400 `UNSUPPORTED_SCHEDULE_BACKUP_VERSION`(앱이 서버보다 새 형식을 보내는 경우. 앱 형식을 올릴 때 이 상수도 함께 올린다).
+  - `schemaVersion`은 1 이상, 서버가 아는 최대(`ScheduleBackupPolicy.MAX_SCHEMA_VERSION`, 지금 3) 이하 → 아니면 400 `UNSUPPORTED_SCHEDULE_BACKUP_VERSION`(앱이 서버보다 새 형식을 보내는 경우. 앱 형식을 올릴 때 이 상수도 함께 올린다).
   - `items` + `archived` 개수 ≤ 1000 → 넘으면 413 `SCHEDULE_BACKUP_TOO_LARGE`.
   - 빈 백업(`items`·`archived` 모두 0개) → 400 `INVALID_SCHEDULE_BACKUP`(앱도 막음).
   - 항목 하나하나의 필드는 검사하지 않는다(앱이 읽을 때 형식이 틀린 항목을 버리는 규칙이 이미 있다).
@@ -70,12 +70,12 @@ POST /api/v1/schedule-backups
   - 본문 전체는 1 MiB까지만 읽는다(넘으면 413, `ScheduleBackupRequestReader`). payload가 JSON 문자열로 한 번 더 감싸져 이스케이프되므로 512 KiB보다 넉넉히 둔다. `requestId`·`schemaVersion`·`payload`가 빠지거나 본문이 JSON이 아니면 400 `INVALID_SCHEDULE_BACKUP`.
   - 본문은 15초(`schedule-backup.create.body-read-timeout-ms`) 안에 다 받아야 한다. 넘으면 408 `SCHEDULE_BACKUP_UPLOAD_TIMEOUT`(3절).
   - `Content-Length` 헤더가 꼭 있어야 한다. 없으면(chunked 등) 본문을 읽지 않고 411 `SCHEDULE_BACKUP_LENGTH_REQUIRED`(3절). `Content-Length`와 `Transfer-Encoding: chunked`가 함께 오면 Tomcat이 `Content-Length`를 지우므로 이것도 411이다.
-  - 동시 처리 자리와 호출 한도는 본문을 읽기 전에 확인한다. 순서: 본문 길이 헤더(411) → 사용자별 동시 처리 자리(429) → 서버 전체 동시 처리 자리(429) → 사용자 한도(429) → 본문(413·400·408) → 키 설정(503) → 동의(403) → 같은 `requestId` → payload 검사 → 교체·저장. 자리가 없어 거절하면 사용자 한도를 쓰지 않는다. 길이 헤더는 헤더만 보고 판단하므로 자리·한도보다 먼저 확인해, 411로 거절할 때 자리를 잡거나 한도를 쓰지 않는다.
+  - 동시 처리 자리와 호출 한도는 본문을 읽기 전에 확인한다. 순서: 본문 길이 헤더(411) → 사용자별 동시 처리 자리(429) → 서버 전체 동시 처리 자리(429) → 사용자 한도(429) → 본문(413·400·408) → 키 설정(503) → 동의(403) → 같은 `requestId` → 개수 확인(50개면 409) → payload 검사 → 저장. 자리가 없어 거절하면 사용자 한도를 쓰지 않는다. 길이 헤더는 헤더만 보고 판단하므로 자리·한도보다 먼저 확인해, 411로 거절할 때 자리를 잡거나 한도를 쓰지 않는다.
   - payload 검사는 스트리밍 파서로 최상위 키만 읽는다(트리를 만들지 않음). 키가 겹치면 마지막 값을 보고, 루트 뒤에 다른 값이 있으면 400이다.
 - 동의 기록이 없거나 옛 버전이면 403 `SCHEDULE_BACKUP_CONSENT_REQUIRED`.
-- **개수**: 계정마다 최근 `maxBackups`(3)개. 이미 3개면 같은 트랜잭션에서 가장 오래된 하나를 지우고 넣는다(`replacedBackupId`). 앱은 기기 백업처럼 미리 "가장 오래된 서버 백업이 지워져요"를 확인한다.
-- **동시 요청**: 같은 계정의 만들기·하나 삭제·동의 철회는 그 계정의 동의 행에 잠금(`SELECT … FOR UPDATE`)을 걸고 처리해, 두 기기에서 동시에 만들어도 3개를 넘지 않는다(만들기는 동의가 있어야 하므로 동의 행이 늘 있다).
-- **중복 요청**: 응답이 늦어 앱이 같은 `requestId`로 다시 보내면 새로 만들지 않고 이미 만든 백업을 200으로 돌려준다(오래된 백업이 두 번 교체되지 않게, `replacedBackupId`는 null). 본문이 달라도 처음 것을 돌려준다. `requestId`는 계정 안에서만 유일하다. 그 백업이 이미 교체돼 없어졌으면 새로 만든다.
+- **개수**: 계정마다 최대 `maxBackups`(50)개(2026-12-05 변경, 예전에는 3개를 넘으면 가장 오래된 것을 교체). 이미 50개면 409 `SCHEDULE_BACKUP_LIMIT_REACHED`이고 아무것도 지우지 않는다. 사용자가 직접 지워야 새로 만들 수 있다. `replacedBackupId`는 호환을 위해 필드만 두고 늘 null이다.
+- **동시 요청**: 같은 계정의 만들기·하나 삭제·동의 철회는 그 계정의 동의 행에 잠금(`SELECT … FOR UPDATE`)을 걸고 처리해, 두 기기에서 동시에 만들어도 50개를 넘지 않는다(만들기는 동의가 있어야 하므로 동의 행이 늘 있다).
+- **중복 요청**: 응답이 늦어 앱이 같은 `requestId`로 다시 보내면 새로 만들지 않고 이미 만든 백업을 200으로 돌려준다(50개가 차 있어도 409 없이 돌려준다, `replacedBackupId`는 null). 본문이 달라도 처음 것을 돌려준다. `requestId`는 계정 안에서만 유일하다. 그 백업이 이미 지워져 없으면 새로 만든다.
 
 ### 1-4. 내려받기
 
@@ -89,8 +89,8 @@ GET /api/v1/schedule-backups/{backupId}
 
 ### 1-5. 삭제
 
-- 하나 삭제: 204. 없으면 404. 만들기의 교체와 같은 행을 동시에 지우지 않도록 동의 행 잠금으로 줄 세운 뒤 `user_id`·`public_id` 조건 쿼리로 지운다(지운 행이 0이면 404). 동의 행이 없으면 백업도 없으므로(철회 때 모두 지움) 그대로 404다.
-- 전체 삭제는 따로 두지 않는다. 앱의 "서버 백업 전체 삭제"는 동의 철회(`DELETE …/consent`)가 아니라 목록의 id를 하나씩 지운다(많아야 3개). 동의 철회는 설정의 별도 동작이다.
+- 하나 삭제: 204. 없으면 404. 만들기의 개수 확인과 어긋나지 않도록 동의 행 잠금으로 줄 세운 뒤 `user_id`·`public_id` 조건 쿼리로 지운다(지운 행이 0이면 404). 동의 행이 없으면 백업도 없으므로(철회 때 모두 지움) 그대로 404다.
+- 전체 삭제는 따로 두지 않는다. 앱의 "서버 백업 전체 삭제"는 동의 철회(`DELETE …/consent`)가 아니라 목록의 id를 하나씩 지운다(많아야 50개). 동의 철회는 설정의 별도 동작이다.
 
 ## 2. 오류
 
@@ -103,6 +103,7 @@ GET /api/v1/schedule-backups/{backupId}
 | 400 | `INVALID_CONSENT_VERSION` | 모르는 동의 버전 |
 | 401 | (Spring Security) | 토큰 없음·만료. 앱은 기존처럼 재발급 후 한 번 다시 시도 |
 | 403 | `SCHEDULE_BACKUP_CONSENT_REQUIRED` | 동의 없이 만들기 |
+| 409 | `SCHEDULE_BACKUP_LIMIT_REACHED` | 이미 50개가 있어 만들 수 없음. 앱은 사용자가 기록을 지우게 안내한다 |
 | 404 | `SCHEDULE_BACKUP_NOT_FOUND` | 없음·남의 것·id 형식 틀림 |
 | 408 | `SCHEDULE_BACKUP_UPLOAD_TIMEOUT` | 만들기 요청 본문을 15초 안에 다 받지 못함(느린 연결). 앱은 모르는 code라 일반 실패로 보이며 다시 시도하면 된다 |
 | 411 | `SCHEDULE_BACKUP_LENGTH_REQUIRED` | 만들기 요청에 `Content-Length`가 없음(chunked 본문). 앱은 늘 `Content-Length`를 보내므로 정상 사용에서는 나오지 않는다. 앱에는 모르는 code라 일반 실패로 보인다 |
@@ -121,7 +122,7 @@ GET /api/v1/schedule-backups/{backupId}
 | 목록·내려받기 | 1분 60회 |
 | 삭제·동의 변경 | 1분 20회 |
 
-- 만들기 하루 30회 × 512 KiB여도 계정당 보관은 3개라 저장 용량은 계정당 최대 약 1.5 MiB다.
+- 만들기 하루 30회 × 512 KiB여도 계정당 보관은 50개라 저장 용량은 계정당 최대 약 25 MiB다.
 - 한도 검사는 본문 해석·복호화 전에 한다.
 - **동시 만들기 자리**: 서버 전체 기본 4개(`schedule-backup.create.max-concurrent`), 사용자별 기본 1개(`schedule-backup.create.max-concurrent-per-user`). 만들기 하나가 최대 1 MiB 본문과 사본(문자열, UTF-8 바이트, 암호문)을 메모리에 올리므로 여러 계정이 동시에 보내도 메모리 사용을 묶고, 계정 하나가 전체 자리를 모두 차지하지 못하게 한다(사진 번역 `PhotoTranslationSlots`와 같은 구조). 사용자 자리를 먼저 잡고, 둘 중 하나라도 없으면 아무것도 잡지 않고 기다리지 않고 429 `TOO_MANY_REQUESTS`, `Retry-After: 1`. 503 `SCHEDULE_BACKUP_UNAVAILABLE`은 "키 설정 없음"(운영 문제)이라 앱이 다른 안내를 하므로 쓰지 않는다. 자리는 본문 읽기부터 저장까지 잡고, 성공·실패 모두 돌려준다(`ScheduleBackupCreateSlots`). 서버 한 대 기준이다.
 - **본문 읽기 시간 상한**: 자리를 쥔 채 본문을 읽으므로, 1바이트씩 느리게 보내 자리를 오래 붙잡지 못하게 본문 읽기 전체에 15초 상한을 둔다(`schedule-backup.create.body-read-timeout-ms`, 앱 요청 시간 제한 15초와 같음). 8 KiB씩 읽으며 읽을 때마다 지난 시간을 확인해 넘으면 408 `SCHEDULE_BACKUP_UPLOAD_TIMEOUT`으로 끊고 자리를 돌려준다. 400 `INVALID_SCHEDULE_BACKUP`(본문 형식 틀림)과 다른 원인(느린 연결, 다시 시도하면 됨)이라 따로 둔다.
@@ -163,14 +164,14 @@ schedule_backup_consents
 
 - **애플리케이션 계층 AES-256-GCM**. 키는 환경 변수 `SCHEDULE_BACKUP_ENCRYPTION_KEYS`(예: `1:<base64 32바이트>`, 여러 개면 쉼표)와 `SCHEDULE_BACKUP_ACTIVE_KEY_VERSION`으로 받는다(`application.properties`의 `schedule-backup.encryption.*`가 이 환경 변수를 읽는다). 저장소·로그에 키 값을 두지 않는다.
 - 백업마다 새 12바이트 난수 nonce. AAD는 `user_id`와 `public_id`라서 다른 사용자 행으로 암호문을 옮겨 붙이면 복호화가 실패한다.
-- 키 번호(`key_version`)를 백업마다 저장한다. 키 교체: 새 키로 쓰고, 예전 키는 읽기용으로 남긴다(절차는 9절). 예전 키로 된 백업이 모두 사라지면(최대 3개라 백업이 바뀌면 자연히 사라짐) 예전 키를 지운다.
+- 키 번호(`key_version`)를 백업마다 저장한다. 키 교체: 새 키로 쓰고, 예전 키는 읽기용으로 남긴다(절차는 9절). 예전 키로 된 백업이 모두 사라지면 예전 키를 지운다. 기록은 사용자가 지울 때까지 남으므로 예전 키를 오래 유지해야 할 수 있다.
 - 키가 설정되지 않았거나 형식이 틀리면(32바이트 아님, base64 아님, 번호 겹침, 현재 번호의 키 없음) 서버는 뜨지만 만들기·내려받기는 503이다. 시작 로그에 WARN(없음)·ERROR(틀림)를 남기며 키 값은 적지 않는다. 목록·삭제·동의는 키 없이도 된다.
 - 테스트는 테스트 전용 고정 키를 쓴다.
 - 이 방식은 DB 덤프·백업 파일 유출을 막는다. 서버 자체(키를 가진 프로세스)가 뚫리면 막지 못한다. 그것까지 막으려면 종단 간 암호화(앱이 사용자 비밀로 암호화)가 필요하지만, 소셜 로그인은 비밀번호가 없고 비밀을 잃으면 백업도 잃어 이번 범위에서는 하지 않는다(8절).
 
 ## 5. 보관 기간과 삭제
 
-- 백업은 사용자가 지우거나, 새 백업으로 교체되거나, 동의를 철회하거나, 탈퇴할 때만 지운다. 따로 기한은 없다(사용자 결정 2026-12-03).
+- 백업은 사용자가 지우거나, 동의를 철회하거나, 탈퇴할 때만 지운다. 따로 기한은 없다(사용자 결정 2026-12-03).
 - **탈퇴**: `AccountDeletionService.deleteAccount`가 사용자 행을 지우기 전에 같은 트랜잭션에서 `schedule_backups`·`schedule_backup_consents`의 그 사용자 행을 지운다(FK 때문에 먼저). 테스트로 확인한다.
 - 지운 행은 DB에서 바로 지운다(논리 삭제 없음). DB 자체 백업에 남는 기간은 운영 DB 백업 정책을 따르며, 개인정보 처리방침에 적는다(앱 밖 작업).
 
@@ -183,16 +184,16 @@ schedule_backup_consents
 
 ## 7. 구조
 
-`com.tripbler.backend.schedule`: `controller/ScheduleBackupController`, `controller/ScheduleBackupRequestReader`(본문 크기·시간 제한, 해석·검증), `service/ScheduleBackupService`(한도·개수·교체·중복 요청·동의 확인), `service/ScheduleBackupCipher`(AES-GCM, 키 설정), `service/SchedulePayloadInspector`(JSON 형식·개수 검사), `service/ScheduleBackupPolicy`(한도 상수), `service/ScheduleBackupCreateSlots`(서버 전체·사용자별 동시 만들기 자리), `entity/ScheduleBackup`·`ScheduleBackupConsent`, `repository/…`, `dto/…`. 외부 호출이 없어 `*Client`는 없다. 탈퇴 삭제는 `auth/service/AccountDeletionService`.
+`com.tripbler.backend.schedule`: `controller/ScheduleBackupController`, `controller/ScheduleBackupRequestReader`(본문 크기·시간 제한, 해석·검증), `service/ScheduleBackupService`(한도·개수 확인·중복 요청·동의 확인), `service/ScheduleBackupCipher`(AES-GCM, 키 설정), `service/SchedulePayloadInspector`(JSON 형식·개수 검사), `service/ScheduleBackupPolicy`(한도 상수), `service/ScheduleBackupCreateSlots`(서버 전체·사용자별 동시 만들기 자리), `entity/ScheduleBackup`·`ScheduleBackupConsent`, `repository/…`, `dto/…`. 외부 호출이 없어 `*Client`는 없다. 탈퇴 삭제는 `auth/service/AccountDeletionService`.
 
-테스트: 컨트롤러(401, 403 동의 없음, 400·413, 404 남의 것, 429, 동시 만들기 자리 없음 429·본문 안 읽음, 같은 사용자 동시 만들기 429·다른 사용자는 진행, 느린 본문 408·자리 반납, 길이 없는 본문 411·자리·한도 안 씀·본문 안 읽음, 성공·실패 뒤 자리 반납, `no-store`), 본문 읽기(가짜 시계로 시간 상한 408·소켓 시간 제한 408·다른 읽기 오류 400·길이 없는 본문 411·본문 1 MiB 초과 413), 동시 만들기 자리(전체·사용자별 상한·반납·두 번 닫기), 서비스(3개 교체, 중복 `requestId`, 동의 철회 삭제, 하나 삭제의 동의 행 잠금·조건 쿼리·0행 404, 탈퇴 삭제), payload 검사(형식·개수, 겹친 키·뒤따르는 값·중첩 키 등 트리 검사와 같은 판정), 저장(DB 왕복·사용자별 조회), 암호화(왕복, AAD 다르면 실패, 키 없음 503, 예전 키로 읽기). 동시 만들기·삭제의 실제 DB 동시 실행 테스트는 아직 없다(잠금은 호출 순서 단위 테스트와 코드로만 확인). DB가 필요한 테스트는 이 환경에서 `SPRING_DATASOURCE_PASSWORD`가 없으면 실패한다(알려진 제한).
+테스트: 컨트롤러(401, 403 동의 없음, 400·413, 404 남의 것, 429, 동시 만들기 자리 없음 429·본문 안 읽음, 같은 사용자 동시 만들기 429·다른 사용자는 진행, 느린 본문 408·자리 반납, 길이 없는 본문 411·자리·한도 안 씀·본문 안 읽음, 성공·실패 뒤 자리 반납, `no-store`), 본문 읽기(가짜 시계로 시간 상한 408·소켓 시간 제한 408·다른 읽기 오류 400·길이 없는 본문 411·본문 1 MiB 초과 413), 동시 만들기 자리(전체·사용자별 상한·반납·두 번 닫기), 서비스(50개 409·49개 허용, 50개여도 중복 `requestId`, 동의 철회 삭제, 하나 삭제의 동의 행 잠금·조건 쿼리·0행 404, 탈퇴 삭제), payload 검사(형식·개수, 겹친 키·뒤따르는 값·중첩 키 등 트리 검사와 같은 판정), 저장(DB 왕복·사용자별 조회), 암호화(왕복, AAD 다르면 실패, 키 없음 503, 예전 키로 읽기). 동시 만들기·삭제의 실제 DB 동시 실행 테스트는 아직 없다(잠금은 호출 순서 단위 테스트와 코드로만 확인). DB가 필요한 테스트는 이 환경에서 `SPRING_DATASOURCE_PASSWORD`가 없으면 실패한다(알려진 제한).
 
 ## 8. 결정 (사용자 결정 2026-12-03)
 
 1. 암호화: 서버 키 AES-256-GCM(4-1). 키 번호를 백업마다 저장해 키를 교체할 수 있다.
-2. 보관 기한: 없음. 직접 삭제·교체·동의 철회·탈퇴 때만 지운다(5절).
+2. 보관 기한: 없음. 직접 삭제·동의 철회·탈퇴 때만 지운다(5절).
 3. 동의 기록: 서버에 동의 문구 버전과 시각을 기록한다(1-1).
-4. 한도: 계정당 3개, 원문 512 KiB, 일정 1000개, 만들기 1분 5회·하루 30회(3절).
+4. 한도: 계정당 50개(2026-12-05 변경, 예전 3개 교체 방식 대신 가득 차면 409), 형식 버전 3까지 받음, 원문 512 KiB, 일정 1000개, 만들기 1분 5회·하루 30회(3절).
 
 ## 9. 암호화 키 만들기·등록·보관 (운영자가 직접)
 
@@ -223,4 +224,4 @@ openssl rand -base64 32
 **교체**
 1. 새 키를 만들어 `SCHEDULE_BACKUP_ENCRYPTION_KEYS` = `1:<예전 키>,2:<새 키>`, `SCHEDULE_BACKUP_ACTIVE_KEY_VERSION` = `2`로 바꾸고 서버를 다시 시작한다. 새 백업은 키 2로 쓰고, 예전 백업은 키 1로 읽는다.
 2. 예전 키로 된 백업이 남았는지 본다: `select count(*) from schedule_backups where key_version = 1;`
-3. 0이 되면(계정당 3개라 사용자가 새로 백업하면 줄어든다) 키 1을 설정에서 빼고 비밀번호 관리자에 "폐기"로 표시한다. 0이 되기 전에 빼면 그 백업은 500 `SCHEDULE_BACKUP_UNREADABLE`이 된다(행은 지우지 않으므로 키를 다시 넣으면 읽힌다). 남은 백업을 새 키로 다시 암호화하는 도구는 아직 없다.
+3. 0이 되면(기록은 사용자가 지울 때까지 남으므로 오래 걸릴 수 있다) 키 1을 설정에서 빼고 비밀번호 관리자에 "폐기"로 표시한다. 0이 되기 전에 빼면 그 백업은 500 `SCHEDULE_BACKUP_UNREADABLE`이 된다(행은 지우지 않으므로 키를 다시 넣으면 읽힌다). 남은 백업을 새 키로 다시 암호화하는 도구는 아직 없다.

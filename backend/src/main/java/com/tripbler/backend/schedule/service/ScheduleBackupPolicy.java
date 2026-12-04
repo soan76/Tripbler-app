@@ -3,8 +3,8 @@ package com.tripbler.backend.schedule.service;
 // 일정 서버 백업 한도(사용자 결정 2026-12-03, docs/schedule-backup-api.md).
 public final class ScheduleBackupPolicy {
 
-    // 계정마다 보관하는 백업 수. 넘치면 가장 오래된 것을 교체한다.
-    public static final int MAX_BACKUPS = 3;
+    // 계정마다 보관하는 백업 수. 가득 차면 새로 만들 수 없고(409) 사용자가 지워야 한다(2026-12-05 변경, 예전 3개 교체).
+    public static final int MAX_BACKUPS = 50;
 
     // 일정 원문(payload)의 UTF-8 크기 한도.
     public static final int MAX_PAYLOAD_BYTES = 512 * 1024;
@@ -16,7 +16,7 @@ public final class ScheduleBackupPolicy {
     public static final int MAX_ENTRIES = 1000;
 
     // 서버가 받는 가장 높은 일정 저장값 형식 버전(앱 SchedulePayload.formatVersion). 앱이 올리면 함께 올린다.
-    public static final int MAX_SCHEMA_VERSION = 2;
+    public static final int MAX_SCHEMA_VERSION = 3;
 
     // 앱의 동의 문구 버전. 문구를 바꾸면 올리고, 예전 버전 동의는 동의 없음으로 본다.
     public static final int CURRENT_CONSENT_VERSION = 1;

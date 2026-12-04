@@ -146,7 +146,7 @@ public class ScheduleBackupService {
         rateLimiter.acquireAll(subject, CREATE_LIMITS);
     }
 
-    // 같은 계정의 만들기는 동의 행 잠금으로 줄 세워, 두 기기에서 동시에 만들어도 3개를 넘지 않는다.
+    // 같은 계정의 만들기는 동의 행 잠금으로 줄 세워, 두 기기에서 동시에 만들어도 50개를 넘지 않는다.
     @Transactional
     public CreateResult create(String subject, ScheduleBackupCreateRequest request) {
         Long userId = userId(subject);
@@ -167,23 +167,16 @@ public class ScheduleBackupService {
             );
         }
 
+        // 가득 차면 원문을 검사·암호화하기 전에 거절한다.
+        if (backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).size() >= ScheduleBackupPolicy.MAX_BACKUPS) {
+            throw new BusinessException(ErrorCode.SCHEDULE_BACKUP_LIMIT_REACHED);
+        }
+
         SchedulePayloadInspector.Result inspected =
             inspector.inspect(request.payload(), request.schemaVersion());
 
         UUID publicId = UUID.randomUUID();
         ScheduleBackupCipher.Encrypted encrypted = cipher.encrypt(request.payload(), userId, publicId);
-
-        List<ScheduleBackup> existing = backupRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId);
-        UUID replaced = null;
-        int overflow = existing.size() - (ScheduleBackupPolicy.MAX_BACKUPS - 1);
-        for (int i = 0; i < overflow; i++) {
-            ScheduleBackup oldest = existing.get(i);
-            if (replaced == null) {
-                replaced = oldest.getPublicId();
-            }
-            backupRepository.delete(oldest);
-        }
-        backupRepository.flush();
 
         ScheduleBackup saved = backupRepository.save(new ScheduleBackup(
             publicId,
@@ -201,7 +194,7 @@ public class ScheduleBackupService {
         ));
 
         return new CreateResult(
-            new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(saved), replaced),
+            new ScheduleBackupCreateResponse(ScheduleBackupSummary.from(saved), null),
             true
         );
     }
@@ -220,7 +213,7 @@ public class ScheduleBackupService {
         return new ScheduleBackupDetailResponse(ScheduleBackupSummary.from(backup), payload);
     }
 
-    // 만들기의 교체(가장 오래된 것 삭제)와 같은 행을 동시에 지우지 않게, 만들기처럼 동의 행 잠금으로 줄 세운다.
+    // 만들기의 개수 확인과 어긋나지 않게, 만들기처럼 동의 행 잠금으로 줄 세운다.
     // 동의 행이 없어도(철회하면 백업도 모두 지워져 지울 것이 없다) 그대로 진행해 404로 답한다.
     // 엔티티를 읽지 않고 사용자 조건을 건 쿼리로 지운다. 지운 행이 없으면 404.
     @Transactional
