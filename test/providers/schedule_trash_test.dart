@@ -193,7 +193,9 @@ void main() {
         ScheduleDraftDeleteFailure.changed,
       );
 
-      await draft.prepareDelete();
+      // 새로 확인하면 지난 실패 안내는 지운다.
+      expect(await draft.prepareDelete(), isNotNull);
+      expect(c.read(scheduleDraftProvider)!.deleteFailure, isNull);
       storage.failSave = true;
       expect(await draft.delete(), isFalse);
       final failed = c.read(scheduleDraftProvider)!;

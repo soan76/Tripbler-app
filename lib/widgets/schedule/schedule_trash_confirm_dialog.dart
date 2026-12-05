@@ -84,8 +84,14 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
 
   Future<void> _confirm() async {
     final server = ref.read(scheduleServerBackupProvider);
-    if (!_saveServer || _unavailable(server) != null) {
+    if (!_saveServer) {
       Navigator.of(context).pop(false);
+      return;
+    }
+    // 칸을 켠 채 보고 눌렀는데 그 사이 서버에 저장할 수 없게 됐으면 휴지통으로 보내지 않는다.
+    // 칸을 끄고 바뀐 안내를 보인 뒤 다시 고르게 한다.
+    if (_unavailable(server) != null) {
+      setState(() => _saveServer = false);
       return;
     }
     if (!server.consented) {
@@ -117,6 +123,13 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final server = ref.watch(scheduleServerBackupProvider);
+    // 칸을 켠 뒤 서버에 저장할 수 없게 되면(로그아웃·가득 참·불러오기 실패) 칸을 끈다. 다시
+    // 쓸 수 있게 돼도 저절로 켜지지 않는다(보이는 칸과 확인 결과가 늘 같게).
+    ref.listen(scheduleServerBackupProvider, (_, next) {
+      if (_saveServer && _unavailable(next) != null) {
+        setState(() => _saveServer = false);
+      }
+    });
     final unavailable = _unavailable(server);
     final saving = _saveServer && unavailable == null;
     // 다시 받는 중·다른 동작 중에는 서버 저장이 겹치지 않게 끝날 때까지 확인을 막는다.

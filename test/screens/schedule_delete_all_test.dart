@@ -209,6 +209,42 @@ void main() {
     expect(find.text(ScheduleServerBackupView.fullText), findsOneWidget);
   });
 
+  testWidgets('칸을 켠 뒤 서버가 가득 차면 칸이 꺼지고 휴지통 안내로 돌아가며, 다시 켜지지 않는다', (
+    tester,
+  ) async {
+    final server = FakeScheduleServerBackupApi(consented: true);
+    for (var i = 0; i < 49; i++) {
+      server.seed(SchedulePayload.encode(ScheduleData(items: [item])));
+    }
+    final storage = await pump(tester, server: server);
+    await openConfirm(tester);
+    await tester.tap(_saveServer);
+    await tester.pumpAndSettle();
+    expect(find.text(ScheduleTrashConfirm.serverButton), findsOneWidget);
+
+    // 다른 기기에서 기록을 하나 더 만들어 다시 받으면 가득 찬다.
+    server.seed(SchedulePayload.encode(ScheduleData(items: [item])));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleScreen)),
+    );
+    await container.read(scheduleServerBackupProvider.notifier).load();
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(_saveServer).value, isFalse);
+    expect(saveServerEnabled(tester), isFalse);
+    expect(find.text(ScheduleServerBackupView.fullText), findsOneWidget);
+    expect(find.text(ScheduleTrashConfirm.trashButton), findsOneWidget);
+
+    // 하나를 지워 다시 쓸 수 있게 돼도 칸은 저절로 켜지지 않는다.
+    server.backups.removeAt(0);
+    await container.read(scheduleServerBackupProvider.notifier).load();
+    await tester.pumpAndSettle();
+    expect(saveServerEnabled(tester), isTrue);
+    expect(tester.widget<CheckboxListTile>(_saveServer).value, isFalse);
+    expect(find.text(ScheduleTrashConfirm.trashText), findsOneWidget);
+    expect(storage.stored.single.id, 'a');
+    expect(server.calls, isNot(contains('create')));
+  });
+
   testWidgets('서버 목록을 불러오지 못하면 칸을 끄고 이유를 보인다', (tester) async {
     final server = FakeScheduleServerBackupApi(consented: true);
     server.failNext['fetchConsent'] = FakeScheduleServerBackupApi.network();

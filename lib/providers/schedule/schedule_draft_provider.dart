@@ -378,6 +378,8 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
     }
     if (!ref.mounted || generation != _generation) return null;
     _deletePlan = (generation: generation, plan: plan);
+    // 새로 확인하므로 지난 삭제 실패 안내는 지운다.
+    state = state?.copyWith(clearDeleteFailure: true);
     return plan;
   }
 
