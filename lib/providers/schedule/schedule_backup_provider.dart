@@ -45,11 +45,11 @@ class ScheduleBackupState {
       entries.where((e) => e.id == id).firstOrNull;
 }
 
-/// 기기 백업: 지금 백업, 선택 되살리기, 삭제, 읽지 못한 일정 알림 확인
-/// (docs/mockups/schedule.md 4절, 목업 schedule-backup.html). 서버 백업은 다음 단계다.
+/// 기기 백업("예전 백업"): 선택 되살리기, 삭제, 읽지 못한 일정 알림 확인(설계 2026-12-05
+/// 5-3절). 새 직접 백업은 만들지 않고, 읽지 못한 값의 자동 백업만 계속 쌓인다.
 ///
 /// 일정을 다 불러온 뒤(읽지 못한 값을 보관한 뒤) 목록을 읽는다. 일정을 불러오지 못한 상태에서는
-/// 백업 만들기와 되살리기를 [StateError]로 막는다.
+/// 되살리기를 [StateError]로 막는다.
 class ScheduleBackupNotifier extends Notifier<ScheduleBackupState> {
   late ScheduleBackupStore _store;
   int _loadId = 0;
@@ -84,30 +84,6 @@ class ScheduleBackupNotifier extends Notifier<ScheduleBackupState> {
   }
 
   ScheduleState get _schedule => ref.read(scheduleProvider);
-
-  /// 지금 일정이 마지막 직접 백업과 같은지(그러면 `지금 백업`을 끈다).
-  bool isSameAsLastManual(ScheduleState schedule) {
-    final last = state.lastManual;
-    return last != null &&
-        last.backup.raw == SchedulePayload.encode(schedule.data);
-  }
-
-  /// 지금 백업을 만들면 지워질 가장 오래된 직접 백업. 직접 백업이 아직 3개가 안 되면 null.
-  ScheduleBackupEntry? get rotatedOut {
-    final manual = state.entries.where((e) => !e.isAuto).toList();
-    return manual.length >= ScheduleBackupStore.maxManual ? manual.last : null;
-  }
-
-  /// 지금 일정의 복사본을 만든다. 일정을 불러오지 못했거나 일정이 없으면 [StateError].
-  Future<void> backupNow() async {
-    final schedule = _schedule;
-    if (!schedule.isReady) throw StateError('일정을 불러오기 전에는 백업할 수 없습니다.');
-    if (schedule.items.isEmpty && schedule.archived.isEmpty) {
-      throw StateError('백업할 일정이 없습니다.');
-    }
-    await _store.addManual(SchedulePayload.encode(schedule.data));
-    await reload();
-  }
 
   Future<void> delete(Set<String> ids) async {
     await _store.delete(ids);

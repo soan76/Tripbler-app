@@ -156,4 +156,133 @@ void main() {
     expect(v4.hasMatch(a), isTrue);
     expect(a, isNot(b));
   });
+
+  Map<String, Object?> summaryJson(String id, {Object? label}) => {
+    'backupId': id,
+    'createdAt': '2026-12-03T10:00:00Z',
+    'schemaVersion': 3,
+    'itemCount': 1,
+    'archivedCount': 0,
+    'label': label,
+  };
+
+  // 한글이 든 본문은 UTF-8 바이트로 돌려준다(서버 응답과 같게).
+  http.Response utf8Json(Object body, int status) =>
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+  test('목록의 기록 이름을 읽고, 없거나 문자열이 아니면 null로 둔다', () async {
+    final service = api(
+      (_) async => utf8Json({
+        'maxBackups': 50,
+        'backups': [
+          summaryJson('b1', label: '오사카 · 3/2~3/5'),
+          summaryJson('b2'),
+          summaryJson('b3', label: 42),
+        ],
+      }, 200),
+    );
+
+    final list = await service.list(auth);
+
+    expect(list.backups.map((b) => b.id), ['b1', 'b2', 'b3']);
+    expect(list.backups.map((b) => b.label), ['오사카 · 3/2~3/5', null, null]);
+  });
+
+  test('만들기는 기록 이름을 함께 보낸다', () async {
+    late Map<String, Object?> sent;
+    final service = api((request) async {
+      sent = jsonDecode(request.body) as Map<String, Object?>;
+      return utf8Json({'backup': summaryJson('b1', label: '교토 · 3/2')}, 201);
+    });
+
+    final created = await service.create(
+      auth,
+      requestId: 'req-1',
+      schemaVersion: 3,
+      payload: '{"version":3,"items":[]}',
+      label: '교토 · 3/2',
+    );
+
+    expect(sent['label'], '교토 · 3/2');
+    expect(created.label, '교토 · 3/2');
+  });
+
+  test('50개가 차서 409면 한도 코드를 담는다', () async {
+    final service = api(
+      (_) async => http.Response(
+        jsonEncode({'code': 'SCHEDULE_BACKUP_LIMIT_REACHED', 'message': 'x'}),
+        409,
+      ),
+    );
+
+    await expectLater(
+      service.create(
+        auth,
+        requestId: 'req-1',
+        schemaVersion: 3,
+        payload: '{"version":3,"items":[]}',
+      ),
+      throwsA(
+        isA<ScheduleServerBackupException>()
+            .having((e) => e.statusCode, 'status', 409)
+            .having(
+              (e) => e.code,
+              'code',
+              ScheduleServerBackupApi.limitReachedCode,
+            ),
+      ),
+    );
+  });
+
+  test('여러 개 삭제는 한 번의 POST로 보내고 지운 id를 돌려준다', () async {
+    final requests = <http.Request>[];
+    final service = api((request) async {
+      requests.add(request);
+      return http.Response(
+        jsonEncode({
+          'deletedIds': ['b1'],
+        }),
+        200,
+      );
+    });
+
+    final deleted = await service.deleteMany(auth, ['b1', 'b2']);
+
+    expect(deleted, ['b1']);
+    final request = requests.single;
+    expect(request.method, 'POST');
+    expect(request.url.path, '/api/v1/schedule-backups/delete');
+    expect(request.headers['Authorization'], auth);
+    expect(jsonDecode(request.body), {
+      'backupIds': ['b1', 'b2'],
+    });
+  });
+
+  test('여러 개 삭제가 429면 예외를 던진다', () async {
+    final service = api(
+      (_) async => http.Response(
+        jsonEncode({'code': 'TOO_MANY_REQUESTS'}),
+        429,
+        headers: {'retry-after': '30'},
+      ),
+    );
+
+    await expectLater(
+      service.deleteMany(auth, ['b1', 'b2']),
+      throwsA(
+        isA<ScheduleServerBackupException>()
+            .having((e) => e.statusCode, 'status', 429)
+            .having((e) => e.retryAfter, 'retry', const Duration(seconds: 30)),
+      ),
+    );
+  });
+
+  test('여러 개 삭제 응답에 deletedIds가 없으면 형식 오류다', () async {
+    final service = api((_) async => http.Response(jsonEncode({}), 200));
+
+    await expectLater(
+      service.deleteMany(auth, ['b1', 'b2']),
+      throwsA(isA<ScheduleServerBackupException>()),
+    );
+  });
 }

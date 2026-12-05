@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/schedule/schedule_delete_plan.dart';
 import '../../models/schedule/schedule_item.dart';
 import 'schedule_provider.dart';
 
@@ -22,8 +23,8 @@ class ScheduleDraft {
     this.titleError = false,
     this.isSaving = false,
     this.saveFailed = false,
-    this.deleteFailed = false,
-    this.archiveFailed = false,
+    this.deleteFailure,
+    this.deleteError,
     this.editing,
   });
 
@@ -80,11 +81,14 @@ class ScheduleDraft {
   /// 마지막 저장 시도가 기기 저장소 오류로 실패했는지.
   final bool saveFailed;
 
-  /// 마지막 삭제 시도가 기기 저장소 오류로 실패했는지.
-  final bool deleteFailed;
+  /// 마지막 삭제 시도가 실패한 이유. 실패하지 않았으면 null.
+  final ScheduleDraftDeleteFailure? deleteFailure;
 
-  /// 마지막 보관함 이동 시도가 기기 저장소 오류로 실패했는지.
-  final bool archiveFailed;
+  /// [ScheduleDraftDeleteFailure.server]일 때 서버 저장이 던진 오류(화면이 문구를 고른다).
+  final Object? deleteError;
+
+  /// 마지막 삭제 시도가 실패했는지.
+  bool get deleteFailed => deleteFailure != null;
 
   /// 고치는 중인 저장한 일정. 새 일정이면 null.
   final ScheduleItem? editing;
@@ -151,8 +155,9 @@ class ScheduleDraft {
     bool? titleError,
     bool? isSaving,
     bool? saveFailed,
-    bool? deleteFailed,
-    bool? archiveFailed,
+    ScheduleDraftDeleteFailure? deleteFailure,
+    Object? deleteError,
+    bool clearDeleteFailure = false,
   }) {
     return ScheduleDraft(
       title: title ?? this.title,
@@ -168,11 +173,29 @@ class ScheduleDraft {
       titleError: titleError ?? this.titleError,
       isSaving: isSaving ?? this.isSaving,
       saveFailed: saveFailed ?? this.saveFailed,
-      deleteFailed: deleteFailed ?? this.deleteFailed,
-      archiveFailed: archiveFailed ?? this.archiveFailed,
+      deleteFailure: clearDeleteFailure
+          ? null
+          : deleteFailure ?? this.deleteFailure,
+      deleteError: clearDeleteFailure
+          ? null
+          : deleteFailure != null
+          ? deleteError
+          : this.deleteError,
       editing: editing,
     );
   }
+}
+
+/// 일정 하나 삭제가 실패한 이유.
+enum ScheduleDraftDeleteFailure {
+  /// 기기 저장소에 저장하지 못했다(서버 저장이 있었으면 서버 기록은 남는다).
+  storage,
+
+  /// 확인창을 연 뒤 일정이 바뀌었거나 지울 일정이 없어졌다. 다시 확인해야 한다.
+  changed,
+
+  /// 서버에 저장하지 못해 지우지 않았다.
+  server,
 }
 
 /// 작성 중인 일정. 입력 카드가 닫혀 있으면 null.
@@ -310,8 +333,7 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
     state = draft.copyWith(
       isSaving: true,
       saveFailed: false,
-      deleteFailed: false,
-      archiveFailed: false,
+      clearDeleteFailure: true,
       titleError: false,
     );
 
@@ -331,55 +353,85 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
     return item;
   }
 
-  /// 고치는 중인 일정을 지운다. 성공하면 작성을 끝내고(state null) true.
-  ///
-  /// 수정 중이 아니거나 저장소에서 지우지 못하면 false를 돌려주고 입력값은 그대로 둔다.
-  Future<bool> delete() async {
+  /// [prepareDelete]로 확인창에 보인 계획과 그때의 작성 번호.
+  ({int generation, ScheduleDeletePlan plan})? _deletePlan;
+
+  /// 고치는 중인 일정의 삭제 확인창을 준비한다. 수정 중이 아니거나, 저장 중이거나, 그
+  /// 일정이 이미 타임라인에 없으면(불러오기 전 포함) null.
+  Future<ScheduleDeletePlan?> prepareDelete() async {
     final draft = state;
     final editing = draft?.editing;
-    if (draft == null || editing == null || draft.isSaving) return false;
-
+    if (draft == null || editing == null || draft.isSaving) return null;
     final generation = _generation;
-    state = draft.copyWith(
-      isSaving: true,
-      saveFailed: false,
-      deleteFailed: false,
-      archiveFailed: false,
-    );
+    final ScheduleDeletePlan plan;
     try {
-      await ref.read(scheduleProvider.notifier).remove(editing.id);
-    } catch (_) {
+      plan = await ref.read(scheduleProvider.notifier).prepareDelete({
+        editing.id,
+      });
+    } on ScheduleDeleteChanged {
       if (ref.mounted && generation == _generation) {
-        state = state?.copyWith(isSaving: false, deleteFailed: true);
+        state = state?.copyWith(
+          deleteFailure: ScheduleDraftDeleteFailure.changed,
+        );
       }
-      return false;
+      return null;
     }
-
-    if (!ref.mounted || generation != _generation) return true;
-    _generation++;
-    state = null;
-    return true;
+    if (!ref.mounted || generation != _generation) return null;
+    _deletePlan = (generation: generation, plan: plan);
+    // 새로 확인하므로 지난 삭제 실패 안내는 지운다.
+    state = state?.copyWith(clearDeleteFailure: true);
+    return plan;
   }
 
-  /// 고치는 중인 일정을 저장된 값 그대로 보관함으로 옮긴다(고치던 값은 저장하지 않는다).
-  /// 성공하면 작성을 끝내고(state null) true. 실패하면 false를 돌려주고 입력값은 그대로 둔다.
-  Future<bool> archiveEditing() async {
+  /// 고치는 중인 일정을 지운다([ScheduleNotifier.deleteItems]). [saveToServer]가 없으면
+  /// 휴지통으로 옮기고, 있으면 서버 저장이 성공한 뒤 타임라인에서만 뺀다. 고치던 값은 저장하지
+  /// 않는다. 성공하면 작성을 끝내고(state null) true.
+  ///
+  /// [prepareDelete]로 확인한 계획을 쓴다(없으면 지금 상태로 만든다). 수정 중이 아니거나,
+  /// 확인 뒤 일정이 바뀌었거나, 서버·기기 저장에 실패하면 false를 돌려주고 입력값은 그대로 둔다.
+  /// 실패 이유는 [ScheduleDraft.deleteFailure]에 남긴다.
+  Future<bool> delete({Future<void> Function()? saveToServer}) async {
     final draft = state;
     final editing = draft?.editing;
     if (draft == null || editing == null || draft.isSaving) return false;
 
     final generation = _generation;
+    final prepared = _deletePlan;
+    _deletePlan = null;
     state = draft.copyWith(
       isSaving: true,
       saveFailed: false,
-      deleteFailed: false,
-      archiveFailed: false,
+      clearDeleteFailure: true,
     );
+    // 서버 저장 실패를 기기 저장 실패와 나눈다(서버 저장이 실패하면 기기에는 저장하지 않는다).
+    Object? serverError;
+    final save = saveToServer == null
+        ? null
+        : () async {
+            try {
+              await saveToServer();
+            } catch (error) {
+              serverError = error;
+              rethrow;
+            }
+          };
     try {
-      await ref.read(scheduleProvider.notifier).archive(editing.id);
-    } catch (_) {
+      final schedules = ref.read(scheduleProvider.notifier);
+      final plan = prepared != null && prepared.generation == generation
+          ? prepared.plan
+          : await schedules.prepareDelete({editing.id});
+      await schedules.deleteItems(plan, saveToServer: save);
+    } catch (error) {
       if (ref.mounted && generation == _generation) {
-        state = state?.copyWith(isSaving: false, archiveFailed: true);
+        state = state?.copyWith(
+          isSaving: false,
+          deleteFailure: serverError != null
+              ? ScheduleDraftDeleteFailure.server
+              : error is ScheduleDeleteChanged
+              ? ScheduleDraftDeleteFailure.changed
+              : ScheduleDraftDeleteFailure.storage,
+          deleteError: serverError,
+        );
       }
       return false;
     }

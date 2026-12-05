@@ -1,52 +1,59 @@
 import 'schedule_item.dart';
 
-/// 보관함에 옮긴 일정(docs/mockups/schedule.md 4절 "보관함"). 타임라인에서 빠지고, 사용자가
-/// 직접 지우기 전에는 지우지 않는다.
-class ArchivedScheduleItem {
-  const ArchivedScheduleItem({required this.item, required this.archivedAt});
+/// 휴지통에 옮긴 일정(설계 2026-12-05 5-1절). 타임라인에서 빠지고, [retention]이 지나면
+/// 정리한다. 그 전에는 되살리거나 영구 삭제할 수 있다.
+class TrashedScheduleItem {
+  const TrashedScheduleItem({required this.item, required this.trashedAt});
+
+  /// 휴지통에 두는 기간. 기기 시각 기준 `now - trashedAt >= retention`이면 정리한다.
+  static const Duration retention = Duration(days: 30);
 
   final ScheduleItem item;
-  final DateTime archivedAt;
+  final DateTime trashedAt;
+
+  /// [now] 기준으로 보관 기간이 지났는지. [trashedAt]이 미래(기기 시각 변경)면 지나지 않았다.
+  bool isExpired(DateTime now) => !now.isBefore(trashedAt.add(retention));
 
   Map<String, Object?> toJson() => {
     ...item.toJson(),
-    'archivedAt': archivedAt.toIso8601String(),
+    'trashedAt': trashedAt.toIso8601String(),
   };
 
-  static ArchivedScheduleItem? tryParse(Object? json) {
+  static TrashedScheduleItem? tryParse(Object? json) {
     if (json is! Map) return null;
-    final archivedAt = _date(json['archivedAt']);
+    final trashedAt = _date(json['trashedAt']);
     final item = ScheduleItem.tryParse(json);
-    if (item == null || archivedAt == null) return null;
-    return ArchivedScheduleItem(item: item, archivedAt: archivedAt);
+    if (item == null || trashedAt == null) return null;
+    return TrashedScheduleItem(item: item, trashedAt: trashedAt);
   }
 
   /// 다시 저장해도 같은 뜻인지([ScheduleItem.matchesJson]과 같은 기준).
   bool matchesJson(Map<Object?, Object?> json) {
-    final rest = {...json}..remove('archivedAt');
+    final rest = {...json}..remove('trashedAt');
     return item.matchesJson(rest) &&
-        _date(json['archivedAt'])?.toIso8601String() ==
-            archivedAt.toIso8601String();
+        _date(json['trashedAt'])?.toIso8601String() ==
+            trashedAt.toIso8601String();
   }
 
   static DateTime? _date(Object? value) =>
       value is String ? DateTime.tryParse(value) : null;
 }
 
-/// 기기에 저장하는 일정 전체: 타임라인([items], 사용자가 정한 순서)과 보관함([archived]).
+/// 기기에 저장하는 일정 전체: 타임라인([items], 사용자가 정한 순서)과 휴지통([trashed]).
 class ScheduleData {
-  const ScheduleData({this.items = const [], this.archived = const []});
+  const ScheduleData({this.items = const [], this.trashed = const []});
 
   static const ScheduleData empty = ScheduleData();
 
   /// 타임라인 순서(위에서 아래). 날짜·시간 순과 다를 수 있다.
   final List<ScheduleItem> items;
-  final List<ArchivedScheduleItem> archived;
+  final List<TrashedScheduleItem> trashed;
 }
 
 /// 백업을 만든 이유.
 enum ScheduleBackupKind {
-  /// 사용자가 `지금 백업`으로 만든 복사본. 최근 몇 개만 남긴다.
+  /// 사용자가 예전 `지금 백업`으로 만든 복사본. 새로 만들지 않고, 남은 것은 "예전 백업"으로
+  /// 보인다.
   manual,
 
   /// 기기 저장값을 읽지 못하거나 읽으며 바꿔야 해서 원래 내용을 보관한 것. 사용자가 직접

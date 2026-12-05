@@ -51,10 +51,10 @@ Tripbler 사용자는 해외에서 이동 중인 한국인 여행자다.
 
 | 금지 | 대신 쓸 것 | 예외 |
 | --- | --- | --- |
-| 버튼·드롭다운·입력창·칩의 원형·알약 모양: `StadiumBorder`, `CircleBorder`, `BoxShape.circle`, `BorderRadius.circular(99)` 등 큰 값, 모양을 지정하지 않은 Material 3 기본 버튼 | `RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))` | 아이콘만 있는 버튼, 프로필 이미지, 코인 아이콘처럼 원래 원형인 이미지, 페이지 표시 점 |
+| 버튼·드롭다운·입력창·칩의 원형·알약 모양: `StadiumBorder`, `CircleBorder`, `BoxShape.circle`, `BorderRadius.circular(99)` 등 큰 값, 모양을 지정하지 않은 Material 3 기본 버튼 | `RoundedRectangleBorder(borderRadius: BorderRadius.circular(r))`, r은 0~7 | 아이콘만 있는 버튼, 프로필 이미지, 코인 아이콘처럼 원래 원형인 이미지, 페이지 표시 점 |
 | 색 하드코딩: `Colors.*`, `Color(0x...)` | `Theme.of(context).colorScheme` 값 | `app_theme.dart`의 테마 정의, 코인·브랜드 고유 색 |
 | 글자 크기·굵기 직접 지정: `fontSize: 13`, `FontWeight.w900` 등 | `Theme.of(context).textTheme`의 스타일 | 테마 스타일로 처리할 수 없는 차트 축·툴팁. 이유를 보고한다 |
-| 8~16 둥글기 값 | 0 또는 4 | 위 원형 예외 |
+| 8 이상 둥글기 값 | 0~7 | 위 원형 예외 |
 | 같은 모양 카드의 반복: 성격이 다른 정보를 같은 카드로 나누기, 진행·오류처럼 상태가 다른 정보를 같은 모양으로 표시하기 | 여백, 구분선, 글자 위계로 묶기. 상태마다 다른 표현과 다음 행동 제공 | 같은 종류를 비교하는 반복(통화별 차트 카드, 원문/번역 슬라이드 등) |
 | 불필요한 이모지와 장식 아이콘 | 문구만 쓰거나, 의미를 전달하는 아이콘만 사용 | 사용자가 직접 요청한 경우 |
 | 꾸밈용 그라데이션(`LinearGradient` 등), 글로우, 유리 효과(`BackdropFilter`) | `colorScheme`의 단색 표면색, 여백과 테두리로 구분 | 차트 영역 채우기, 이미지 위 글자를 읽기 쉽게 하는 어두운 막 |

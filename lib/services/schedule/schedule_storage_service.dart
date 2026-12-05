@@ -7,7 +7,7 @@ import 'schedule_storage_exception.dart';
 
 export 'schedule_storage_exception.dart';
 
-/// 일정(타임라인 순서와 보관함)을 기기(shared_preferences)에 저장한다(docs/mockups/schedule.md 4절).
+/// 일정(타임라인 순서와 휴지통)을 기기(shared_preferences)에 저장한다(docs/mockups/schedule.md 4절).
 ///
 /// 한 키에 [SchedulePayload] 형식으로 둔다. 읽을 때 형식이 틀린 항목은 버리고 나머지는 살린다.
 /// 해석하지 못했거나 읽으며 바뀐 값이 있으면 다음 저장이 덮어쓰기 전에 원래 저장값을

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripbler/domain/schedule/schedule_delete_plan.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/schedule/schedule_draft_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
@@ -67,23 +68,27 @@ void main() {
       expect(storage.stored.map((i) => i.id), ['b', 'a']);
     });
 
-    test('삭제하면 목록과 저장소에서 지운다', () async {
+    test('삭제하면 목록과 저장소에서 빼 휴지통으로 옮긴다', () async {
       final container = await ready();
-      await container.read(scheduleProvider.notifier).remove('a');
+      await container.read(scheduleProvider.notifier).trash('a');
       expect(container.read(scheduleProvider).items.single.id, 'b');
       expect(storage.stored.single.id, 'b');
+      expect(storage.trashed.single.item.id, 'a');
     });
 
-    test('없는 id는 StateError, 저장에 실패하면 목록을 바꾸지 않는다', () async {
+    test('없는 id는 예외, 저장에 실패하면 목록을 바꾸지 않는다', () async {
       final container = await ready();
       final notifier = container.read(scheduleProvider.notifier);
-      await expectLater(notifier.remove('x'), throwsStateError);
+      await expectLater(
+        notifier.trash('x'),
+        throwsA(isA<ScheduleDeleteChanged>()),
+      );
       await expectLater(
         notifier.update(scheduleItem('x', startsAt: now)),
         throwsStateError,
       );
       storage.failSave = true;
-      await expectLater(notifier.remove('a'), throwsA(anything));
+      await expectLater(notifier.trash('a'), throwsA(anything));
       expect(container.read(scheduleProvider).items, hasLength(2));
     });
   });

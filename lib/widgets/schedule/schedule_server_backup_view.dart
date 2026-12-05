@@ -11,32 +11,40 @@ import '../../screens/schedule_backup_detail_screen.dart';
 import '../../services/schedule/schedule_server_backup_api.dart';
 import '../../utils/schedule/schedule_labels.dart';
 import 'schedule_backup_parts.dart';
-import 'schedule_device_backup_view.dart';
 import 'schedule_impact_dialog.dart';
+import 'schedule_server_selection.dart';
 
-/// 서버 백업 목록(docs/mockups/schedule.md 4-1, 목업 schedule-backup.html 서버 탭).
+/// 보관함의 서버 저장 탭(설계 5-3, docs/mockups/schedule.md 4-2, 목업 schedule-backup.html).
 ///
-/// 로그인해야 쓰고, 처음 백업할 때 서버 전송 동의를 받는다. 서버에는 직접 백업만 최근 3개 둔다.
+/// 로그인해야 쓴다. 기록은 삭제 확인창의 "서버에 저장하기"로만 생기고(설계 5-4), 최대 50개다.
+/// 목록은 메타데이터만 받고, 줄을 누를 때 그 원문만 내려받는다. 줄마다 `삭제`가 있고, 길게 누르면
+/// 선택 모드가 되어 여러 개를 한 번에 지운다. 선택 모드는 탭을 바꾸거나 화면을 나가면(이 위젯이
+/// 사라지면) 끝난다.
 class ScheduleServerBackupView extends ConsumerStatefulWidget {
-  const ScheduleServerBackupView({super.key});
+  const ScheduleServerBackupView({super.key, this.onPickingChanged});
 
-  static const String consentTitle = '일정을 서버에 백업할까요?';
-  static const String signedOutText = '로그인하면 일정을 서버에 백업하고\n다른 기기에서도 되살릴 수 있어요.';
+  /// 선택 모드 화면이 나타나거나(true) 사라질 때(false) 알린다. 보관함 화면은 선택 모드 동안
+  /// 자기 앱 바와 탭을 숨기고, 이 목록의 선택 막대가 그 자리를 대신한다(목업 pickView).
+  final ValueChanged<bool>? onPickingChanged;
+
+  static const String signedOutText =
+      '로그인하면 여행 일정을 서버에 기록으로 남기고\n다른 기기에서도 꺼내 쓸 수 있어요.';
+  static const String emptyText = '서버에 저장한 기록이 없어요.';
 
   /// 동작 실패 안내.
   static String failureText(Object error, {required String action}) {
     if (error is SessionExpiredException) return '로그인이 만료됐어요. 다시 로그인해 주세요';
     return switch (scheduleServerBackupFailureOf(error)) {
       ScheduleServerBackupFailure.offline => '인터넷에 연결되지 않아 $action 못했어요',
-      ScheduleServerBackupFailure.unavailable => '지금은 서버 백업을 쓸 수 없어요',
+      ScheduleServerBackupFailure.unavailable => '지금은 서버 저장을 쓸 수 없어요',
       ScheduleServerBackupFailure.rateLimited => _rateLimitedText(error),
-      ScheduleServerBackupFailure.tooLarge =>
-        '일정이 너무 많아 서버에 백업할 수 없어요. 기기 백업은 쓸 수 있어요',
+      ScheduleServerBackupFailure.tooLarge => '일정이 너무 많아 서버에 저장할 수 없어요',
       ScheduleServerBackupFailure.consentRequired =>
-        '다른 기기에서 서버 백업을 껐어요. 다시 백업하려면 동의해 주세요',
+        '다른 기기에서 서버 저장을 껐어요. 다시 저장하려면 동의해 주세요',
       ScheduleServerBackupFailure.unsupportedVersion =>
-        '서버가 아직 이 앱의 일정 형식을 받지 않아요. 기기 백업은 쓸 수 있어요',
-      ScheduleServerBackupFailure.unreadable => '서버에서 백업을 읽을 수 없어요',
+        '서버가 아직 이 앱의 일정 형식을 받지 않아요',
+      ScheduleServerBackupFailure.unreadable => '서버에서 기록을 읽을 수 없어요',
+      ScheduleServerBackupFailure.limitReached => fullText,
       ScheduleServerBackupFailure.server => '$action 못했어요. 다시 시도해 주세요',
     };
   }
@@ -52,19 +60,27 @@ class ScheduleServerBackupView extends ConsumerStatefulWidget {
         : '요청이 많아요. 약 $minutes분 뒤 다시 시도해 주세요';
   }
 
+  static const String fullText = '서버 저장이 50개로 가득 찼어요. 오래된 기록을 지워 주세요';
+
   /// 목록을 불러오지 못했을 때의 제목.
   static String loadFailureTitle(ScheduleServerBackupFailure? failure) =>
       switch (failure) {
-        ScheduleServerBackupFailure.offline => '인터넷에 연결되지 않아 서버 백업을 불러오지 못했어요',
-        ScheduleServerBackupFailure.unavailable => '지금은 서버 백업을 쓸 수 없어요',
+        ScheduleServerBackupFailure.offline =>
+          '인터넷에 연결되지 않아 서버 저장 목록을 불러오지 못했어요',
+        ScheduleServerBackupFailure.unavailable => '지금은 서버 저장을 쓸 수 없어요',
         ScheduleServerBackupFailure.rateLimited => '요청이 많아요. 잠시 뒤 다시 시도해 주세요',
-        _ => '서버 백업을 불러오지 못했어요',
+        _ => '서버 저장 목록을 불러오지 못했어요',
       };
+
+  /// 기록 이름. 이름 없이 만든 예전 기록은 "기록".
+  static String labelOf(ScheduleServerBackupEntry entry) =>
+      entry.summary.label ?? '기록';
 
   static String summary(ScheduleServerBackupEntry entry) {
     final read = entry.read;
     if (read == null) {
       return switch (entry.failure) {
+        null => '일정 ${entry.summary.itemCount + entry.summary.archivedCount}개',
         ScheduleServerBackupFailure.unreadable => '서버에서 내용을 읽을 수 없는 백업이에요',
         ScheduleServerBackupFailure.offline => '인터넷에 연결되지 않아 내용을 받지 못했어요',
         ScheduleServerBackupFailure.rateLimited => '요청이 많아 내용을 받지 못했어요',
@@ -105,100 +121,105 @@ class _ScheduleServerBackupViewState
   ScheduleServerBackupNotifier get _notifier =>
       ref.read(scheduleServerBackupProvider.notifier);
 
-  List<ScheduleImpactLine> _deleteImpact(List<ScheduleServerBackupEntry> list) {
-    final (:lost, :uncertain) = _notifier.deleteImpact({
-      for (final e in list) e.id,
-    });
-    return [
-      const ScheduleImpactLine('지금 일정·보관함과 기기 백업은 바뀌지 않아요.'),
-      if (uncertain)
-        const ScheduleImpactLine(
-          '내용을 받지 못한 서버 백업이 있어 잃는 일정을 확인할 수 없어요.',
-          warning: true,
-        )
-      else if (list.every((e) => !e.isReadable))
-        const ScheduleImpactLine('읽을 수 있는 일정이 없는 백업이라 되살릴 내용은 없어요.')
-      else
-        ScheduleDeviceBackupView.lostImpact(
-          lost.length,
-          lost.map((i) => i.title),
-        ),
-      const ScheduleImpactLine('서버에서 지운 백업은 되돌릴 수 없어요.'),
-    ];
+  /// 고른 기록 id. null이면 선택 모드가 아니다.
+  Set<String>? _picked;
+
+  /// 마지막으로 [ScheduleServerBackupView.onPickingChanged]에 알린 값.
+  bool _reportedPicking = false;
+
+  /// 선택 모드 화면을 보일 수 있는지(build의 판단과 같다).
+  bool _showsPicking(Set<String>? picked) {
+    if (picked == null) return false;
+    final server = ref.read(scheduleServerBackupProvider);
+    final loading =
+        server.status == ScheduleServerBackupStatus.loading ||
+        server.status == ScheduleServerBackupStatus.idle;
+    return !loading && server.entries.isNotEmpty;
   }
 
-  Future<void> _backupNow(ScheduleServerBackupState server) async {
-    if (!server.consented) {
-      final ok = await confirmScheduleImpact(
-        context,
-        title: ScheduleServerBackupView.consentTitle,
-        lines: const [
-          ScheduleImpactLine('일정 제목·날짜·시간·장소·메모가 로그인한 계정의 서버로 보내져요.'),
-          ScheduleImpactLine('서버에서는 암호화해 보관하고, 이 화면에서 언제든 지울 수 있어요.'),
-          ScheduleImpactLine('동의하지 않으면 기기 백업만 쓸 수 있어요.'),
-        ],
-        confirmLabel: '동의하고 백업',
-        // 지우는 동작이 아니므로 확인 버튼을 오류색으로 보이지 않는다.
-        destructive: false,
-      );
-      if (!ok || !mounted) return;
-    }
-    final out = _notifier.rotatedOut;
-    if (out != null) {
-      final ok = await confirmScheduleImpact(
-        context,
-        title: '서버 백업이 이미 ${server.maxBackups}개예요',
-        lines: [
-          ScheduleImpactLine(
-            '새로 만들면 가장 오래된 서버 백업(${ScheduleLabels.dateTime(out.summary.createdAt)}, '
-            '${ScheduleServerBackupView.summary(out)})이 지워져요.',
-          ),
-          ..._deleteImpact([out]).skip(1).take(1),
-        ],
-        confirmLabel: '백업하고 지우기',
-      );
-      if (!ok || !mounted) return;
-    }
-    try {
-      await _notifier.backupNow(consent: true);
-      if (mounted) _show('서버에 일정을 백업했어요');
-    } on SessionChangedException {
-      return;
-    } catch (error) {
-      if (mounted) {
-        _show(ScheduleServerBackupView.failureText(error, action: '백업하지'));
-      }
-    }
+  void _reportPicking(bool picking) {
+    if (picking == _reportedPicking) return;
+    _reportedPicking = picking;
+    widget.onPickingChanged?.call(picking);
   }
 
-  Future<void> _delete(List<ScheduleServerBackupEntry> targets) async {
+  /// 선택 상태를 바꾸고, 같은 프레임에 보관함 화면의 앱 바도 바뀌게 바로 알린다.
+  void _setPicked(Set<String>? picked) {
+    setState(() => _picked = picked);
+    _reportPicking(_showsPicking(picked));
+  }
+
+  /// 기록 하나를 지운다(줄마다 `삭제`). 잃는 일정 계산 없이 되돌릴 수 없다고만 알린다.
+  Future<void> _deleteOne(ScheduleServerBackupEntry entry) async {
     final ok = await confirmScheduleImpact(
       context,
-      title: targets.length > 1
-          ? '서버 백업 ${targets.length}개를 모두 삭제할까요?'
-          : '서버 백업 · ${ScheduleLabels.dateTime(targets.single.summary.createdAt)}을(를) 삭제할까요?',
-      lines: _deleteImpact(targets),
-      confirmLabel: targets.length > 1 ? '모두 삭제' : '삭제',
+      title: '"${ScheduleServerBackupView.labelOf(entry)}"을(를) 삭제할까요?',
+      lines: const [
+        ScheduleImpactLine('지금 일정과 휴지통은 바뀌지 않아요.'),
+        ScheduleImpactLine('이 기록을 지우면 되돌릴 수 없어요.'),
+      ],
+      confirmLabel: '삭제',
     );
     if (!ok || !mounted) return;
+    await _delete({entry.id}, done: '기록을 삭제했어요');
+  }
+
+  /// 고른 기록을 여러 개 삭제 한 번으로 지운다. 실패하면 선택 모드를 그대로 둔다.
+  Future<void> _deletePicked(List<ScheduleServerBackupEntry> entries) async {
+    final picked = _picked ?? const {};
+    final targets = [
+      for (final e in entries)
+        if (picked.contains(e.id)) e,
+    ];
+    if (targets.isEmpty) return;
+    final ok = await confirmServerRecordsDelete(
+      context,
+      labels: [for (final e in targets) ScheduleServerBackupView.labelOf(e)],
+      all: targets.length == entries.length,
+    );
+    if (!ok || !mounted) return;
+    final deleted = await _delete({
+      for (final e in targets) e.id,
+    }, done: '서버 기록 ${targets.length}개를 삭제했어요');
+    if (deleted && mounted) _setPicked(null);
+  }
+
+  /// [ids]를 지우고 결과를 알린다. 지웠으면 true.
+  Future<bool> _delete(Set<String> ids, {required String done}) async {
     try {
-      await _notifier.delete({for (final e in targets) e.id});
-      if (mounted) _show('서버 백업을 삭제했어요');
+      await _notifier.delete(ids);
+      if (mounted) _show(done);
+      return true;
     } on SessionChangedException {
-      return;
+      return false;
     } catch (error) {
       if (mounted) {
         _show(ScheduleServerBackupView.failureText(error, action: '삭제하지'));
       }
+      return false;
     }
   }
 
-  Future<void> _retry(ScheduleServerBackupEntry entry) async {
+  void _startPicking(ScheduleServerBackupEntry entry) => _setPicked({entry.id});
+
+  void _togglePick(String id) {
+    final picked = {...?_picked};
+    if (!picked.remove(id)) picked.add(id);
+    _setPicked(picked);
+  }
+
+  void _endPicking() => _setPicked(null);
+
+  /// 줄을 열면 그 원문만 내려받고, 읽었으면 되살리기 화면을 연다.
+  Future<void> _open(ScheduleServerBackupEntry entry) async {
     try {
-      final updated = await _notifier.retryDownload(entry.id);
-      if (mounted && updated != null && updated.isContentUnknown) {
-        _show(ScheduleServerBackupView.summary(updated));
+      final opened = await _notifier.openEntry(entry.id);
+      if (!mounted || opened == null) return;
+      if (opened.read == null) {
+        _show(ScheduleServerBackupView.summary(opened));
+        return;
       }
+      await ScheduleBackupDetailScreen.openServer(context, opened.id);
     } on SessionChangedException {
       return;
     } catch (error) {
@@ -208,51 +229,38 @@ class _ScheduleServerBackupViewState
     }
   }
 
-  Future<void> _withdraw(ScheduleServerBackupState server) async {
-    final ok = await confirmScheduleImpact(
-      context,
-      title: '서버 백업을 끌까요?',
-      lines: [
-        if (server.entries.isNotEmpty)
-          ScheduleImpactLine(
-            '서버 백업 ${server.entries.length}개가 모두 지워지고 되돌릴 수 없어요.',
-            warning: true,
-          ),
-        const ScheduleImpactLine('서버 전송 동의도 철회돼요. 다시 쓰려면 다시 동의해야 해요.'),
-        const ScheduleImpactLine('지금 일정·보관함과 기기 백업은 바뀌지 않아요.'),
-      ],
-      confirmLabel: '끄고 모두 삭제',
-    );
-    if (!ok || !mounted) return;
-    try {
-      await _notifier.withdraw();
-      if (mounted) _show('서버 백업을 껐어요');
-    } on SessionChangedException {
-      return;
-    } catch (error) {
-      if (mounted) {
-        _show(ScheduleServerBackupView.failureText(error, action: '끄지'));
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     // 탭을 연 채 로그인하거나 계정이 바뀌면 상태가 처음(idle)으로 돌아간다. 그때 다시 불러온다.
+    // 로그아웃·계정 전환이면 선택 모드도 끝낸다(다른 계정의 기록을 고른 채 남지 않게).
     ref.listen(scheduleServerBackupProvider.select((s) => s.status), (_, next) {
+      if (next != ScheduleServerBackupStatus.idle &&
+          next != ScheduleServerBackupStatus.signedOut) {
+        return;
+      }
+      if (_picked != null) _setPicked(null);
       if (next != ScheduleServerBackupStatus.idle) return;
       Future.microtask(() {
         if (mounted) _notifier.ensureLoaded();
       });
     });
+    // 다시 불러온 목록에 없는 기록은 고른 것에서 뺀다. 고른 것이 모두 사라졌으면 선택 모드를 끝낸다.
+    ref.listen(scheduleServerBackupProvider.select((s) => s.entries), (
+      _,
+      entries,
+    ) {
+      final picked = _picked;
+      if (picked == null) return;
+      final ids = {for (final e in entries) e.id};
+      final kept = picked.where(ids.contains).toSet();
+      if (kept.length == picked.length && entries.isNotEmpty) return;
+      _setPicked(
+        entries.isEmpty || (picked.isNotEmpty && kept.isEmpty) ? null : kept,
+      );
+    });
     final server = ref.watch(scheduleServerBackupProvider);
     final schedule = ref.watch(scheduleProvider);
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    const lead = ScheduleBackupLead(
-      '로그인한 계정의 서버에 암호화해 저장돼요. 일정 제목·날짜·시간·장소·메모가 서버로 보내져요. '
-      '기기를 바꿔도 되살릴 수 있어요. 서버 백업은 최근 3개까지 남아요.',
-    );
+    final colorScheme = Theme.of(context).colorScheme;
 
     if (server.status == ScheduleServerBackupStatus.signedOut) {
       // 목업처럼 안내와 `로그인`만 둔다(큰 글자에서도 버튼이 첫 화면에 보이게).
@@ -271,50 +279,48 @@ class _ScheduleServerBackupViewState
     }
 
     final failed = schedule.status == ScheduleLoadStatus.failed;
-    final hasItems = schedule.items.isNotEmpty || schedule.archived.isNotEmpty;
-    final same = server.isReady && _notifier.isSameAsLast(schedule);
     // 다시 받는 동안에는 낡은 목록으로 판단하지 않게 동작만 끄고 목록은 그대로 보인다.
     final idle = server.isReady && !server.busy && !server.refreshing;
-    final canBackup = idle && schedule.isReady && hasItems && !same;
     final entries = server.entries;
     final loading =
         server.status == ScheduleServerBackupStatus.loading ||
         server.status == ScheduleServerBackupStatus.idle;
 
+    final picked = _picked;
+    final picking = picked != null && !loading && entries.isNotEmpty;
+    if (picking != _reportedPicking) {
+      // 다시 불러오기 등으로 선택 화면을 보일 수 있는지가 바뀌면 다음 프레임에 알린다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reportPicking(_showsPicking(_picked));
+      });
+    }
+    if (picking) return _buildPicking(entries, picked, idle: idle);
+
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        lead,
-        ScheduleBackupActions(
-          backupKey: const ValueKey('schedule-server-backup-now'),
-          deleteAllKey: const ValueKey('schedule-server-backup-delete-all'),
-          onBackup: canBackup ? () => _backupNow(server) : null,
-          onDeleteAll: idle && entries.isNotEmpty
-              ? () => _delete(entries)
-              : null,
+        ScheduleBackupLead(
+          '일정을 지울 때 서버에 저장한 여행 기록이에요. 지우기 전에는 사라지지 않아요. '
+          '최대 ${server.maxBackups}개.'
+          '${entries.length > 1 ? '\n기록을 길게 누르면 여러 개를 골라 지울 수 있어요.' : ''}',
         ),
         if (failed)
           const ScheduleBackupNotice(
-            '일정을 불러오지 못해 지금은 백업하거나 되살릴 수 없어요. 일정 화면에서 다시 시도해 주세요.',
+            '일정을 불러오지 못해 지금은 되살릴 수 없어요. 일정 화면에서 다시 시도해 주세요.',
             error: true,
           )
-        else if (server.isReady && !hasItems)
-          const ScheduleBackupNotice('백업할 일정이 없어요.')
-        else if (same)
-          const ScheduleBackupNotice('지금 일정이 마지막 서버 백업과 같아요.')
-        else if (server.isReady && server.lastContentUnknown)
+        else if (server.isReady && server.isFull)
           const ScheduleBackupNotice(
-            '마지막 서버 백업 내용을 받지 못해 지금 일정과 같은지 확인할 수 없어요.',
-          )
-        else if (server.isReady && !server.consented)
-          const ScheduleBackupNotice('처음 백업할 때 서버 전송 동의를 받아요.'),
+            ScheduleServerBackupView.fullText,
+            error: true,
+          ),
         if (loading)
           const Padding(
             padding: EdgeInsets.all(32),
             child: Center(child: CircularProgressIndicator()),
           )
         else if (server.busy || server.refreshing)
-          // 백업·삭제·다시 받기 중에는 목록을 밀어내지 않게 얇은 진행 막대만 보인다.
+          // 저장·삭제·다시 받기 중에는 목록을 밀어내지 않게 얇은 진행 막대만 보인다.
           const LinearProgressIndicator(minHeight: 4)
         else if (server.status == ScheduleServerBackupStatus.failed)
           ScheduleBackupMessage(
@@ -327,9 +333,9 @@ class _ScheduleServerBackupViewState
             onAction: _notifier.load,
           )
         else if (entries.isEmpty)
-          ScheduleBackupMessage(
-            title: '서버 백업이 없어요.',
-            detail: canBackup ? '지금 백업을 누르면 지금 일정의 복사본을 서버에 만들어요.' : null,
+          const ScheduleBackupMessage(
+            title: ScheduleServerBackupView.emptyText,
+            detail: '일정을 지울 때 "서버에 저장하기"를 켜면 여기에 남아요.',
           ),
         // 불러오기에 실패해도 마지막으로 불러온 목록은 흐리게 남긴다(누를 수 없음).
         if (entries.isNotEmpty && !loading)
@@ -339,65 +345,81 @@ class _ScheduleServerBackupViewState
               children: [
                 Divider(height: 1, color: colorScheme.outlineVariant),
                 for (final entry in entries) ...[
-                  ScheduleBackupRow(
+                  ScheduleBackupRow.record(
+                    label: ScheduleServerBackupView.labelOf(entry),
                     stamp: ScheduleLabels.dateTime(entry.summary.createdAt),
-                    // 탭 이름이 이미 "서버 백업"이라 줄에는 만든 기기만 적는다.
-                    tag: entry.summary.deviceLabel == null
-                        ? '서버 백업'
-                        : '${entry.summary.deviceLabel}에서 백업',
                     summary: ScheduleServerBackupView.summary(entry),
                     summaryWarning:
-                        !entry.isReadable || entry.read!.unreadable > 0,
-                    onOpen: idle
-                        ? () => ScheduleBackupDetailScreen.openServer(
-                            context,
-                            entry.id,
-                          )
-                        : null,
-                    onDelete: idle ? () => _delete([entry]) : null,
-                    retryable: entry.canRetry,
-                    onRetry: idle ? () => _retry(entry) : null,
+                        entry.failure != null ||
+                        (entry.read != null &&
+                            (!entry.isReadable || entry.read!.unreadable > 0)),
+                    onOpen: idle ? () => _open(entry) : null,
+                    onLongPress: idle ? () => _startPicking(entry) : null,
+                    onDelete: idle ? () => _deleteOne(entry) : null,
                   ),
                   Divider(height: 1, color: colorScheme.outlineVariant),
                 ],
               ],
             ),
           ),
-        // 드물게 쓰는 되돌릴 수 없는 동작이라 목록과 떨어진 맨 아래에 설명과 함께 둔다.
-        if (server.consented && server.isReady)
-          Padding(
-            // 버튼 글자가 설명 첫 글자(왼쪽 20)와 줄을 맞추도록 바깥 12 + 안쪽 8.
-            padding: const EdgeInsets.fromLTRB(12, 48, 12, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    '서버 백업을 끄면 서버에 있는 백업을 모두 지우고 서버 전송 동의를 철회해요.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                TextButton(
-                  key: const ValueKey('schedule-server-backup-withdraw'),
-                  onPressed: idle ? () => _withdraw(server) : null,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: colorScheme.error,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  child: const Text('서버 백업 끄기'),
-                ),
-              ],
+      ],
+    );
+  }
+
+  /// 선택 모드: 위 막대(앱 바 자리), 고르는 줄, 아래 `삭제 (N)`. 뒤로 가기는 화면 대신 선택 모드를 닫는다.
+  /// 다시 불러온 목록에 없는 id는 고른 것으로 세지 않는다.
+  Widget _buildPicking(
+    List<ScheduleServerBackupEntry> entries,
+    Set<String> picked, {
+    required bool idle,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final ids = {for (final e in entries) e.id};
+    final count = picked.where(ids.contains).length;
+    final allPicked = count == entries.length;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _endPicking();
+      },
+      child: Column(
+        children: [
+          ScheduleServerSelectionBar(
+            count: count,
+            allPicked: allPicked,
+            onClose: _endPicking,
+            // 보관함 화면이 앱 바를 숨겼을 때만 상태 표시줄 자리까지 채운다.
+            primary: widget.onPickingChanged != null,
+            // 삭제·다시 받기 중에는 고른 것을 바꾸지 않는다(보낸 요청과 화면이 어긋나지 않게).
+            onToggleAll: idle
+                ? () => _setPicked(allPicked ? <String>{} : ids)
+                : null,
+          ),
+          if (!idle) const LinearProgressIndicator(minHeight: 4),
+          Expanded(
+            child: ListView.separated(
+              itemCount: entries.length,
+              separatorBuilder: (_, _) =>
+                  Divider(height: 1, color: colorScheme.outlineVariant),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                return ScheduleServerPickRow(
+                  label: ScheduleServerBackupView.labelOf(entry),
+                  detail:
+                      '${ScheduleLabels.dateTime(entry.summary.createdAt)} · '
+                      '일정 ${entry.summary.itemCount + entry.summary.archivedCount}개',
+                  picked: picked.contains(entry.id),
+                  onToggle: idle ? () => _togglePick(entry.id) : null,
+                );
+              },
             ),
           ),
-      ],
+          ScheduleServerSelectionFooter(
+            count: count,
+            onDelete: idle ? () => _deletePicked(entries) : null,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/schedule/schedule_draft_provider.dart';
+import 'package:tripbler/providers/schedule/schedule_provider.dart';
+import 'package:tripbler/services/schedule/schedule_payload.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 import 'package:tripbler/widgets/schedule/schedule_editor_sheet.dart';
 import 'package:tripbler/widgets/schedule/schedule_time_wheel.dart';
 import 'package:tripbler/widgets/schedule/schedule_timeline.dart';
+import 'package:tripbler/widgets/schedule/schedule_trash_confirm_dialog.dart';
 
+import '../helpers/fake_schedule_server_backup_api.dart';
 import '../helpers/memory_schedule_storage.dart';
 import '../helpers/schedule_screen_harness.dart';
 
@@ -38,6 +42,9 @@ List<ScheduleItem> _items() => [
 ];
 
 Finder _inSheet(Finder finder) => find.descendant(of: _sheet, matching: finder);
+Finder _inDialog(Finder finder) =>
+    find.descendant(of: find.byType(AlertDialog), matching: finder);
+final _saveServer = find.byKey(const ValueKey('schedule-trash-save-server'));
 
 final _timeRow = find.byKey(const ValueKey('schedule-time'));
 final _minuteWheel = find.byKey(const ValueKey('schedule-wheel-minute'));
@@ -220,15 +227,25 @@ void main() {
     expect(h.storage.stored.last.title, '공항 이동');
   });
 
-  testWidgets('삭제는 한 번 확인한 뒤 지우고, 마지막 일정을 지우면 빈 상태로 돌아간다', (tester) async {
-    final h = await pumpScheduleScreen(tester, items: [_items().last]);
+  testWidgets('삭제는 한 번 확인한 뒤 휴지통으로 옮기고, 마지막 일정을 지우면 빈 상태로 돌아간다', (
+    tester,
+  ) async {
+    final server = FakeScheduleServerBackupApi(consented: true);
+    final h = await pumpScheduleScreen(
+      tester,
+      items: [_items().last],
+      serverBackups: server,
+    );
     await tester.tap(find.text('공항 이동'));
     await tester.pumpAndSettle();
 
     await tester.tap(_delete);
     await tester.pumpAndSettle();
-    expect(find.text(ScheduleEditorSheet.deleteQuestion), findsOneWidget);
-    expect(find.text('삭제한 일정은 되돌릴 수 없어요.'), findsOneWidget);
+    expect(find.text(ScheduleTrashConfirm.singleTitle), findsOneWidget);
+    expect(_inDialog(find.text('11월 29일 (일) · 오전 9:00')), findsOneWidget);
+    expect(_inDialog(find.text('공항 이동')), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(_saveServer).value, isFalse);
+    expect(find.text(ScheduleTrashConfirm.trashText), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '취소'));
     await tester.pumpAndSettle();
     expect(_sheet, findsOneWidget);
@@ -236,11 +253,95 @@ void main() {
 
     await tester.tap(_delete);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.tap(find.widgetWithText(TextButton, '휴지통으로 옮기기'));
     await tester.pumpAndSettle();
     expect(_sheet, findsNothing);
     expect(h.storage.stored, isEmpty);
+    expect(h.storage.trashed.single.item.title, '공항 이동');
     expect(find.text(ScheduleScreen.emptyMessage), findsOneWidget);
+    expect(server.calls, isNot(contains('create')));
+  });
+
+  testWidgets('서버에 저장하기를 켜고 지우면 그 일정 하나만 서버에 저장하고 휴지통에는 넣지 않는다', (
+    tester,
+  ) async {
+    final server = FakeScheduleServerBackupApi(consented: true);
+    final h = await pumpScheduleScreen(
+      tester,
+      items: _items(),
+      serverBackups: server,
+    );
+    await tester.tap(find.text('공항 이동'));
+    await tester.pumpAndSettle();
+    await tester.tap(_delete);
+    await tester.pumpAndSettle();
+    await tester.tap(_saveServer);
+    await tester.pumpAndSettle();
+    expect(find.text(ScheduleTrashConfirm.serverText), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '서버에 저장하고 지우기'));
+    await tester.pumpAndSettle();
+
+    expect(_sheet, findsNothing);
+    expect(server.backups, hasLength(1));
+    expect(
+      server.lastCreate!.payload,
+      SchedulePayload.encodeForServer([_items().last]),
+    );
+    expect(h.storage.stored.map((i) => i.id), ['a']);
+    expect(h.storage.trashed, isEmpty);
+  });
+
+  testWidgets('서버 저장이 연결 실패면 카드를 닫지 않고 4-1 오류 문구를 보이며 일정은 남는다', (tester) async {
+    final server = FakeScheduleServerBackupApi(consented: true);
+    final h = await pumpScheduleScreen(
+      tester,
+      items: _items(),
+      serverBackups: server,
+    );
+    server.failNext['create'] = FakeScheduleServerBackupApi.network();
+    await tester.tap(find.text('공항 이동'));
+    await tester.pumpAndSettle();
+    await tester.tap(_delete);
+    await tester.pumpAndSettle();
+    await tester.tap(_saveServer);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '서버에 저장하고 지우기'));
+    await tester.pumpAndSettle();
+
+    expect(_sheet, findsOneWidget);
+    expect(
+      find.text('인터넷에 연결되지 않아 서버에 저장하지 못했어요. 일정은 지우지 않았어요'),
+      findsOneWidget,
+    );
+    expect(find.text(ScheduleEditorSheet.deleteFailedMessage), findsNothing);
+    expect(h.storage.stored, hasLength(2));
+    expect(h.storage.trashed, isEmpty);
+    expect(h.storage.saveCount, 0);
+  });
+
+  testWidgets('확인창을 연 뒤 일정이 바뀌면 지우지 않고 다시 확인하라고 알린다', (tester) async {
+    final h = await pumpScheduleScreen(tester, items: _items());
+    await tester.tap(find.text('공항 이동'));
+    await tester.pumpAndSettle();
+    await tester.tap(_delete);
+    await tester.pumpAndSettle();
+    // 확인창이 떠 있는 사이 다른 일정이 바뀐다(알림 등).
+    await h.container
+        .read(scheduleProvider.notifier)
+        .update(
+          scheduleItem(
+            'a',
+            title: '바뀐 제목',
+            startsAt: DateTime(2026, 11, 28, 18),
+          ),
+        );
+    await tester.tap(find.widgetWithText(TextButton, '휴지통으로 옮기기'));
+    await tester.pumpAndSettle();
+
+    expect(_sheet, findsOneWidget);
+    expect(find.text(ScheduleEditorSheet.deleteChangedMessage), findsOneWidget);
+    expect(h.storage.stored, hasLength(2));
+    expect(h.storage.trashed, isEmpty);
   });
 
   testWidgets('삭제에 실패하면 화면을 닫지 않고 안내하며 일정은 남는다', (tester) async {
@@ -250,7 +351,7 @@ void main() {
     h.storage.failSave = true;
     await tester.tap(_delete);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.tap(find.widgetWithText(TextButton, '휴지통으로 옮기기'));
     await tester.pumpAndSettle();
 
     expect(_sheet, findsOneWidget);

@@ -133,7 +133,7 @@ void main() {
     );
     expect(notifications.pending, hasLength(1));
     notifications.failCancel = true;
-    await harness.container.read(scheduleProvider.notifier).remove('a');
+    await harness.container.read(scheduleProvider.notifier).trash('a');
     await tester.pumpAndSettle();
     expect(find.text(ScheduleAlarmField.cancelFailedMessage), findsOneWidget);
 

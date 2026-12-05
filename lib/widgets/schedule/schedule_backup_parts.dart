@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// 기기·서버 백업 목록이 함께 쓰는 화면 조각(docs/mockups/schedule.md 4절, 목업 schedule-backup.html).
+/// 보관함의 휴지통·예전 백업·서버 저장 목록이 함께 쓰는 화면 조각(설계 5-3, 목업 schedule-backup.html).
 
 final _buttonShape = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(4),
 );
-
-// 폭 320·큰 글자에서도 두 버튼 이름이 들어가게 옆 여백을 줄인다.
-const _buttonPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
 
 /// 위치 설명 문단.
 class ScheduleBackupLead extends StatelessWidget {
@@ -30,66 +27,9 @@ class ScheduleBackupLead extends StatelessWidget {
   }
 }
 
-/// `지금 백업 | 전체 삭제` 두 버튼.
-class ScheduleBackupActions extends StatelessWidget {
-  const ScheduleBackupActions({
-    super.key,
-    required this.backupKey,
-    required this.deleteAllKey,
-    required this.onBackup,
-    required this.onDeleteAll,
-  });
-
-  final Key backupKey;
-  final Key deleteAllKey;
-  final VoidCallback? onBackup;
-  final VoidCallback? onDeleteAll;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: FilledButton(
-              key: backupKey,
-              onPressed: onBackup,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                padding: _buttonPadding,
-                shape: _buttonShape,
-              ),
-              child: const Text('지금 백업', textAlign: TextAlign.center),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton(
-              key: deleteAllKey,
-              onPressed: onDeleteAll,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                padding: _buttonPadding,
-                foregroundColor: colorScheme.error,
-                side: BorderSide(
-                  color: onDeleteAll == null
-                      ? colorScheme.onSurface.withValues(alpha: 0.12)
-                      : colorScheme.error,
-                ),
-                shape: _buttonShape,
-              ),
-              child: const Text('전체 삭제', textAlign: TextAlign.center),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 꺼진 `지금 백업`의 이유 같은 한 줄 안내. 오류는 색만이 아니라 아이콘으로도 구분한다.
+/// 목록 위의 안내(불러오기 실패, 가득 참 등). 오류는 색만이 아니라 아이콘과 바탕으로도 구분한다.
+///
+/// 오류는 설명 문단과 섞이지 않게 오류 바탕의 띠로, 그 밖에는 아이콘을 둔 흐린 글자로 보인다.
 class ScheduleBackupNotice extends StatelessWidget {
   const ScheduleBackupNotice(this.text, {super.key, this.error = false});
 
@@ -100,26 +40,40 @@ class ScheduleBackupNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final color = error ? colorScheme.error : colorScheme.onSurfaceVariant;
+    final color = error
+        ? colorScheme.onErrorContainer
+        : colorScheme.onSurfaceVariant;
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          error ? Icons.error_outline : Icons.info_outline,
+          size: 20,
+          color: error ? colorScheme.error : color,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            error ? Icons.error_outline : Icons.info_outline,
-            size: 20,
-            color: color,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(color: color),
-            ),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: error
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+                child: content,
+              ),
+            )
+          : Padding(padding: const EdgeInsets.only(left: 4), child: content),
     );
   }
 }
@@ -203,7 +157,10 @@ class ScheduleBackupMessage extends StatelessWidget {
   }
 }
 
-/// 백업 한 줄: 시각·표시·요약(누르면 되살리기 화면)과 `삭제`. [retryable]이면 `다시 받기`도 둔다.
+/// 백업 한 줄(누르면 되살리기 화면)과 `삭제`. [retryable]이면 `다시 받기`도 둔다.
+///
+/// 기본 모양(예전 백업): 위에 시각과 [tag] 꼬리표, 아래에 요약.
+/// [ScheduleBackupRow.record](서버 기록): 위에 기록 이름, 아래에 "시각 · 요약"(목업 serverTab).
 class ScheduleBackupRow extends StatelessWidget {
   const ScheduleBackupRow({
     super.key,
@@ -212,13 +169,32 @@ class ScheduleBackupRow extends StatelessWidget {
     required this.summary,
     required this.onOpen,
     required this.onDelete,
+    this.onLongPress,
     this.tagWarning = false,
     this.summaryWarning = false,
     this.retryable = false,
     this.onRetry,
-  });
+  }) : _record = false;
+
+  /// 서버 기록 줄: 이름([label])이 제목, 그 아래 만든 시각과 요약.
+  const ScheduleBackupRow.record({
+    super.key,
+    required String label,
+    required this.stamp,
+    required this.summary,
+    required this.onOpen,
+    required this.onDelete,
+    this.onLongPress,
+    this.summaryWarning = false,
+  }) : tag = label,
+       tagWarning = false,
+       retryable = false,
+       onRetry = null,
+       _record = true;
 
   final String stamp;
+
+  /// 기본 모양에서는 시각 옆 꼬리표, [ScheduleBackupRow.record]에서는 기록 이름.
   final String tag;
   final String summary;
   final bool tagWarning;
@@ -226,70 +202,89 @@ class ScheduleBackupRow extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback? onDelete;
 
+  /// 길게 누르기(서버 저장의 선택 모드 시작). null이면 하지 않는다.
+  final VoidCallback? onLongPress;
+
   /// 내용을 받지 못한 서버 백업 줄. [onRetry]가 null이면 버튼을 끈다.
   final bool retryable;
   final VoidCallback? onRetry;
+
+  final bool _record;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final muted = colorScheme.onSurfaceVariant;
+    final summaryStyle = theme.textTheme.bodySmall?.copyWith(
+      color: summaryWarning ? colorScheme.error : muted,
+    );
+    final List<Widget> lines = _record
+        ? [
+            Text(tag, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            // 시각은 흐린 색, 요약은 문제가 있을 때만 오류색.
+            Text.rich(
+              TextSpan(
+                text: '$stamp · ',
+                children: [TextSpan(text: summary, style: summaryStyle)],
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+          ]
+        : [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(stamp, style: theme.textTheme.titleMedium),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tagWarning
+                        ? colorScheme.errorContainer
+                        : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    child: Text(
+                      tag,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: tagWarning
+                            ? colorScheme.onErrorContainer
+                            : muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(summary, style: summaryStyle),
+          ];
+    final name = _record ? tag : '$stamp 백업';
     return Row(
       children: [
         Expanded(
-          // 낭독기는 시각·표시·요약을 한 버튼으로 읽는다(삭제 버튼은 따로).
+          // 낭독기는 줄 내용을 한 버튼으로 읽는다(삭제 버튼은 따로).
           child: MergeSemantics(
             child: Semantics(
               button: true,
               child: InkWell(
                 onTap: onOpen,
+                onLongPress: onLongPress,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 72),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(stamp, style: theme.textTheme.titleMedium),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: tagWarning
-                                    ? colorScheme.errorContainer
-                                    : colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                child: Text(
-                                  tag,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: tagWarning
-                                        ? colorScheme.onErrorContainer
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          summary,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: summaryWarning
-                                ? colorScheme.error
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: lines,
                     ),
                   ),
                 ),
@@ -301,7 +296,7 @@ class ScheduleBackupRow extends StatelessWidget {
           TextButton(
             onPressed: onRetry,
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: Text('다시 받기', semanticsLabel: '$stamp 백업 다시 받기'),
+            child: Text('다시 받기', semanticsLabel: '$name 다시 받기'),
           ),
         Padding(
           padding: const EdgeInsets.only(right: 8),
@@ -311,7 +306,7 @@ class ScheduleBackupRow extends StatelessWidget {
               minimumSize: const Size(48, 48),
               foregroundColor: colorScheme.error,
             ),
-            child: Text('삭제', semanticsLabel: '$stamp 백업 삭제'),
+            child: Text('삭제', semanticsLabel: '$name 삭제'),
           ),
         ),
       ],

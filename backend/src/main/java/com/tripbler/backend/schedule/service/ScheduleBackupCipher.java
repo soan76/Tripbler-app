@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
 
-// 일정 백업 원문을 AES-256-GCM으로 암호화한다(docs/schedule-backup-api.md 4-1).
+// 일정 백업 원문과 기록 이름(label)을 AES-256-GCM으로 암호화한다(docs/schedule-backup-api.md 4-1).
+// 이름은 원문과 같은 키로, AAD 접두사만 달리해 따로 암호화한다(이름 암호문을 원문으로, 원문 암호문을 이름으로 풀 수 없음).
 //
 // 키는 환경 변수로만 받는다: SCHEDULE_BACKUP_ENCRYPTION_KEYS="1:<base64 32바이트>,2:<…>",
 // SCHEDULE_BACKUP_ACTIVE_KEY_VERSION=2. 새 백업은 현재 키로 쓰고, 예전 백업은 저장된 키 번호의 키로 읽는다.
@@ -40,6 +41,7 @@ public class ScheduleBackupCipher {
 
     // 암호문을 다른 사용자·다른 백업 행으로 옮겨 붙이면 복호화가 실패하게 하는 추가 인증 데이터의 접두사.
     private static final String AAD_PREFIX = "tripbler.schedule-backup.v1:";
+    private static final String LABEL_AAD_PREFIX = "schedule-backup-label:";
 
     private final SecureRandom random = new SecureRandom();
     private final Map<Integer, SecretKey> keys;
@@ -73,6 +75,14 @@ public class ScheduleBackupCipher {
     }
 
     public Encrypted encrypt(String plaintext, long userId, UUID publicId) {
+        return encryptWith(plaintext, aad(AAD_PREFIX, userId, publicId));
+    }
+
+    public Encrypted encryptLabel(String label, long userId, UUID publicId) {
+        return encryptWith(label, aad(LABEL_AAD_PREFIX, userId, publicId));
+    }
+
+    private Encrypted encryptWith(String plaintext, byte[] aad) {
         requireAvailable();
 
         byte[] nonce = new byte[NONCE_BYTES];
@@ -85,7 +95,7 @@ public class ScheduleBackupCipher {
                 keys.get(activeKeyVersion),
                 new GCMParameterSpec(TAG_BITS, nonce)
             );
-            cipher.updateAAD(aad(userId, publicId));
+            cipher.updateAAD(aad);
             byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             return new Encrypted(activeKeyVersion, nonce, ciphertext);
         } catch (GeneralSecurityException exception) {
@@ -105,11 +115,7 @@ public class ScheduleBackupCipher {
         }
 
         try {
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, encrypted.nonce()));
-            cipher.updateAAD(aad(userId, publicId));
-            byte[] plaintext = cipher.doFinal(encrypted.ciphertext());
-            return new String(plaintext, StandardCharsets.UTF_8);
+            return decryptWith(key, encrypted, aad(AAD_PREFIX, userId, publicId));
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
             log.warn(
                 "Schedule backup decryption failed: keyVersion={}, error={}",
@@ -120,14 +126,38 @@ public class ScheduleBackupCipher {
         }
     }
 
+    // 기록 이름은 목록마다 풀므로, 실패해도(키 설정 없음, 키 번호 없음, 암호문·AAD 틀림) 예외 없이 null을 돌려준다.
+    // 목록을 깨지 않으려는 것이다. 키를 지운 뒤 목록마다 WARN이 쌓이지 않게 DEBUG로만, 오류 종류만 남긴다.
+    public String decryptLabel(Encrypted encrypted, long userId, UUID publicId) {
+        SecretKey key = isAvailable() ? keys.get(encrypted.keyVersion()) : null;
+        if (key == null) {
+            log.debug("Schedule backup label is unreadable: error=KeyUnavailable");
+            return null;
+        }
+        try {
+            return decryptWith(key, encrypted, aad(LABEL_AAD_PREFIX, userId, publicId));
+        } catch (GeneralSecurityException | IllegalArgumentException exception) {
+            log.debug("Schedule backup label is unreadable: error={}", exception.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static String decryptWith(SecretKey key, Encrypted encrypted, byte[] aad) throws GeneralSecurityException {
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, encrypted.nonce()));
+        cipher.updateAAD(aad);
+        byte[] plaintext = cipher.doFinal(encrypted.ciphertext());
+        return new String(plaintext, StandardCharsets.UTF_8);
+    }
+
     private void requireAvailable() {
         if (!isAvailable()) {
             throw new BusinessException(ErrorCode.SCHEDULE_BACKUP_UNAVAILABLE);
         }
     }
 
-    private static byte[] aad(long userId, UUID publicId) {
-        return (AAD_PREFIX + userId + ":" + publicId).getBytes(StandardCharsets.UTF_8);
+    private static byte[] aad(String prefix, long userId, UUID publicId) {
+        return (prefix + userId + ":" + publicId).getBytes(StandardCharsets.UTF_8);
     }
 
     // "1:<base64>,2:<base64>". 하나라도 틀리면(번호 겹침, 32바이트 아님, base64 아님) null.

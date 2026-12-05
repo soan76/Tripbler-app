@@ -40,7 +40,7 @@ void main() {
     expect(unknown!.matchesJson(unknownJson), isFalse);
   });
 
-  test('알림 방식만 수정해도 변경으로 판단하고 저장·보관·다시 꺼내기 유지', () async {
+  test('알림 방식만 수정해도 변경으로 판단하고 저장·휴지통·되살리기 유지', () async {
     final storage = MemoryScheduleStorage([
       scheduleItem(
         'a',
@@ -59,9 +59,9 @@ void main() {
     expect(c.read(scheduleDraftProvider)!.isDirty, isTrue);
     await draft.save();
     final schedules = c.read(scheduleProvider.notifier);
-    await schedules.archive('a');
-    expect(storage.archived.single.item.alarmMode, ScheduleAlarmMode.vibration);
-    await schedules.unarchive('a');
+    await schedules.trash('a');
+    expect(storage.trashed.single.item.alarmMode, ScheduleAlarmMode.vibration);
+    await schedules.restoreFromTrash({'a'});
     draft.startEdit(storage.stored.single);
     expect(
       c.read(scheduleDraftProvider)!.alarmMode,

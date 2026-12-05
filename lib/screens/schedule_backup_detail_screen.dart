@@ -11,7 +11,7 @@ import '../utils/schedule/schedule_labels.dart';
 
 /// 백업에서 고른 일정만 되살리는 화면(docs/mockups/schedule.md 4절 "복원").
 ///
-/// 지금 일정·보관함에 이미 있는 일정은 표시하고 처음엔 고르지 않는다. 고른 일정만 지금
+/// 지금 일정·휴지통에 이미 있는 일정은 표시하고 처음엔 고르지 않는다. 고른 일정만 지금
 /// 타임라인에 더하고, 백업은 그대로 남는다. 일정을 불러오지 못한 상태에서는 되살리기를 막는다.
 /// 기기 백업과 서버 백업([server])이 같은 화면을 쓴다(4-1).
 class ScheduleBackupDetailScreen extends ConsumerStatefulWidget {
@@ -93,7 +93,7 @@ class _ScheduleBackupDetailScreenState
       scheduleBackupProvider.select((s) => s.byId(widget.entryId)),
     );
     return _RestoreSource(
-      label: '기기 백업',
+      label: '예전 백업',
       savedAt: entry?.backup.savedAt,
       read: entry?.read,
       missingText: '이 백업이 없어요.',
@@ -105,13 +105,14 @@ class _ScheduleBackupDetailScreenState
       scheduleServerBackupProvider.select((s) => s.byId(widget.entryId)),
     );
     return _RestoreSource(
-      label: '서버 백업',
+      // 목록 줄과 같은 기록 이름(없으면 "기록")을 제목으로.
+      label: entry?.summary.label ?? '기록',
       savedAt: entry?.summary.createdAt,
       read: entry?.read,
       missingText: entry == null
           ? '이 백업이 없어요.'
           : entry.canRetry
-          ? '내용을 내려받지 못했어요.\n서버 백업 목록에서 다시 받기를 눌러 주세요.'
+          ? '내용을 내려받지 못했어요.\n서버 저장 목록에서 이 기록을 다시 눌러 주세요.'
           : '서버에서 내용을 읽을 수 없는 백업이에요.\n필요 없으면 목록에서 삭제할 수 있어요.',
     );
   }
@@ -127,13 +128,27 @@ class _ScheduleBackupDetailScreenState
     );
     final read = source.read;
     final savedAt = source.savedAt;
-    final title = savedAt == null
-        ? source.label
-        : '${source.label} · ${ScheduleLabels.dateTime(savedAt)}';
+    // 제목은 기록 이름(또는 "예전 백업"), 그 아래 작게 저장한 시각(목록 줄과 같은 위계).
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(source.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (savedAt != null)
+          Text(
+            ScheduleLabels.dateTime(savedAt),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
 
     if (read == null || read.status != ScheduleReadStatus.ok) {
       return Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(title: title),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -164,7 +179,7 @@ class _ScheduleBackupDetailScreenState
     final count = selected.length;
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: title),
       body: ListView(
         children: [
           Padding(
@@ -259,7 +274,7 @@ class _PickRow extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final chip = switch (match) {
       ScheduleRestoreMatch.inTimeline => '이미 있음',
-      ScheduleRestoreMatch.inArchive => '보관함에 있음',
+      ScheduleRestoreMatch.inTrash => '휴지통에 있음',
       ScheduleRestoreMatch.none => null,
     };
     final place = item.place;

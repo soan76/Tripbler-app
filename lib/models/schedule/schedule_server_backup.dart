@@ -7,6 +7,7 @@ class ScheduleServerBackupSummary {
     required this.itemCount,
     required this.archivedCount,
     this.deviceLabel,
+    this.label,
   });
 
   final String id;
@@ -20,7 +21,10 @@ class ScheduleServerBackupSummary {
   /// `Android`·`iOS` 또는 없음.
   final String? deviceLabel;
 
-  /// 형식이 틀리면 null.
+  /// 기록 이름(설계 5-5). 이름 없이 만든 기록·서버가 복호화하지 못한 이름은 null.
+  final String? label;
+
+  /// 형식이 틀리면 null. `label`이 문자열이 아니면 이름만 버린다.
   static ScheduleServerBackupSummary? tryParse(Object? json) {
     if (json is! Map) return null;
     final id = json['backupId'];
@@ -29,6 +33,7 @@ class ScheduleServerBackupSummary {
     final itemCount = json['itemCount'];
     final archivedCount = json['archivedCount'];
     final deviceLabel = json['deviceLabel'];
+    final label = json['label'];
     if (id is! String ||
         id.isEmpty ||
         createdAt is! String ||
@@ -47,6 +52,7 @@ class ScheduleServerBackupSummary {
       itemCount: itemCount,
       archivedCount: archivedCount,
       deviceLabel: deviceLabel as String?,
+      label: label is String ? label : null,
     );
   }
 }

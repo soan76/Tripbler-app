@@ -84,6 +84,10 @@ class ApiConfig {
   static Uri get scheduleBackupConsentUri =>
       Uri.parse(baseUrl).replace(path: '$scheduleBackupsPath/consent');
 
+  /// 고른 기록 여러 개 삭제(`POST`, 본문 `{"backupIds":[...]}`).
+  static Uri get scheduleBackupsDeleteUri =>
+      Uri.parse(baseUrl).replace(path: '$scheduleBackupsPath/delete');
+
   /// [backupId]는 서버가 준 UUID다. 경로 조각으로 넣어 인코딩한다.
   static Uri scheduleBackupUri(String backupId) => Uri.parse(baseUrl).replace(
     pathSegments: [...scheduleBackupsPath.split('/').skip(1), backupId],

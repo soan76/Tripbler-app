@@ -5,7 +5,9 @@ import 'package:tripbler/core/theme/app_theme.dart';
 import 'package:tripbler/widgets/navigation/app_top_bar.dart';
 
 void main() {
-  testWidgets('일정 상단 세 동작은 폭 320 큰 글자에서도 제목과 겹치지 않는다', (tester) async {
+  testWidgets('일정 상단 두 동작(전체 삭제·보관함)은 폭 320 큰 글자에서도 제목과 겹치지 않는다', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -24,9 +26,8 @@ void main() {
               title: '일정',
               actions: [
                 for (final icon in [
-                  Icons.inventory_2_outlined,
                   Icons.delete_outline,
-                  Icons.history,
+                  Icons.inventory_2_outlined,
                 ])
                   IconButton(onPressed: () {}, icon: Icon(icon)),
               ],
@@ -39,7 +40,7 @@ void main() {
       expect(title.didExceedMaxLines, isFalse);
       final titleRect = tester.getRect(find.text('일정'));
       final firstAction = tester.getRect(
-        find.widgetWithIcon(IconButton, Icons.inventory_2_outlined),
+        find.widgetWithIcon(IconButton, Icons.delete_outline),
       );
       expect(titleRect.right, lessThanOrEqualTo(firstAction.left));
       for (final button in find.byType(IconButton).evaluate()) {

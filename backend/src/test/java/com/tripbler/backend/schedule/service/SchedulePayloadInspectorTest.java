@@ -75,8 +75,16 @@ class SchedulePayloadInspectorTest {
         assertThat(inspector.inspect("  {\"version\":2,\"items\":[{}]}  ", 2).itemCount()).isEqualTo(1);
     }
 
+    @Test
+    void 형식_버전3은_받는다() {
+        SchedulePayloadInspector.Result result = inspector.inspect("{\"version\":3,\"items\":[{}]}", 3);
+
+        assertThat(result.itemCount()).isEqualTo(1);
+        assertThat(result.archivedCount()).isZero();
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {0, -1, 3})
+    @ValueSource(ints = {0, -1, 4})
     void 서버가_모르는_형식_버전은_거절한다(int schemaVersion) {
         assertError("{\"version\":2,\"items\":[{}]}", schemaVersion, ErrorCode.UNSUPPORTED_SCHEDULE_BACKUP_VERSION);
     }

@@ -205,6 +205,12 @@ public enum ErrorCode {
         "일정을 서버에 백업하려면 먼저 동의해 주세요."
     ),
 
+    SCHEDULE_BACKUP_LIMIT_REACHED(
+        HttpStatus.CONFLICT,
+        "SCHEDULE_BACKUP_LIMIT_REACHED",
+        "서버 저장 개수 한도에 도달했습니다."
+    ),
+
     SCHEDULE_BACKUP_NOT_FOUND(
         HttpStatus.NOT_FOUND,
         "SCHEDULE_BACKUP_NOT_FOUND",

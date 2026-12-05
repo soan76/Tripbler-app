@@ -78,7 +78,7 @@ class ScheduleBackupControllerTest {
     private static final UUID BACKUP_ID = UUID.fromString("4f0c2a6e-3b8d-4c1a-9e57-1f2d3c4b5a69");
     private static final UUID REQUEST_ID = UUID.fromString("8d3e1b2c-4a5f-4e6d-8c7b-9a0f1e2d3c4b");
     private static final ScheduleBackupSummary SUMMARY = new ScheduleBackupSummary(
-        BACKUP_ID, Instant.parse("2026-12-03T10:00:00Z"), 2, 12, 1, 8123, "Android");
+        BACKUP_ID, Instant.parse("2026-12-03T10:00:00Z"), 2, 12, 1, 8123, "Android", null);
 
     @Autowired
     private MockMvc mockMvc;
@@ -150,12 +150,12 @@ class ScheduleBackupControllerTest {
 
     @Test
     void 목록은_원문_없이_no_store로_답한다() throws Exception {
-        when(service.list("7")).thenReturn(new ScheduleBackupListResponse(3, 524288, List.of(SUMMARY)));
+        when(service.list("7")).thenReturn(new ScheduleBackupListResponse(50, 524288, List.of(SUMMARY)));
 
         mockMvc.perform(get(PATH).with(jwt().jwt(j -> j.subject("7"))))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
-            .andExpect(jsonPath("$.maxBackups").value(3))
+            .andExpect(jsonPath("$.maxBackups").value(50))
             .andExpect(jsonPath("$.backups[0].backupId").value(BACKUP_ID.toString()))
             .andExpect(jsonPath("$.backups[0].itemCount").value(12))
             .andExpect(jsonPath("$.backups[0].payload").doesNotExist());
@@ -176,7 +176,7 @@ class ScheduleBackupControllerTest {
             .andExpect(jsonPath("$.created").doesNotExist());
 
         verify(service).acquireCreateLimit("7");
-        verify(service).create("7", new ScheduleBackupCreateRequest(REQUEST_ID, 2, payload, "Android"));
+        verify(service).create("7", new ScheduleBackupCreateRequest(REQUEST_ID, 2, payload, "Android", null));
     }
 
     @Test

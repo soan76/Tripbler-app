@@ -87,11 +87,11 @@ void main() {
     expect(state(c).entries, hasLength(2));
   });
 
-  test('다시 받는 중에는 백업·삭제·끄기를 직접 불러도 서버에 보내지 않는다', () async {
+  test('다시 받는 중에는 저장·삭제를 직접 불러도 서버에 보내지 않는다', () async {
     server
       ..consented = true
       ..seed(raw([at('a', 9)]));
-    final c = await ready(items: [at('b', 10)]);
+    final c = await ready();
     await notifier(c).ensureLoaded();
     final id = state(c).entries.single.id;
     final hold = server.holdList = Completer<void>();
@@ -99,16 +99,14 @@ void main() {
     await pumpEventQueue();
     expect(state(c).refreshing, isTrue);
 
-    await expectLater(notifier(c).backupNow(), throwsStateError);
+    await expectLater(notifier(c).saveRecord([at('b', 10)]), throwsStateError);
     await expectLater(notifier(c).delete({id}), throwsStateError);
-    await expectLater(notifier(c).withdraw(), throwsStateError);
     expect(state(c).busy, isFalse);
 
     hold.complete();
     await refreshing;
     expect(server.calls, isNot(contains('create')));
     expect(server.calls, isNot(contains('delete')));
-    expect(server.calls, isNot(contains('withdrawConsent')));
     expect(state(c).entries, hasLength(1));
     expect(state(c).busy, isFalse);
   });
@@ -136,15 +134,14 @@ void main() {
     expect(state(c).entries, isEmpty);
   });
 
-  test('다시 받는 중에 계정이 바뀌면 늦게 온 원문을 버린다', () async {
+  test('원문을 받는 중에 계정이 바뀌면 늦게 온 원문을 버린다', () async {
     server.seed(raw([at('a', 9)]));
-    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.network();
     final c = await ready();
     await notifier(c).load();
     final id = state(c).entries.single.id;
 
     final hold = server.holdPayload = Completer<void>();
-    final retry = notifier(c).retryDownload(id);
+    final retry = notifier(c).openEntry(id);
     auth.signOutAndInAtOnce();
     await pumpEventQueue();
     expect(state(c).status, ScheduleServerBackupStatus.idle);

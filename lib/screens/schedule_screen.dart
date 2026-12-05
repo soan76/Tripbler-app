@@ -76,10 +76,13 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     }
   }
 
-  /// 읽지 못한 일정 알림 `확인`: 확인한 것으로 기억하고 기기 백업 목록을 연다.
+  /// 읽지 못한 일정 알림 `확인`: 확인한 것으로 기억하고 보관함의 휴지통 탭(예전 백업 묶음)을 연다.
   Future<void> _openUnread() async {
     final backups = ref.read(scheduleBackupProvider.notifier);
-    final open = ScheduleBackupScreen.open(context);
+    final open = ScheduleBackupScreen.open(
+      context,
+      initial: ScheduleBackupLocation.trash,
+    );
     try {
       await backups.markAutoSeen();
     } catch (_) {}
@@ -93,7 +96,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       await ref.read(scheduleBackupProvider.notifier).markAutoSeen();
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('일정 백업에서 언제든 다시 볼 수 있어요')));
+        ..showSnackBar(
+          const SnackBar(content: Text('보관함 › 휴지통의 예전 백업에서 언제든 다시 볼 수 있어요')),
+        );
     } catch (_) {}
   }
 
@@ -255,7 +260,7 @@ class _LoadFailedView extends StatelessWidget {
   }
 }
 
-/// 읽지 못해 보관한 백업이 있을 때 일정 화면 위에 두는 알림. `확인`은 기기 백업 목록으로 간다.
+/// 읽지 못해 보관한 백업이 있을 때 일정 화면 위에 두는 알림. `확인`은 보관함 › 휴지통으로 간다.
 class _UnreadNotice extends StatelessWidget {
   const _UnreadNotice({required this.onOpen, required this.onClose});
 
@@ -295,7 +300,7 @@ class _UnreadNotice extends StatelessWidget {
                   key: const ValueKey('schedule-unread-open'),
                   onPressed: onOpen,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('확인', semanticsLabel: '기기 백업에서 확인'),
+                  child: const Text('확인', semanticsLabel: '보관함에서 확인'),
                 ),
                 IconButton(
                   key: const ValueKey('schedule-unread-close'),
