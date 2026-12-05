@@ -3,19 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/schedule/schedule_data.dart';
 import '../../providers/schedule/schedule_backup_provider.dart';
-import '../../providers/schedule/schedule_provider.dart';
 import '../../screens/schedule_backup_detail_screen.dart';
-import '../../services/schedule/schedule_backup_store.dart';
 import '../../utils/schedule/schedule_labels.dart';
 import 'schedule_backup_parts.dart';
 import 'schedule_impact_dialog.dart';
 
-/// 기기 백업 목록(docs/mockups/schedule.md 4절, 목업 schedule-backup.html).
+/// 휴지통 탭 아래의 "예전 백업" 묶음(설계 5-3, 목업 schedule-backup.html).
 ///
-/// `지금 백업`으로 지금 일정의 복사본을 만들고(직접 백업 최근 3개), 줄을 누르면 고른 일정만
-/// 되살린다. 줄마다 `삭제`, 위에 `전체 삭제`.
-class ScheduleDeviceBackupView extends ConsumerWidget {
-  const ScheduleDeviceBackupView({super.key});
+/// 기기 백업 저장소의 항목(읽지 못해 보관한 원래 내용, 이번 변경 전 직접 백업)을 보인다. 30일 규칙을
+/// 적용하지 않고 사용자가 지워야 사라진다. 새 백업은 만들지 않으며(`지금 백업` 없음), 항목이 없거나
+/// 아직 읽는 중이면 묶음을 숨긴다. 줄을 누르면 고른 일정만 되살리는 화면으로 간다.
+class ScheduleLegacyBackupGroup extends ConsumerWidget {
+  const ScheduleLegacyBackupGroup({super.key});
+
+  static const String title = '예전 백업';
+  static const String lead =
+      '읽지 못해 보관한 원래 내용과 이전 버전에서 만든 백업이에요. '
+      '30일이 지나도 지우지 않아요. 필요 없으면 직접 지워 주세요.';
 
   static void _show(BuildContext context, String message) =>
       ScaffoldMessenger.of(context)
@@ -51,7 +55,7 @@ class ScheduleDeviceBackupView extends ConsumerWidget {
     ];
   }
 
-  /// 지우면 잃는 일정 안내 한 줄(기기·서버 공용).
+  /// 지우면 잃는 일정 안내 한 줄.
   static ScheduleImpactLine lostImpact(int count, Iterable<String> titles) {
     if (count == 0) {
       return const ScheduleImpactLine(
@@ -68,65 +72,51 @@ class ScheduleDeviceBackupView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final backups = ref.watch(scheduleBackupProvider);
-    final schedule = ref.watch(scheduleProvider);
     final notifier = ref.read(scheduleBackupProvider.notifier);
-    final colorScheme = Theme.of(context).colorScheme;
-    final failed = schedule.status == ScheduleLoadStatus.failed;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final entries = backups.entries;
+    final failed = backups.status == ScheduleBackupLoadStatus.failed;
+    if (!failed && entries.isEmpty) return const SizedBox.shrink();
 
-    Future<void> delete(List<ScheduleBackupEntry> targets) async {
+    Future<void> delete(ScheduleBackupEntry target) async {
       final ok = await confirmScheduleImpact(
         context,
-        title: targets.length > 1
-            ? '기기 백업 ${targets.length}개를 모두 삭제할까요?'
-            : '기기 백업 · ${ScheduleLabels.dateTime(targets.single.backup.savedAt)}을(를) 삭제할까요?',
-        lines: deleteImpact(notifier, targets),
-        confirmLabel: targets.length > 1 ? '모두 삭제' : '삭제',
+        title:
+            '$title · ${ScheduleLabels.dateTime(target.backup.savedAt)}을(를) 삭제할까요?',
+        lines: deleteImpact(notifier, [target]),
+        confirmLabel: '삭제',
       );
       if (!ok || !context.mounted) return;
       try {
-        await notifier.delete({for (final e in targets) e.id});
-        if (context.mounted) _show(context, '백업을 삭제했어요');
+        await notifier.delete({target.id});
+        if (context.mounted) _show(context, '예전 백업을 삭제했어요');
       } catch (_) {
         if (context.mounted) _show(context, '삭제하지 못했어요. 다시 시도해 주세요');
       }
     }
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ScheduleBackupLead(
-          '이 기기에만 저장돼요. 앱을 지우면 함께 사라져요. 직접 백업은 최근 '
-          '${ScheduleBackupStore.maxManual}개까지 남아요. 읽지 못해 보관한 백업은 개수에 세지 않고, '
-          '직접 지우기 전에는 지우지 않아요.',
-        ),
-        ScheduleBackupActions(
-          backupKey: const ValueKey('schedule-backup-now'),
-          deleteAllKey: const ValueKey('schedule-backup-delete-all'),
-          // 새 직접 백업은 만들지 않는다(설계 2026-12-05 5-3절). 화면은 다음 작업에서 정리한다.
-          onBackup: null,
-          onDeleteAll: entries.isEmpty ? null : () => delete(entries),
-        ),
-        if (failed)
-          const ScheduleBackupNotice(
-            '일정을 불러오지 못해 지금은 백업하거나 되살릴 수 없어요. 일정 화면에서 다시 시도해 주세요.',
-            error: true,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+          child: Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: colorScheme.primary,
+            ),
           ),
-        if (backups.status == ScheduleBackupLoadStatus.loading)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (backups.status == ScheduleBackupLoadStatus.failed)
+        ),
+        const ScheduleBackupLead(lead),
+        if (failed)
           ScheduleBackupMessage(
-            title: '백업 목록을 읽지 못했어요',
+            title: '예전 백업을 읽지 못했어요',
             icon: Icons.error_outline,
             error: true,
             actionLabel: '다시 시도',
             onAction: notifier.reload,
           )
-        else if (entries.isEmpty)
-          const ScheduleBackupMessage(title: '기기 백업이 없어요.')
         else ...[
           Divider(height: 1, color: colorScheme.outlineVariant),
           for (final entry in entries) ...[
@@ -137,7 +127,7 @@ class ScheduleDeviceBackupView extends ConsumerWidget {
               summary: summary(entry),
               summaryWarning: !entry.isReadable || entry.read.unreadable > 0,
               onOpen: () => ScheduleBackupDetailScreen.open(context, entry.id),
-              onDelete: () => delete([entry]),
+              onDelete: () => delete(entry),
             ),
             Divider(height: 1, color: colorScheme.outlineVariant),
           ],

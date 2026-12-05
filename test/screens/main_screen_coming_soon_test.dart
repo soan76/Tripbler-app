@@ -140,6 +140,16 @@ void main() {
         expect(find.byType(ComingSoonScreen), findsNothing);
         expect(find.byType(ScheduleScreen), findsOneWidget);
         expect(find.text(ScheduleScreen.emptyMessage), findsOneWidget);
+        // 상단 바 동작은 전체 삭제·보관함 두 개다(설계 5-3, schedule.md 4-2).
+        final actions = tester
+            .widget<AppTopBar>(find.byType(AppTopBar))
+            .actions;
+        expect(actions, hasLength(2));
+        final box = tester.widget<IconButton>(
+          find.byKey(const ValueKey('schedule-open-backup')),
+        );
+        expect(box.tooltip, '보관함');
+        expect((box.icon as Icon).icon, Icons.inventory_2_outlined);
       } else {
         // 면세 탭은 실제 면세 화면이다(duty-free.md). 여행이 없으면 여행 없음 화면.
         expect(find.byType(ComingSoonScreen), findsNothing);

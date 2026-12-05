@@ -141,7 +141,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                   child: AppTopBar(
                     title: screenTitle,
                     onMenuPressed: _openAccount,
-                    // 일정 탭: 전체 삭제·백업(docs/mockups/schedule.md 4절).
+                    // 일정 탭: 전체 삭제·보관함(설계 5-3, docs/mockups/schedule.md 4-2).
                     actions: selectedIndex == _scheduleTabIndex
                         ? [
                             const ScheduleDeleteAllAction(),
@@ -150,7 +150,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                               tooltip: ScheduleBackupScreen.title,
                               onPressed: () =>
                                   ScheduleBackupScreen.open(context),
-                              icon: const Icon(Icons.history),
+                              icon: const Icon(Icons.inventory_2_outlined),
                             ),
                           ]
                         : const [],

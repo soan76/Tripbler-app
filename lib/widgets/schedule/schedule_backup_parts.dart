@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// 기기·서버 백업 목록이 함께 쓰는 화면 조각(docs/mockups/schedule.md 4절, 목업 schedule-backup.html).
+/// 보관함의 휴지통·예전 백업·서버 저장 목록이 함께 쓰는 화면 조각(설계 5-3, 목업 schedule-backup.html).
 
 final _buttonShape = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(4),
 );
-
-// 폭 320·큰 글자에서도 두 버튼 이름이 들어가게 옆 여백을 줄인다.
-const _buttonPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
 
 /// 위치 설명 문단.
 class ScheduleBackupLead extends StatelessWidget {
@@ -30,66 +27,7 @@ class ScheduleBackupLead extends StatelessWidget {
   }
 }
 
-/// `지금 백업 | 전체 삭제` 두 버튼.
-class ScheduleBackupActions extends StatelessWidget {
-  const ScheduleBackupActions({
-    super.key,
-    required this.backupKey,
-    required this.deleteAllKey,
-    required this.onBackup,
-    required this.onDeleteAll,
-  });
-
-  final Key backupKey;
-  final Key deleteAllKey;
-  final VoidCallback? onBackup;
-  final VoidCallback? onDeleteAll;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: FilledButton(
-              key: backupKey,
-              onPressed: onBackup,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                padding: _buttonPadding,
-                shape: _buttonShape,
-              ),
-              child: const Text('지금 백업', textAlign: TextAlign.center),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton(
-              key: deleteAllKey,
-              onPressed: onDeleteAll,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                padding: _buttonPadding,
-                foregroundColor: colorScheme.error,
-                side: BorderSide(
-                  color: onDeleteAll == null
-                      ? colorScheme.onSurface.withValues(alpha: 0.12)
-                      : colorScheme.error,
-                ),
-                shape: _buttonShape,
-              ),
-              child: const Text('전체 삭제', textAlign: TextAlign.center),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 꺼진 `지금 백업`의 이유 같은 한 줄 안내. 오류는 색만이 아니라 아이콘으로도 구분한다.
+/// 목록 위의 한 줄 안내(불러오기 실패, 가득 참 등). 오류는 색만이 아니라 아이콘으로도 구분한다.
 class ScheduleBackupNotice extends StatelessWidget {
   const ScheduleBackupNotice(this.text, {super.key, this.error = false});
 
@@ -212,6 +150,7 @@ class ScheduleBackupRow extends StatelessWidget {
     required this.summary,
     required this.onOpen,
     required this.onDelete,
+    this.onLongPress,
     this.tagWarning = false,
     this.summaryWarning = false,
     this.retryable = false,
@@ -225,6 +164,9 @@ class ScheduleBackupRow extends StatelessWidget {
   final bool summaryWarning;
   final VoidCallback? onOpen;
   final VoidCallback? onDelete;
+
+  /// 길게 누르기(서버 저장의 선택 모드 시작). null이면 하지 않는다.
+  final VoidCallback? onLongPress;
 
   /// 내용을 받지 못한 서버 백업 줄. [onRetry]가 null이면 버튼을 끈다.
   final bool retryable;
@@ -243,6 +185,7 @@ class ScheduleBackupRow extends StatelessWidget {
               button: true,
               child: InkWell(
                 onTap: onOpen,
+                onLongPress: onLongPress,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 72),
                   child: Padding(
