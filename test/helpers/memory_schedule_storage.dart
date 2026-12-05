@@ -2,21 +2,22 @@ import 'dart:async';
 
 import 'package:tripbler/models/schedule/schedule_data.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
+import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/services/schedule/schedule_storage_service.dart';
 
 /// 메모리에 두는 일정 저장소 대역. 실패와 지연을 테스트가 정한다.
 class MemoryScheduleStorage extends ScheduleStorageService {
   MemoryScheduleStorage([
     List<ScheduleItem> items = const [],
-    List<ArchivedScheduleItem> archived = const [],
+    List<TrashedScheduleItem> trashed = const [],
   ]) : stored = [...items],
-       archived = [...archived];
+       trashed = [...trashed];
 
   /// 타임라인 순서 그대로의 일정.
   List<ScheduleItem> stored;
 
-  /// 보관함.
-  List<ArchivedScheduleItem> archived;
+  /// 휴지통.
+  List<TrashedScheduleItem> trashed;
   bool failLoad = false;
   bool failSave = false;
   int saveCount = 0;
@@ -27,7 +28,7 @@ class MemoryScheduleStorage extends ScheduleStorageService {
   @override
   Future<ScheduleData> load() async {
     if (failLoad) throw const ScheduleStorageException('load');
-    return ScheduleData(items: [...stored], archived: [...archived]);
+    return ScheduleData(items: [...stored], trashed: [...trashed]);
   }
 
   @override
@@ -37,7 +38,7 @@ class MemoryScheduleStorage extends ScheduleStorageService {
     if (hold != null) await hold.future;
     if (failSave) throw const ScheduleStorageException('save');
     stored = [...data.items];
-    archived = [...data.archived];
+    trashed = [...data.trashed];
   }
 }
 
@@ -59,4 +60,9 @@ ScheduleItem scheduleItem(
     memo: memo,
     createdAt: createdAt ?? DateTime(2026, 11, 1),
   );
+}
+
+/// 테스트용: 일정 하나를 확인창 없이 휴지통으로 옮긴다(`prepareDelete` + `deleteItems`).
+extension ScheduleTrashTestOps on ScheduleNotifier {
+  Future<void> trash(String id) async => deleteItems(await prepareDelete({id}));
 }

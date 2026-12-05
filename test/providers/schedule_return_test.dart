@@ -90,20 +90,20 @@ void main() {
     expect(returnIds(c), isEmpty);
   });
 
-  test('보관함에서 꺼내거나 되살린 귀국 일정은 지금 귀국 일정에 양보한다', () async {
+  test('휴지통이나 백업에서 되살린 귀국 일정은 지금 귀국 일정에 양보한다', () async {
     storage = MemoryScheduleStorage(
       [_item('a', 29, isReturn: true)],
       [
-        ArchivedScheduleItem(
+        TrashedScheduleItem(
           item: _item('old', 27, isReturn: true),
-          archivedAt: _now,
+          trashedAt: _now,
         ),
       ],
     );
     final c = await ready();
     final n = c.read(scheduleProvider.notifier);
 
-    await n.unarchive('old');
+    await n.restoreFromTrash({'old'});
     expect(returnIds(c), ['a']);
 
     await n.addAll([_item('r', 26, isReturn: true)]);

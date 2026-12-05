@@ -220,7 +220,9 @@ void main() {
     expect(h.storage.stored.last.title, '공항 이동');
   });
 
-  testWidgets('삭제는 한 번 확인한 뒤 지우고, 마지막 일정을 지우면 빈 상태로 돌아간다', (tester) async {
+  testWidgets('삭제는 한 번 확인한 뒤 휴지통으로 옮기고, 마지막 일정을 지우면 빈 상태로 돌아간다', (
+    tester,
+  ) async {
     final h = await pumpScheduleScreen(tester, items: [_items().last]);
     await tester.tap(find.text('공항 이동'));
     await tester.pumpAndSettle();
@@ -228,7 +230,7 @@ void main() {
     await tester.tap(_delete);
     await tester.pumpAndSettle();
     expect(find.text(ScheduleEditorSheet.deleteQuestion), findsOneWidget);
-    expect(find.text('삭제한 일정은 되돌릴 수 없어요.'), findsOneWidget);
+    expect(find.text('휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '취소'));
     await tester.pumpAndSettle();
     expect(_sheet, findsOneWidget);
@@ -236,10 +238,11 @@ void main() {
 
     await tester.tap(_delete);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.tap(find.widgetWithText(TextButton, '휴지통으로 옮기기'));
     await tester.pumpAndSettle();
     expect(_sheet, findsNothing);
     expect(h.storage.stored, isEmpty);
+    expect(h.storage.trashed.single.item.title, '공항 이동');
     expect(find.text(ScheduleScreen.emptyMessage), findsOneWidget);
   });
 
@@ -250,7 +253,7 @@ void main() {
     h.storage.failSave = true;
     await tester.tap(_delete);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.tap(find.widgetWithText(TextButton, '휴지통으로 옮기기'));
     await tester.pumpAndSettle();
 
     expect(_sheet, findsOneWidget);

@@ -41,7 +41,7 @@ class ScheduleScreenHarness {
 Future<ScheduleScreenHarness> pumpScheduleScreen(
   WidgetTester tester, {
   List<ScheduleItem> items = const [],
-  List<ArchivedScheduleItem> archived = const [],
+  List<TrashedScheduleItem> trashed = const [],
   Map<String, Object> prefs = const {},
   Size size = const Size(400, 800),
   double textScale = 1,
@@ -64,7 +64,7 @@ Future<ScheduleScreenHarness> pumpScheduleScreen(
 
   // 기기 백업 목록은 실제 저장소(가짜 shared_preferences)를 쓴다.
   SharedPreferences.setMockInitialValues(prefs);
-  final storage = MemoryScheduleStorage(items, archived);
+  final storage = MemoryScheduleStorage(items, trashed);
   final places = HeldPlaceApi();
   addTearDown(places.dispose);
   final container = ProviderContainer.test(

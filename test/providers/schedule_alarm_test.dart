@@ -114,16 +114,16 @@ void main() {
     await pumpEventQueue();
     expect(notifications.pending.containsKey(idOf('b')), isFalse);
 
-    await n.archive('a');
+    await n.trash('a');
     await pumpEventQueue();
     expect(notifications.pending, isEmpty);
     expect(c.read(scheduleAlarmProvider).statusOf('a'), isNull);
 
-    await n.unarchive('a');
+    await n.restoreFromTrash({'a'});
     await pumpEventQueue();
     expect(notifications.pending.keys, [idOf('a')]);
 
-    await n.remove('a');
+    await n.trash('a');
     await pumpEventQueue();
     expect(notifications.pending, isEmpty);
   });
@@ -137,7 +137,7 @@ void main() {
       throwsA(anything),
     );
     await expectLater(
-      c.read(scheduleProvider.notifier).remove('a'),
+      c.read(scheduleProvider.notifier).trash('a'),
       throwsA(anything),
     );
     await pumpEventQueue();
@@ -231,7 +231,7 @@ void main() {
     final n = c.read(scheduleProvider.notifier);
     notifications.failCancel = true;
 
-    await n.remove('a');
+    await n.trash('a');
     await pumpEventQueue();
     await n.update(item('b', alarm: ScheduleAlarm.none));
     await pumpEventQueue();
@@ -260,7 +260,7 @@ void main() {
     expect(state.statusOf('far'), ScheduleAlarmStatus.waiting);
 
     final n = c.read(scheduleProvider.notifier);
-    await n.remove('a');
+    await n.trash('a');
     await pumpEventQueue();
     expect(
       notifications.pending.keys,

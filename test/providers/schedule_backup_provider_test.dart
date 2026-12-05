@@ -13,7 +13,7 @@ import 'package:tripbler/services/schedule/schedule_storage_service.dart';
 
 import '../helpers/memory_schedule_storage.dart';
 
-// 기기 백업(schedule.md 4절): 지금 백업·최근 3개·선택 되살리기·삭제 영향·읽지 못한 일정 알림.
+// 기기 백업("예전 백업", 설계 2026-12-05 5-3절): 선택 되살리기·삭제 영향·읽지 못한 일정 알림.
 
 void main() {
   const key = ScheduleStorageService.storageKey;
@@ -47,6 +47,14 @@ void main() {
     return container;
   }
 
+  /// 지금 일정으로 직접 백업을 만든다(예전 `지금 백업`으로 남은 백업과 같은 값).
+  Future<void> manual(ProviderContainer c) async {
+    await c
+        .read(scheduleBackupStoreProvider)
+        .addManual(SchedulePayload.encode(c.read(scheduleProvider).data));
+    await c.read(scheduleBackupProvider.notifier).reload();
+  }
+
   ScheduleBackupNotifier backups(ProviderContainer c) =>
       c.read(scheduleBackupProvider.notifier);
   List<ScheduleBackupEntry> entries(ProviderContainer c) =>
@@ -54,47 +62,28 @@ void main() {
 
   setUp(() => clock = DateTime(2026, 11, 28, 9));
 
-  test('지금 백업은 지금 일정의 복사본이고, 같은 내용이면 같다고 알린다', () async {
+  test('예전 직접 백업은 목록에 보이고, 버전 2 보관함 일정도 되살릴 후보다', () async {
     final c = await ready(
       prefs: {
         key: raw([at('a', 9)]),
       },
     );
     expect(entries(c), isEmpty);
-    expect(backups(c).isSameAsLastManual(c.read(scheduleProvider)), isFalse);
-
-    await backups(c).backupNow();
+    await c
+        .read(scheduleBackupStoreProvider)
+        .addManual(
+          jsonEncode({
+            'version': 2,
+            'items': [at('x', 9).toJson()],
+            'archived': [
+              {...at('y', 8).toJson(), 'archivedAt': '2026-11-27T09:00:00.000'},
+            ],
+          }),
+        );
+    await backups(c).reload();
     final entry = entries(c).single;
     expect(entry.isAuto, isFalse);
-    expect(entry.items.single.id, 'a');
-    expect(backups(c).isSameAsLastManual(c.read(scheduleProvider)), isTrue);
-
-    await c.read(scheduleProvider.notifier).add(at('b', 12));
-    expect(backups(c).isSameAsLastManual(c.read(scheduleProvider)), isFalse);
-  });
-
-  test('직접 백업이 3개면 가장 오래된 직접 백업만 지우고 읽지 못해 보관한 백업은 남긴다', () async {
-    final c = await ready(
-      prefs: {
-        key: '{"version":2,"items":[${jsonEncode(at('a', 9).toJson())}, 1]}',
-      },
-    );
-    expect(entries(c).single.isAuto, isTrue);
-    for (var i = 0; i < 3; i++) {
-      clock = clock.add(const Duration(minutes: 1));
-      await c.read(scheduleProvider.notifier).add(at('n$i', 10 + i));
-      await backups(c).backupNow();
-    }
-    final oldest = entries(c).where((e) => !e.isAuto).last;
-    expect(backups(c).rotatedOut?.id, oldest.id);
-
-    clock = clock.add(const Duration(minutes: 1));
-    await c.read(scheduleProvider.notifier).add(at('n3', 15));
-    await backups(c).backupNow();
-    final list = entries(c);
-    expect(list.where((e) => !e.isAuto), hasLength(3));
-    expect(list.any((e) => e.id == oldest.id), isFalse);
-    expect(list.where((e) => e.isAuto), hasLength(1));
+    expect(entry.items.map((i) => i.id), ['y', 'x']);
   });
 
   test('되살리기는 고른 일정만 시간 규칙대로 더하고, 겹치는 id는 새 id로, 백업은 남긴다', () async {
@@ -103,7 +92,7 @@ void main() {
         key: raw([at('a', 9), at('c', 18)]),
       },
     );
-    await backups(c).backupNow();
+    await manual(c);
     // 백업 뒤 b를 지우고 a 제목을 바꾼다 → 백업의 a는 id가 겹친다.
     final notifier = c.read(scheduleProvider.notifier);
     await notifier.update(at('a', 9, title: '바뀐 a'));
@@ -117,11 +106,10 @@ void main() {
     expect(entries(c).single.id, entryId, reason: '백업은 남는다');
   });
 
-  test('일정을 불러오지 못했으면 백업 만들기와 되살리기를 막는다', () async {
+  test('일정을 불러오지 못했으면 되살리기를 막는다', () async {
     final failing = MemoryScheduleStorage()..failLoad = true;
     final c = await ready(storage: failing);
     expect(c.read(scheduleProvider).status, ScheduleLoadStatus.failed);
-    await expectLater(backups(c).backupNow(), throwsStateError);
     await expectLater(backups(c).restore('x', {'a'}), throwsStateError);
     expect(failing.saveCount, 0);
   });
@@ -132,14 +120,16 @@ void main() {
         key: raw([at('a', 9), at('only', 10)]),
       },
     );
-    await backups(c).backupNow();
+    await manual(c);
     clock = clock.add(const Duration(minutes: 1));
-    await c.read(scheduleProvider.notifier).remove('only');
-    await c.read(scheduleProvider.notifier).archive('a');
-    await backups(c).backupNow();
+    final schedules = c.read(scheduleProvider.notifier);
+    await schedules.trash('only');
+    await schedules.deleteFromTrash({'only'});
+    await schedules.trash('a');
+    await manual(c);
     final [newer, older] = entries(c);
 
-    // 'only'는 오래된 백업에만 있다. 'a'는 보관함에 있다.
+    // 'only'는 오래된 백업에만 있다. 'a'는 휴지통에 있다.
     expect(backups(c).lostIfDeleted({older.id}).map((i) => i.id), ['only']);
     expect(backups(c).lostIfDeleted({newer.id}), isEmpty);
     expect(backups(c).lostIfDeleted({newer.id, older.id}).map((i) => i.id), [
@@ -168,7 +158,8 @@ void main() {
         key: '{"version":2,"items":[${jsonEncode(at('a', 9).toJson())}, 1]}',
       },
     );
-    await c.read(scheduleProvider.notifier).remove('a');
+    await c.read(scheduleProvider.notifier).trash('a');
+    await c.read(scheduleProvider.notifier).deleteFromTrash({'a'});
     final entry = entries(c).single;
     expect(entry.read.unreadable, 1);
     await backups(c).restore(entry.id, {'a'});

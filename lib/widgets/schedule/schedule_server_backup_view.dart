@@ -110,7 +110,7 @@ class _ScheduleServerBackupViewState
       for (final e in list) e.id,
     });
     return [
-      const ScheduleImpactLine('지금 일정·보관함과 기기 백업은 바뀌지 않아요.'),
+      const ScheduleImpactLine('지금 일정·휴지통과 기기 백업은 바뀌지 않아요.'),
       if (uncertain)
         const ScheduleImpactLine(
           '내용을 받지 못한 서버 백업이 있어 잃는 일정을 확인할 수 없어요.',
@@ -219,7 +219,7 @@ class _ScheduleServerBackupViewState
             warning: true,
           ),
         const ScheduleImpactLine('서버 전송 동의도 철회돼요. 다시 쓰려면 다시 동의해야 해요.'),
-        const ScheduleImpactLine('지금 일정·보관함과 기기 백업은 바뀌지 않아요.'),
+        const ScheduleImpactLine('지금 일정·휴지통과 기기 백업은 바뀌지 않아요.'),
       ],
       confirmLabel: '끄고 모두 삭제',
     );
@@ -271,7 +271,7 @@ class _ScheduleServerBackupViewState
     }
 
     final failed = schedule.status == ScheduleLoadStatus.failed;
-    final hasItems = schedule.items.isNotEmpty || schedule.archived.isNotEmpty;
+    final hasItems = schedule.items.isNotEmpty;
     final same = server.isReady && _notifier.isSameAsLast(schedule);
     // 다시 받는 동안에는 낡은 목록으로 판단하지 않게 동작만 끄고 목록은 그대로 보인다.
     final idle = server.isReady && !server.busy && !server.refreshing;

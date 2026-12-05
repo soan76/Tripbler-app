@@ -47,37 +47,22 @@ void main() {
     return storage;
   }
 
-  testWidgets('누락 제목·기간·보존 대상 확인 후 기본 백업을 남기고 빈 화면으로', (tester) async {
+  testWidgets('개수·기간을 확인한 뒤 모두 휴지통으로 옮기고 빈 화면으로', (tester) async {
     final storage = await pump(tester);
     await tester.tap(find.byKey(const ValueKey('schedule-delete-all')));
     await tester.pumpAndSettle();
-    expect(find.text('현재 일정 1개'), findsOneWidget);
-    expect(find.text('백업에 없는 일정 1개'), findsOneWidget);
-    expect(find.text('• 일정 a'), findsOneWidget);
-    expect(find.text('보관함과 백업은 그대로예요.'), findsOneWidget);
-    expect(
-      tester
-          .widget<CheckboxListTile>(
-            find.byKey(const ValueKey('schedule-delete-backup')),
-          )
-          .value,
-      isTrue,
-    );
+    expect(find.text('일정 1개를 지울까요?'), findsOneWidget);
+    expect(find.text('휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('schedule-confirm-delete-all')));
     await tester.pumpAndSettle();
     expect(storage.stored, isEmpty);
+    expect(storage.trashed.single.item.id, 'a');
     expect(find.text(ScheduleScreen.emptyMessage), findsOneWidget);
     expect(
       tester
           .widget<IconButton>(find.byKey(const ValueKey('schedule-delete-all')))
           .onPressed,
       isNull,
-    );
-    expect(
-      (await SharedPreferences.getInstance()).getString(
-        'schedule.items.v1.backups',
-      ),
-      isNotNull,
     );
   });
 

@@ -29,7 +29,7 @@ void main() {
   Future<List<ScheduleBackup>> backups() => store().list();
 
   group('저장·읽기', () {
-    test('타임라인 순서와 보관함을 그대로 다시 읽는다(장소·알림·메모·줄바꿈·이모지 포함)', () async {
+    test('타임라인 순서와 휴지통을 그대로 다시 읽는다(장소·알림·메모·줄바꿈·이모지 포함)', () async {
       final items = [
         scheduleItem('late', startsAt: DateTime(2026, 11, 29, 9)),
         scheduleItem(
@@ -47,13 +47,13 @@ void main() {
           memo: '줄 1\n${'👍🏽' * 10}',
         ),
       ];
-      final archived = [
-        ArchivedScheduleItem(
+      final trashed = [
+        TrashedScheduleItem(
           item: scheduleItem('z', startsAt: DateTime(2026, 11, 30, 9)),
-          archivedAt: DateTime(2026, 11, 28, 8),
+          trashedAt: DateTime(2026, 11, 28, 8),
         ),
       ];
-      await service().save(ScheduleData(items: items, archived: archived));
+      await service().save(ScheduleData(items: items, trashed: trashed));
 
       final loaded = await service().load();
       expect(loaded.items.map((i) => i.id), ['late', 'a'], reason: '순서 유지');
@@ -63,24 +63,24 @@ void main() {
       expect(a.place!.placeId, 'p1');
       expect(a.alarm, ScheduleAlarm.before30);
       expect(a.memo, items.last.memo);
-      expect(loaded.archived.single.item.id, 'z');
-      expect(loaded.archived.single.archivedAt, DateTime(2026, 11, 28, 8));
+      expect(loaded.trashed.single.item.id, 'z');
+      expect(loaded.trashed.single.trashedAt, DateTime(2026, 11, 28, 8));
       expect(await backups(), isEmpty, reason: '정상 저장값은 보관하지 않는다');
     });
 
-    test('예전 버전 1 저장값은 시간순으로 읽고 보관하지 않는다(다음 저장에서 버전 2로)', () async {
+    test('예전 버전 1 저장값은 시간순으로 읽고 보관하지 않는다(다음 저장에서 버전 3으로)', () async {
       final late = scheduleItem('late', startsAt: DateTime(2026, 11, 29, 9));
       SharedPreferences.setMockInitialValues({
         key: v1([late.toJson(), good.toJson()]),
       });
       final loaded = await service().load();
       expect(loaded.items.map((i) => i.id), ['ok', 'late']);
-      expect(loaded.archived, isEmpty);
+      expect(loaded.trashed, isEmpty);
       expect(await backups(), isEmpty);
 
       await service().save(loaded);
       final prefs = await SharedPreferences.getInstance();
-      expect(jsonDecode(prefs.getString(key)!)['version'], 2);
+      expect(jsonDecode(prefs.getString(key)!)['version'], 3);
     });
 
     test('정수 좌표·키 순서·null 필드·생략한 기본값·다른 날짜 표기는 바뀐 값으로 보지 않는다', () async {

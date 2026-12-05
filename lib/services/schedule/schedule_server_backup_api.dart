@@ -37,7 +37,7 @@ class ScheduleServerBackupApi {
   /// 지금 앱의 동의 문구 버전(서버 `CURRENT_CONSENT_VERSION`과 같다).
   static const int consentVersion = 1;
 
-  /// 백업 하나에 담을 수 있는 일정(지금 일정 + 보관함) 수. 목록 응답에 없어 계약 값을 둔다.
+  /// 백업 하나에 담을 수 있는 일정 수. 목록 응답에 없어 계약 값을 둔다.
   static const int maxItems = 1000;
 
   /// 서버 오류 코드(backend/docs/schedule-backup-api.md 2절).

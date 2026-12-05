@@ -11,7 +11,7 @@ import '../utils/schedule/schedule_labels.dart';
 
 /// 백업에서 고른 일정만 되살리는 화면(docs/mockups/schedule.md 4절 "복원").
 ///
-/// 지금 일정·보관함에 이미 있는 일정은 표시하고 처음엔 고르지 않는다. 고른 일정만 지금
+/// 지금 일정·휴지통에 이미 있는 일정은 표시하고 처음엔 고르지 않는다. 고른 일정만 지금
 /// 타임라인에 더하고, 백업은 그대로 남는다. 일정을 불러오지 못한 상태에서는 되살리기를 막는다.
 /// 기기 백업과 서버 백업([server])이 같은 화면을 쓴다(4-1).
 class ScheduleBackupDetailScreen extends ConsumerStatefulWidget {
@@ -259,7 +259,7 @@ class _PickRow extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final chip = switch (match) {
       ScheduleRestoreMatch.inTimeline => '이미 있음',
-      ScheduleRestoreMatch.inArchive => '보관함에 있음',
+      ScheduleRestoreMatch.inTrash => '휴지통에 있음',
       ScheduleRestoreMatch.none => null,
     };
     final place = item.place;

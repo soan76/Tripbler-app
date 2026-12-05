@@ -25,7 +25,6 @@ class ScheduleEditorSheet extends ConsumerStatefulWidget {
   static const String titleRequiredMessage = '제목을 입력해 주세요';
   static const String saveFailedMessage = '저장하지 못했어요. 다시 시도해 주세요';
   static const String deleteFailedMessage = '삭제하지 못했어요. 다시 시도해 주세요';
-  static const String archiveFailedMessage = '보관함으로 옮기지 못했어요. 다시 시도해 주세요';
   static const String alarmPassedMessage = ScheduleAlarmField.passedMessage;
   static const String discardQuestion = '작성 중인 내용을 버릴까요?';
   static const String discardEditQuestion = '수정한 내용을 버릴까요?';
@@ -153,9 +152,9 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     final confirmed = await confirmScheduleAction(
       context,
       title: ScheduleEditorSheet.deleteQuestion,
-      message: '삭제한 일정은 되돌릴 수 없어요.',
+      message: '휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.',
       cancelLabel: '취소',
-      confirmLabel: '삭제',
+      confirmLabel: '휴지통으로 옮기기',
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -164,34 +163,6 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     if (!mounted) return;
     setState(() => _deleting = false);
     if (deleted) Navigator.of(context).pop();
-  }
-
-  /// 저장된 값 그대로 보관함으로 옮긴다. 고치던 내용이 있으면 저장되지 않는다고 먼저 묻는다.
-  Future<void> _archive() async {
-    FocusScope.of(context).unfocus();
-    _flushTime();
-    final draft = ref.read(scheduleDraftProvider);
-    if (draft == null || draft.isSaving) return;
-    if (draft.isDirty &&
-        !await confirmScheduleAction(
-          context,
-          title: '보관함으로 옮길까요?',
-          message: '수정한 내용은 저장되지 않고, 저장된 일정 그대로 보관함으로 옮겨요.',
-          cancelLabel: '계속 수정',
-          confirmLabel: '옮기기',
-        )) {
-      return;
-    }
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final moved = await _draft.archiveEditing();
-    if (!moved || !mounted) return;
-    Navigator.of(context).pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('보관함으로 옮겼어요 · 보관함에서 다시 꺼낼 수 있어요')),
-      );
   }
 
   /// 지도에서 장소를 고른다. 닫기·뒤로 가기로 돌아오면 장소는 그대로다.
@@ -219,8 +190,6 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
         ? ScheduleEditorSheet.saveFailedMessage
         : draft.deleteFailed
         ? ScheduleEditorSheet.deleteFailedMessage
-        : draft.archiveFailed
-        ? ScheduleEditorSheet.archiveFailedMessage
         : null;
 
     return PopScope(
@@ -325,17 +294,6 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
               ),
             ),
           ),
-          if (editing)
-            ScheduleSheetRow(
-              icon: Icons.inventory_2_outlined,
-              label: '보관함',
-              child: ScheduleFlatButton(
-                key: const ValueKey('schedule-move-to-archive'),
-                label: '보관함으로 이동',
-                semanticsLabel: '보관함으로 이동, 타임라인에서 빼고 보관함에 둬요',
-                onPressed: enabled ? _archive : null,
-              ),
-            ),
         ],
         footer: editing
             ? [

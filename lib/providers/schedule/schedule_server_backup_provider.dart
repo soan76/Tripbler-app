@@ -152,7 +152,7 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
   bool isSameAsLast(ScheduleState schedule) {
     final last = state.entries.firstOrNull;
     return last?.raw != null &&
-        last!.raw == SchedulePayload.encode(schedule.data);
+        last!.raw == SchedulePayload.encodeForServer(schedule.items);
   }
 
   /// 지금 백업을 만들면 서버가 지울 가장 오래된 백업. 아직 한도 아래면 null.
@@ -164,15 +164,14 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
     final schedule = ref.read(scheduleProvider);
     _ensureIdle();
     if (!schedule.isReady) throw StateError('일정을 불러오기 전에는 백업할 수 없습니다.');
-    if (schedule.items.isEmpty && schedule.archived.isEmpty) {
+    if (schedule.items.isEmpty) {
       throw StateError('백업할 일정이 없습니다.');
     }
     if (!state.consented && !consent) throw StateError('서버 전송 동의가 필요합니다.');
 
-    final raw = SchedulePayload.encode(schedule.data);
+    final raw = SchedulePayload.encodeForServer(schedule.items);
     // 서버 한도를 넘으면 동의 기록·전송 전에 막는다(서버도 같은 이유로 413을 준다).
-    if (schedule.items.length + schedule.archived.length >
-            ScheduleServerBackupApi.maxItems ||
+    if (schedule.items.length > ScheduleServerBackupApi.maxItems ||
         utf8.encode(raw).length > state.maxPayloadBytes) {
       throw const ScheduleServerBackupException(
         message: '서버 백업 한도를 넘었어요.',

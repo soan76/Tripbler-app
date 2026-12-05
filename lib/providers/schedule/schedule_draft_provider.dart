@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/schedule/schedule_delete_plan.dart';
 import '../../models/schedule/schedule_item.dart';
 import 'schedule_provider.dart';
 
@@ -23,7 +24,6 @@ class ScheduleDraft {
     this.isSaving = false,
     this.saveFailed = false,
     this.deleteFailed = false,
-    this.archiveFailed = false,
     this.editing,
   });
 
@@ -80,11 +80,8 @@ class ScheduleDraft {
   /// 마지막 저장 시도가 기기 저장소 오류로 실패했는지.
   final bool saveFailed;
 
-  /// 마지막 삭제 시도가 기기 저장소 오류로 실패했는지.
+  /// 마지막 삭제 시도가 실패했는지(기기 저장소 오류, 서버 저장 실패, 확인 뒤 일정이 바뀜).
   final bool deleteFailed;
-
-  /// 마지막 보관함 이동 시도가 기기 저장소 오류로 실패했는지.
-  final bool archiveFailed;
 
   /// 고치는 중인 저장한 일정. 새 일정이면 null.
   final ScheduleItem? editing;
@@ -152,7 +149,6 @@ class ScheduleDraft {
     bool? isSaving,
     bool? saveFailed,
     bool? deleteFailed,
-    bool? archiveFailed,
   }) {
     return ScheduleDraft(
       title: title ?? this.title,
@@ -169,7 +165,6 @@ class ScheduleDraft {
       isSaving: isSaving ?? this.isSaving,
       saveFailed: saveFailed ?? this.saveFailed,
       deleteFailed: deleteFailed ?? this.deleteFailed,
-      archiveFailed: archiveFailed ?? this.archiveFailed,
       editing: editing,
     );
   }
@@ -311,7 +306,6 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
       isSaving: true,
       saveFailed: false,
       deleteFailed: false,
-      archiveFailed: false,
       titleError: false,
     );
 
@@ -331,55 +325,57 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
     return item;
   }
 
-  /// 고치는 중인 일정을 지운다. 성공하면 작성을 끝내고(state null) true.
+  /// [prepareDelete]로 확인창에 보인 계획과 그때의 작성 번호.
+  ({int generation, ScheduleDeletePlan plan})? _deletePlan;
+
+  /// 고치는 중인 일정의 삭제 확인창을 준비한다. 수정 중이 아니거나, 저장 중이거나, 그
+  /// 일정이 이미 타임라인에 없으면(불러오기 전 포함) null.
+  Future<ScheduleDeletePlan?> prepareDelete() async {
+    final draft = state;
+    final editing = draft?.editing;
+    if (draft == null || editing == null || draft.isSaving) return null;
+    final generation = _generation;
+    final ScheduleDeletePlan plan;
+    try {
+      plan = await ref.read(scheduleProvider.notifier).prepareDelete({
+        editing.id,
+      });
+    } on ScheduleDeleteChanged {
+      return null;
+    }
+    if (!ref.mounted || generation != _generation) return null;
+    _deletePlan = (generation: generation, plan: plan);
+    return plan;
+  }
+
+  /// 고치는 중인 일정을 지운다([ScheduleNotifier.deleteItems]). [saveToServer]가 없으면
+  /// 휴지통으로 옮기고, 있으면 서버 저장이 성공한 뒤 타임라인에서만 뺀다. 고치던 값은 저장하지
+  /// 않는다. 성공하면 작성을 끝내고(state null) true.
   ///
-  /// 수정 중이 아니거나 저장소에서 지우지 못하면 false를 돌려주고 입력값은 그대로 둔다.
-  Future<bool> delete() async {
+  /// [prepareDelete]로 확인한 계획을 쓴다(없으면 지금 상태로 만든다). 수정 중이 아니거나,
+  /// 확인 뒤 일정이 바뀌었거나, 서버·기기 저장에 실패하면 false를 돌려주고 입력값은 그대로 둔다.
+  Future<bool> delete({Future<void> Function()? saveToServer}) async {
     final draft = state;
     final editing = draft?.editing;
     if (draft == null || editing == null || draft.isSaving) return false;
 
     final generation = _generation;
+    final prepared = _deletePlan;
+    _deletePlan = null;
     state = draft.copyWith(
       isSaving: true,
       saveFailed: false,
       deleteFailed: false,
-      archiveFailed: false,
     );
     try {
-      await ref.read(scheduleProvider.notifier).remove(editing.id);
+      final schedules = ref.read(scheduleProvider.notifier);
+      final plan = prepared != null && prepared.generation == generation
+          ? prepared.plan
+          : await schedules.prepareDelete({editing.id});
+      await schedules.deleteItems(plan, saveToServer: saveToServer);
     } catch (_) {
       if (ref.mounted && generation == _generation) {
         state = state?.copyWith(isSaving: false, deleteFailed: true);
-      }
-      return false;
-    }
-
-    if (!ref.mounted || generation != _generation) return true;
-    _generation++;
-    state = null;
-    return true;
-  }
-
-  /// 고치는 중인 일정을 저장된 값 그대로 보관함으로 옮긴다(고치던 값은 저장하지 않는다).
-  /// 성공하면 작성을 끝내고(state null) true. 실패하면 false를 돌려주고 입력값은 그대로 둔다.
-  Future<bool> archiveEditing() async {
-    final draft = state;
-    final editing = draft?.editing;
-    if (draft == null || editing == null || draft.isSaving) return false;
-
-    final generation = _generation;
-    state = draft.copyWith(
-      isSaving: true,
-      saveFailed: false,
-      deleteFailed: false,
-      archiveFailed: false,
-    );
-    try {
-      await ref.read(scheduleProvider.notifier).archive(editing.id);
-    } catch (_) {
-      if (ref.mounted && generation == _generation) {
-        state = state?.copyWith(isSaving: false, archiveFailed: true);
       }
       return false;
     }

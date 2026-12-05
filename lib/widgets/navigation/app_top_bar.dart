@@ -18,7 +18,7 @@ class AppTopBar extends StatelessWidget {
 
   final String title;
 
-  /// 오른쪽 끝에 두는 동작 버튼(예: 일정 탭의 보관함·백업).
+  /// 오른쪽 끝에 두는 동작 버튼(예: 일정 탭의 전체 삭제·백업).
   final List<Widget> actions;
 
   // 설정 화면처럼 뒤로가기 버튼이 필요한 경우 사용

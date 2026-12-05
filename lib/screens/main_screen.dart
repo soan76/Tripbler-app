@@ -17,7 +17,6 @@ import 'duty_free_screen.dart';
 import 'exchange_screen.dart';
 import 'map_screen.dart';
 import 'photo_translation_screen.dart';
-import 'schedule_archive_screen.dart';
 import 'schedule_backup_screen.dart';
 import 'schedule_screen.dart';
 import 'user/user_page.dart';
@@ -142,16 +141,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                   child: AppTopBar(
                     title: screenTitle,
                     onMenuPressed: _openAccount,
-                    // 일정 탭: 보관함·백업(docs/mockups/schedule.md 4절).
+                    // 일정 탭: 전체 삭제·백업(docs/mockups/schedule.md 4절).
                     actions: selectedIndex == _scheduleTabIndex
                         ? [
-                            IconButton(
-                              key: const ValueKey('schedule-open-archive'),
-                              tooltip: ScheduleArchiveScreen.title,
-                              onPressed: () =>
-                                  ScheduleArchiveScreen.open(context),
-                              icon: const Icon(Icons.inventory_2_outlined),
-                            ),
                             const ScheduleDeleteAllAction(),
                             IconButton(
                               key: const ValueKey('schedule-open-backup'),
