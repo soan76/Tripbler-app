@@ -309,7 +309,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_sheet, findsOneWidget);
-    expect(find.text('인터넷에 연결되지 않아 서버에 저장하지 못했어요'), findsOneWidget);
+    expect(
+      find.text('인터넷에 연결되지 않아 서버에 저장하지 못했어요. 일정은 지우지 않았어요'),
+      findsOneWidget,
+    );
     expect(find.text(ScheduleEditorSheet.deleteFailedMessage), findsNothing);
     expect(h.storage.stored, hasLength(2));
     expect(h.storage.trashed, isEmpty);

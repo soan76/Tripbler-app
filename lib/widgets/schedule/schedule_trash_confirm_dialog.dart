@@ -28,9 +28,10 @@ abstract final class ScheduleTrashConfirm {
   static const String loadingText = '서버 목록을 확인하는 중이에요';
   static const String consentTitle = '일정을 서버에 저장할까요?';
 
-  /// 서버 저장이 실패해 지우지 않았을 때의 안내(4-1 오류 문구).
+  /// 서버 저장이 실패해 지우지 않았을 때의 안내(4-1 오류 문구 + 지우지 않았음).
   static String serverFailureText(Object error) =>
-      ScheduleServerBackupView.failureText(error, action: '서버에 저장하지');
+      '${ScheduleServerBackupView.failureText(error, action: '서버에 저장하지')}. '
+      '일정은 지우지 않았어요';
 
   /// 확인창을 열기 전에 부른다. 로그인했으면 서버 목록(동의·개수)을 불러오기 시작한다
   /// (로그아웃이면 아무것도 하지 않는다). 확인창은 불러오는 동안 칸을 꺼 둔다.
@@ -102,7 +103,7 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
         lines: const [
           ScheduleImpactLine('지우는 일정의 제목·날짜·시간·장소·메모가 로그인한 계정의 서버로 보내져요.'),
           ScheduleImpactLine('서버에서는 암호화해 보관하고, 보관함 › 서버 저장에서 언제든 지울 수 있어요.'),
-          ScheduleImpactLine('동의하지 않으면 서버에 저장하지 않아요. 휴지통으로는 옮길 수 있어요.'),
+          ScheduleImpactLine('동의하지 않으면 일정은 지우지 않고 앞 화면으로 돌아가요.'),
         ],
         confirmLabel: '동의하고 저장',
         // 지우는 동작이 아니므로 확인 버튼을 오류색으로 보이지 않는다.
@@ -135,19 +136,20 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
     // 다시 받는 중·다른 동작 중에는 서버 저장이 겹치지 않게 끝날 때까지 확인을 막는다.
     final settling = saving && (server.busy || server.refreshing);
     final plan = widget.plan;
+    final text = theme.textTheme;
     final style = TextButton.styleFrom(
       minimumSize: const Size(64, 48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     );
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
+    final muted = text.bodyMedium?.copyWith(color: colors.onSurfaceVariant);
 
     return AlertDialog(
+      // 긴 일정 제목과 큰 글자에서도 버튼까지 닿게 창 전체를 스크롤한다.
       scrollable: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(AppTheme.cornerRadius)),
       ),
+      titleTextStyle: text.titleLarge?.copyWith(color: colors.onSurface),
       title: Text(
         widget.single
             ? ScheduleTrashConfirm.singleTitle
@@ -155,17 +157,26 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 무엇을 지우는지: 하나는 시각 아래 제목을 크게, 전체는 기간을 보인다.
           if (widget.single) ...[
-            Text(ScheduleLabels.dateTime(plan.items.first.startsAt)),
-            Text(plan.items.first.title, style: theme.textTheme.titleMedium),
+            Text(
+              ScheduleLabels.dateTime(plan.items.first.startsAt),
+              style: muted,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              plan.items.first.title,
+              style: text.titleMedium?.copyWith(color: colors.onSurface),
+            ),
           ] else
             Text(
               '${ScheduleLabels.dateTime(plan.firstAt)}\n'
               '~ ${ScheduleLabels.dateTime(plan.lastAt)}',
+              style: text.bodyLarge?.copyWith(color: colors.onSurface),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           CheckboxListTile(
             key: const ValueKey('schedule-trash-save-server'),
             value: saving,
@@ -174,17 +185,27 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
                 : null,
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(
+                Radius.circular(AppTheme.cornerRadius),
+              ),
+            ),
             title: const Text(ScheduleTrashConfirm.saveServerLabel),
+            // 칸이 꺼져 있어도 이유는 흐리게 만들지 않고 읽히게 둔다(색을 직접 준다).
             subtitle: unavailable != null || settling
-                ? Text(unavailable ?? ScheduleTrashConfirm.loadingText)
+                ? Text(
+                    unavailable ?? ScheduleTrashConfirm.loadingText,
+                    style: muted,
+                  )
                 : null,
           ),
           const SizedBox(height: 8),
+          // 칸 바로 아래에서 칸의 결과를, 버튼 바로 위에서 버튼이 하는 일을 알린다.
           Text(
             saving
                 ? ScheduleTrashConfirm.serverText
                 : ScheduleTrashConfirm.trashText,
-            style: muted,
+            style: text.bodyMedium?.copyWith(color: colors.onSurface),
           ),
         ],
       ),

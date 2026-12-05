@@ -29,15 +29,14 @@ class ScheduleServerBackupView extends ConsumerStatefulWidget {
     if (error is SessionExpiredException) return '로그인이 만료됐어요. 다시 로그인해 주세요';
     return switch (scheduleServerBackupFailureOf(error)) {
       ScheduleServerBackupFailure.offline => '인터넷에 연결되지 않아 $action 못했어요',
-      ScheduleServerBackupFailure.unavailable => '지금은 서버 백업을 쓸 수 없어요',
+      ScheduleServerBackupFailure.unavailable => '지금은 서버 저장을 쓸 수 없어요',
       ScheduleServerBackupFailure.rateLimited => _rateLimitedText(error),
-      ScheduleServerBackupFailure.tooLarge =>
-        '일정이 너무 많아 서버에 백업할 수 없어요. 기기 백업은 쓸 수 있어요',
+      ScheduleServerBackupFailure.tooLarge => '일정이 너무 많아 서버에 저장할 수 없어요',
       ScheduleServerBackupFailure.consentRequired =>
-        '다른 기기에서 서버 백업을 껐어요. 다시 백업하려면 동의해 주세요',
+        '다른 기기에서 서버 저장을 껐어요. 다시 저장하려면 동의해 주세요',
       ScheduleServerBackupFailure.unsupportedVersion =>
-        '서버가 아직 이 앱의 일정 형식을 받지 않아요. 기기 백업은 쓸 수 있어요',
-      ScheduleServerBackupFailure.unreadable => '서버에서 백업을 읽을 수 없어요',
+        '서버가 아직 이 앱의 일정 형식을 받지 않아요',
+      ScheduleServerBackupFailure.unreadable => '서버에서 기록을 읽을 수 없어요',
       ScheduleServerBackupFailure.limitReached => fullText,
       ScheduleServerBackupFailure.server => '$action 못했어요. 다시 시도해 주세요',
     };
@@ -54,15 +53,16 @@ class ScheduleServerBackupView extends ConsumerStatefulWidget {
         : '요청이 많아요. 약 $minutes분 뒤 다시 시도해 주세요';
   }
 
-  static const String fullText = '서버 저장이 가득 찼어요. 오래된 기록을 지워 주세요';
+  static const String fullText = '서버 저장이 50개로 가득 찼어요. 오래된 기록을 지워 주세요';
 
   /// 목록을 불러오지 못했을 때의 제목.
   static String loadFailureTitle(ScheduleServerBackupFailure? failure) =>
       switch (failure) {
-        ScheduleServerBackupFailure.offline => '인터넷에 연결되지 않아 서버 백업을 불러오지 못했어요',
-        ScheduleServerBackupFailure.unavailable => '지금은 서버 백업을 쓸 수 없어요',
+        ScheduleServerBackupFailure.offline =>
+          '인터넷에 연결되지 않아 서버 저장 목록을 불러오지 못했어요',
+        ScheduleServerBackupFailure.unavailable => '지금은 서버 저장을 쓸 수 없어요',
         ScheduleServerBackupFailure.rateLimited => '요청이 많아요. 잠시 뒤 다시 시도해 주세요',
-        _ => '서버 백업을 불러오지 못했어요',
+        _ => '서버 저장 목록을 불러오지 못했어요',
       };
 
   static String summary(ScheduleServerBackupEntry entry) {
