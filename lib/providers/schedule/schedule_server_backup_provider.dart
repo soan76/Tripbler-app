@@ -172,7 +172,12 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
         code: ScheduleServerBackupApi.tooLargeCode,
       );
     }
-    if (state.isFull) {
+    // 실패한 요청을 같은 원문으로 다시 보내면 같은 요청 번호를 쓴다. 응답만 끊기고 서버에는
+    // 만들어졌을 수 있으므로(그래서 목록이 가득 차 보여도) 가득 참으로 막지 않는다. 서버는 같은
+    // 요청 번호면 이미 만든 기록을 돌려준다.
+    final pending = _pending;
+    final retry = pending != null && pending.raw == raw;
+    if (!retry && state.isFull) {
       throw const ScheduleServerBackupException(
         message: '서버 기록이 가득 찼어요.',
         statusCode: 409,
@@ -180,8 +185,7 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
       );
     }
     final label = ScheduleRecordLabel.of(items);
-    final pending = _pending;
-    final requestId = pending != null && pending.raw == raw
+    final requestId = retry
         ? pending.requestId
         : ScheduleServerBackupApi.newRequestId();
     _pending = (raw: raw, requestId: requestId);

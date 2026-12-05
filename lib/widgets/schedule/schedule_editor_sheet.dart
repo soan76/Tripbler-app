@@ -6,11 +6,13 @@ import '../../domain/schedule/schedule_return.dart';
 import '../../models/schedule/schedule_item.dart';
 import '../../providers/schedule/schedule_draft_provider.dart';
 import '../../providers/schedule/schedule_provider.dart';
+import '../../providers/schedule/schedule_server_backup_provider.dart';
 import '../../screens/place_picker_screen.dart';
 import 'schedule_editor_fields.dart';
 import 'schedule_editor_alarm.dart';
 import 'schedule_sheet_parts.dart';
 import 'schedule_time_wheel.dart';
+import 'schedule_trash_confirm_dialog.dart';
 
 /// 일정 입력 카드와 수정 화면(docs/mockups/schedule.md 2-3·2-4·3-1절).
 ///
@@ -28,7 +30,7 @@ class ScheduleEditorSheet extends ConsumerStatefulWidget {
   static const String alarmPassedMessage = ScheduleAlarmField.passedMessage;
   static const String discardQuestion = '작성 중인 내용을 버릴까요?';
   static const String discardEditQuestion = '수정한 내용을 버릴까요?';
-  static const String deleteQuestion = '이 일정을 삭제할까요?';
+  static const String deleteChangedMessage = '일정이 바뀌었어요. 다시 확인해 주세요';
 
   /// 새 작성을 시작하고 입력 카드를 연다.
   static Future<ScheduleItem?> open(BuildContext context, WidgetRef ref) {
@@ -146,20 +148,27 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     Navigator.of(context).pop();
   }
 
+  /// 삭제 확인창(설계 2026-12-05 5-2·5-4). 확인창을 열기 전의 타임라인으로 계획을 만들어
+  /// 두고, 확인 뒤 바뀌었으면 지우지 않는다. 실패 이유는 카드 위 안내로 보인다.
   Future<void> _delete() async {
     FocusScope.of(context).unfocus();
     _flushTime();
-    final confirmed = await confirmScheduleAction(
+    final plan = await _draft.prepareDelete();
+    if (plan == null || !mounted) return;
+    ScheduleTrashConfirm.loadServer(ref);
+    final saveServer = await showScheduleTrashConfirm(
       context,
-      title: ScheduleEditorSheet.deleteQuestion,
-      message: '휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.',
-      cancelLabel: '취소',
-      confirmLabel: '휴지통으로 옮기기',
-      destructive: true,
+      plan: plan,
+      single: true,
     );
-    if (!confirmed || !mounted) return;
+    if (saveServer == null || !mounted) return;
+    final server = ref.read(scheduleServerBackupProvider.notifier);
     setState(() => _deleting = true);
-    final deleted = await _draft.delete();
+    final deleted = await _draft.delete(
+      saveToServer: saveServer
+          ? () => server.saveRecord(plan.items, consent: true)
+          : null,
+    );
     if (!mounted) return;
     setState(() => _deleting = false);
     if (deleted) Navigator.of(context).pop();
@@ -186,11 +195,20 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
         .where((i) => i.id != draft.editing?.id);
     final hasOthers = others.isNotEmpty;
     final otherReturn = ScheduleReturn.find(others);
+    final deleteError = draft.deleteError;
     final failure = draft.saveFailed
         ? ScheduleEditorSheet.saveFailedMessage
-        : draft.deleteFailed
-        ? ScheduleEditorSheet.deleteFailedMessage
-        : null;
+        : switch (draft.deleteFailure) {
+            null => null,
+            ScheduleDraftDeleteFailure.storage =>
+              ScheduleEditorSheet.deleteFailedMessage,
+            ScheduleDraftDeleteFailure.changed =>
+              ScheduleEditorSheet.deleteChangedMessage,
+            ScheduleDraftDeleteFailure.server =>
+              deleteError == null
+                  ? ScheduleEditorSheet.deleteFailedMessage
+                  : ScheduleTrashConfirm.serverFailureText(deleteError),
+          };
 
     return PopScope(
       canPop: false,

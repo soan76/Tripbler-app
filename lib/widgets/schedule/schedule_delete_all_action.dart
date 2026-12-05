@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../domain/schedule/schedule_delete_plan.dart';
 import '../../providers/schedule/schedule_provider.dart';
-import '../../utils/schedule/schedule_labels.dart';
+import '../../providers/schedule/schedule_server_backup_provider.dart';
+import 'schedule_trash_confirm_dialog.dart';
 
-/// 일정 탭 상단 전체 삭제 버튼과 확인 흐름. 모든 일정을 휴지통으로 옮긴다. 삭제 판단은
+/// 일정 탭 상단 전체 삭제 버튼과 확인 흐름(설계 2026-12-05 5-2·5-4). 모든 일정을 휴지통으로
+/// 옮기거나, `서버에 저장하기`를 고르면 서버에 저장한 뒤 타임라인에서만 지운다. 삭제 판단은
 /// Notifier가 맡는다.
 class ScheduleDeleteAllAction extends ConsumerStatefulWidget {
   const ScheduleDeleteAllAction({super.key});
@@ -26,23 +27,46 @@ class _ScheduleDeleteAllActionState
     setState(() => _busy = true);
     final schedules = ref.read(scheduleProvider.notifier);
     String? message;
+    // 서버 저장 실패를 기기 저장 실패와 나눈다(서버 저장이 실패하면 지우지 않는다).
+    Object? serverError;
     try {
       final ids = {for (final i in ref.read(scheduleProvider).items) i.id};
+      // 확인창을 열기 전의 타임라인으로 계획을 만들어, 확인 뒤 바뀌었는지 비교한다.
       final plan = await schedules.prepareDelete(ids);
       if (!mounted) return;
+      ScheduleTrashConfirm.loadServer(ref);
       setState(() => _confirming = true);
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (_) => _DeleteAllDialog(plan: plan),
+      final saveServer = await showScheduleTrashConfirm(
+        context,
+        plan: plan,
+        single: false,
       );
-      if (confirmed != true || !mounted) return;
+      if (saveServer == null || !mounted) return;
       setState(() => _confirming = false);
-      await schedules.deleteItems(plan);
-      message = '일정 ${plan.items.length}개를 휴지통으로 옮겼어요';
+      final server = ref.read(scheduleServerBackupProvider.notifier);
+      await schedules.deleteItems(
+        plan,
+        saveToServer: saveServer
+            ? () async {
+                try {
+                  await server.saveRecord(plan.items, consent: true);
+                } catch (error) {
+                  serverError = error;
+                  rethrow;
+                }
+              }
+            : null,
+      );
+      message = saveServer
+          ? '일정 ${plan.items.length}개를 서버에 저장하고 지웠어요'
+          : '일정 ${plan.items.length}개를 휴지통으로 옮겼어요';
     } on ScheduleDeleteChanged {
       message = '일정이 바뀌었어요. 다시 확인해 주세요';
     } catch (_) {
-      message = '저장에 실패해 삭제하지 못했어요. 다시 시도해 주세요';
+      final error = serverError;
+      message = error != null
+          ? ScheduleTrashConfirm.serverFailureText(error)
+          : '저장에 실패해 삭제하지 못했어요. 다시 시도해 주세요';
     } finally {
       if (mounted) {
         setState(() {
@@ -74,54 +98,6 @@ class _ScheduleDeleteAllActionState
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.delete_outline),
-    );
-  }
-}
-
-class _DeleteAllDialog extends StatelessWidget {
-  const _DeleteAllDialog({required this.plan});
-  final ScheduleDeletePlan plan;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final style = TextButton.styleFrom(
-      minimumSize: const Size(64, 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-    );
-    return AlertDialog(
-      scrollable: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppTheme.cornerRadius)),
-      ),
-      title: Text('일정 ${plan.items.length}개를 지울까요?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${ScheduleLabels.dateTime(plan.firstAt)}\n~ ${ScheduleLabels.dateTime(plan.lastAt)}',
-          ),
-          const SizedBox(height: 12),
-          const Text('휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.'),
-        ],
-      ),
-      actions: [
-        TextButton(
-          style: style,
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          key: const ValueKey('schedule-confirm-delete-all'),
-          style: style.copyWith(
-            foregroundColor: WidgetStatePropertyAll(colors.error),
-          ),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('휴지통으로 옮기기'),
-        ),
-      ],
     );
   }
 }

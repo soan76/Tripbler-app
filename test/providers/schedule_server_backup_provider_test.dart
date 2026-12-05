@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbler/domain/schedule/schedule_record_label.dart';
 import 'package:tripbler/models/schedule/schedule_data.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
+import 'package:tripbler/models/schedule/schedule_server_backup.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_server_backup_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_server_backup_state.dart';
@@ -314,6 +315,27 @@ void main() {
     expect(state(c).entries, hasLength(1));
   });
 
+  test('49개에서 서버는 저장했지만 응답이 끊긴 만들기는 50개가 돼도 같은 요청 번호로 다시 보낸다', () async {
+    server = _StoredThenOffline(consented: true);
+    for (var i = 0; i < 49; i++) {
+      server.seed(raw([at('s$i', 9)]));
+    }
+    final c = await ready();
+    await notifier(c).load();
+    final items = [at('a', 9)];
+
+    await expectLater(
+      notifier(c).saveRecord(items),
+      throwsA(isA<ScheduleServerBackupException>()),
+    );
+    expect(state(c).isFull, isTrue);
+    await notifier(c).saveRecord(items);
+
+    expect(server.requestIds, hasLength(2));
+    expect(server.requestIds.toSet(), hasLength(1));
+    expect(state(c).entries, hasLength(50));
+  });
+
   test('되살리기는 고른 일정만 더하고 겹치는 id는 새 id로 바꾼다', () async {
     server.seed(raw([at('a', 9, title: '같은 id 다른 일정'), at('b', 11)]));
     final c = await ready(items: [at('a', 8, title: '지금 일정')]);
@@ -424,4 +446,33 @@ void main() {
 
     expect(state(c).consented, isFalse);
   });
+}
+
+/// 첫 만들기는 서버에 저장한 뒤 응답이 끊긴다(시간 초과처럼).
+class _StoredThenOffline extends FakeScheduleServerBackupApi {
+  _StoredThenOffline({super.consented});
+
+  bool _dropped = false;
+
+  @override
+  Future<ScheduleServerBackupSummary> create(
+    String authorization, {
+    required String requestId,
+    required int schemaVersion,
+    required String payload,
+    String? deviceLabel,
+    String? label,
+  }) async {
+    final created = await super.create(
+      authorization,
+      requestId: requestId,
+      schemaVersion: schemaVersion,
+      payload: payload,
+      deviceLabel: deviceLabel,
+      label: label,
+    );
+    if (_dropped) return created;
+    _dropped = true;
+    throw FakeScheduleServerBackupApi.network();
+  }
 }

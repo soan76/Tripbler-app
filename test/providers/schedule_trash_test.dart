@@ -174,8 +174,32 @@ void main() {
         await draft.delete(saveToServer: () async => throw StateError('x')),
         isFalse,
       );
-      expect(c.read(scheduleDraftProvider)!.deleteFailed, isTrue);
+      final failed = c.read(scheduleDraftProvider)!;
+      expect(failed.deleteFailed, isTrue);
+      expect(failed.deleteFailure, ScheduleDraftDeleteFailure.server);
+      expect(failed.deleteError, isA<StateError>());
       expect(c.read(scheduleProvider).items.single.id, 'a');
+    });
+
+    test('수정 중 일정 삭제의 실패 이유를 기기 저장 실패·확인 뒤 바뀜으로 나눈다', () async {
+      final c = await ready([at('a', 9), at('b', 10)]);
+      final draft = c.read(scheduleDraftProvider.notifier);
+      draft.startEdit(storage.stored.first);
+      await draft.prepareDelete();
+      await c.read(scheduleProvider.notifier).update(at('b', 11));
+      expect(await draft.delete(), isFalse);
+      expect(
+        c.read(scheduleDraftProvider)!.deleteFailure,
+        ScheduleDraftDeleteFailure.changed,
+      );
+
+      await draft.prepareDelete();
+      storage.failSave = true;
+      expect(await draft.delete(), isFalse);
+      final failed = c.read(scheduleDraftProvider)!;
+      expect(failed.deleteFailure, ScheduleDraftDeleteFailure.storage);
+      expect(failed.deleteError, isNull);
+      expect(c.read(scheduleProvider).items, hasLength(2));
     });
   });
 
