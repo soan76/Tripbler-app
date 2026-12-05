@@ -3,8 +3,8 @@ import '../../models/schedule/schedule_item.dart';
 import '../../models/schedule/schedule_server_backup.dart';
 import '../../services/schedule/schedule_server_backup_api.dart';
 
-/// 서버 백업 하나와 내려받은 원문을 읽은 결과. 원문을 받지 못했으면 [read]가 null이고
-/// [failure]가 그 이유다(내용 미확인).
+/// 서버 기록 하나와 내려받은 원문을 읽은 결과. 목록만 받은 직후에는 [raw]·[failure]가 모두
+/// null이고(내려받기 전), 줄을 열 때 원문을 받는다. 받지 못했으면 [failure]가 그 이유다.
 class ScheduleServerBackupEntry {
   const ScheduleServerBackupEntry({
     required this.summary,
@@ -19,12 +19,15 @@ class ScheduleServerBackupEntry {
   final ScheduleServerBackupFailure? failure;
 
   String get id => summary.id;
+
+  /// 원문을 내려받았다(읽을 수 있는지는 [isReadable]).
+  bool get isDownloaded => raw != null;
   bool get isReadable => read?.status == ScheduleReadStatus.ok;
 
-  /// 원문을 받지 못해 안에 어떤 일정이 있는지 모른다.
+  /// 원문이 없어(내려받기 전·실패) 안에 어떤 일정이 있는지 모른다.
   bool get isContentUnknown => read == null;
 
-  /// 다시 받으면 될 수도 있는 실패(서버가 복호화하지 못한 백업은 다시 받아도 같다).
+  /// 내려받을 수 있다(서버가 복호화하지 못한 백업은 다시 받아도 같다).
   bool get canRetry =>
       isContentUnknown && failure != ScheduleServerBackupFailure.unreadable;
   List<ScheduleItem> get items => read?.data.items ?? const [];
@@ -58,6 +61,9 @@ enum ScheduleServerBackupFailure {
 
   /// 500: 서버가 저장된 백업을 복호화하지 못했다(다시 받아도 같다).
   unreadable,
+
+  /// 409: 서버 기록이 최대 개수(50개)로 가득 찼다. 기록을 지워야 새로 만들 수 있다.
+  limitReached,
   server,
 }
 
@@ -79,17 +85,22 @@ ScheduleServerBackupFailure scheduleServerBackupFailureOf(Object error) {
         return ScheduleServerBackupFailure.unsupportedVersion;
       case ScheduleServerBackupApi.unreadableCode:
         return ScheduleServerBackupFailure.unreadable;
+      case ScheduleServerBackupApi.limitReachedCode:
+        return ScheduleServerBackupFailure.limitReached;
     }
   }
   return ScheduleServerBackupFailure.server;
 }
 
 class ScheduleServerBackupState {
+  /// 서버 기록 최대 개수(backend `ScheduleBackupPolicy.MAX_BACKUPS`). 목록 응답 값을 따른다.
+  static const int defaultMaxBackups = 50;
+
   const ScheduleServerBackupState({
     required this.status,
     this.failure,
     this.consented = false,
-    this.maxBackups = 3,
+    this.maxBackups = defaultMaxBackups,
     this.maxPayloadBytes = ScheduleServerBackupList.defaultMaxPayloadBytes,
     this.entries = const [],
     this.busy = false,
@@ -107,7 +118,7 @@ class ScheduleServerBackupState {
   /// 새 것부터.
   final List<ScheduleServerBackupEntry> entries;
 
-  /// 백업·삭제·동의 철회·원문 다시 받기 중.
+  /// 저장·삭제·원문 내려받기 중.
   final bool busy;
 
   /// 준비된 목록을 그대로 보이면서 다시 받는 중(stale-while-revalidate).
@@ -115,8 +126,8 @@ class ScheduleServerBackupState {
 
   bool get isReady => status == ScheduleServerBackupStatus.ready;
 
-  /// 가장 최근 서버 백업의 원문을 받지 못해 지금 일정과 같은지 알 수 없다.
-  bool get lastContentUnknown => entries.firstOrNull?.isContentUnknown ?? false;
+  /// 기록이 최대 개수라 새로 저장할 수 없다(서버는 409).
+  bool get isFull => entries.length >= maxBackups;
 
   ScheduleServerBackupEntry? byId(String id) =>
       entries.where((e) => e.id == id).firstOrNull;

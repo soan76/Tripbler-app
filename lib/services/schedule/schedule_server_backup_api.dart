@@ -46,6 +46,7 @@ class ScheduleServerBackupApi {
   static const String unsupportedVersionCode =
       'UNSUPPORTED_SCHEDULE_BACKUP_VERSION';
   static const String unreadableCode = 'SCHEDULE_BACKUP_UNREADABLE';
+  static const String limitReachedCode = 'SCHEDULE_BACKUP_LIMIT_REACHED';
 
   final http.Client _client;
   final Duration _timeout;
@@ -68,7 +69,7 @@ class ScheduleServerBackupApi {
     );
   }
 
-  /// 동의 철회: 서버 백업을 모두 지우고 동의 기록도 지운다.
+  /// 동의 철회: 서버 백업을 모두 지우고 동의 기록도 지운다(백엔드 계약. 지금 앱은 부르지 않는다).
   Future<void> withdrawConsent(String authorization) async {
     await _send('DELETE', ApiConfig.scheduleBackupConsentUri, authorization);
   }
@@ -96,13 +97,15 @@ class ScheduleServerBackupApi {
     );
   }
 
-  /// 원문 [payload]로 백업을 만든다. 같은 [requestId]로 다시 보내면 서버가 새로 만들지 않는다.
+  /// 원문 [payload]와 기록 이름 [label]로 백업을 만든다. 같은 [requestId]로 다시 보내면 서버가
+  /// 새로 만들지 않는다. 이미 최대 개수면 409 [limitReachedCode].
   Future<ScheduleServerBackupSummary> create(
     String authorization, {
     required String requestId,
     required int schemaVersion,
     required String payload,
     String? deviceLabel,
+    String? label,
   }) async {
     final json = await _json(
       'POST',
@@ -113,6 +116,7 @@ class ScheduleServerBackupApi {
         'schemaVersion': schemaVersion,
         'payload': payload,
         'deviceLabel': ?deviceLabel,
+        'label': ?label,
       },
     );
     return ScheduleServerBackupSummary.tryParse(json['backup']) ??
@@ -133,6 +137,26 @@ class ScheduleServerBackupApi {
 
   Future<void> delete(String authorization, String backupId) async {
     await _send('DELETE', ApiConfig.scheduleBackupUri(backupId), authorization);
+  }
+
+  /// 고른 기록 [backupIds](1~50개)를 한 번에 지우고 실제로 지운 id를 돌려준다. 없는 id는 서버가
+  /// 조용히 건너뛴다(응답에 없음).
+  Future<List<String>> deleteMany(
+    String authorization,
+    List<String> backupIds,
+  ) async {
+    final json = await _json(
+      'POST',
+      ApiConfig.scheduleBackupsDeleteUri,
+      authorization,
+      body: {'backupIds': backupIds},
+    );
+    final deleted = json['deletedIds'];
+    if (deleted is! List) throw _badResponse();
+    return [
+      for (final id in deleted)
+        if (id is String) id,
+    ];
   }
 
   /// 요청 번호(UUID v4). 다시 시도할 때 같은 값을 써서 두 번 만들어지지 않게 한다.

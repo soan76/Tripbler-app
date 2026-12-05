@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripbler/domain/schedule/schedule_record_label.dart';
 import 'package:tripbler/models/schedule/schedule_data.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
@@ -13,7 +16,7 @@ import '../helpers/fake_schedule_server_backup_api.dart';
 import '../helpers/memory_schedule_storage.dart';
 import '../helpers/schedule_server_backup_test_bed.dart';
 
-// 일정 서버 백업 상태(schedule.md 4-1): 로그인·동의·불러오기·만들기·되살리기.
+// 일정 서버 기록 상태(설계 5-3·5-4): 로그인·동의·목록·지연 내려받기·저장·삭제·되살리기.
 // 겹친 요청·계정 전환은 schedule_server_backup_overlap_test.dart에서 본다.
 
 void main() {
@@ -57,10 +60,14 @@ void main() {
     expect(server.calls, isEmpty);
   });
 
-  test('불러오면 동의 여부와 목록, 백업마다 원문을 읽는다', () async {
+  test('불러오면 동의 여부와 목록만 받고 원문은 내려받지 않는다', () async {
     server
       ..consented = true
-      ..seed(raw([at('a', 9, title: '센소지')]), deviceLabel: 'iOS');
+      ..seed(
+        raw([at('a', 9, title: '센소지')]),
+        deviceLabel: 'iOS',
+        label: '센소지',
+      );
     final c = await ready();
 
     await notifier(c).ensureLoaded();
@@ -68,20 +75,84 @@ void main() {
     final s = state(c);
     expect(s.status, ScheduleServerBackupStatus.ready);
     expect(s.consented, isTrue);
-    expect(s.entries.single.items.single.title, '센소지');
-    expect(server.calls, ['fetchConsent', 'list', 'fetchPayload']);
+    final entry = s.entries.single;
+    expect(entry.summary.label, '센소지');
+    expect(entry.raw, isNull);
+    expect(entry.failure, isNull);
+    expect(entry.isDownloaded, isFalse);
+    expect(server.calls, ['fetchConsent', 'list']);
   });
 
-  test('원문 하나만 못 받으면 그 줄만 원문 없이 두고 목록은 보인다', () async {
-    server.seed(raw([at('a', 9)]));
-    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.network();
+  test('기록이 50개여도 원문은 하나도 내려받지 않고 가득 참으로 본다', () async {
+    server.consented = true;
+    for (var i = 0; i < 50; i++) {
+      server.seed(raw([at('s$i', 9)]));
+    }
     final c = await ready();
 
     await notifier(c).load();
 
-    expect(state(c).status, ScheduleServerBackupStatus.ready);
-    expect(state(c).entries.single.read, isNull);
-    expect(state(c).entries.single.isReadable, isFalse);
+    expect(state(c).maxBackups, 50);
+    expect(state(c).entries, hasLength(50));
+    expect(state(c).isFull, isTrue);
+    expect(server.calls, isNot(contains('fetchPayload')));
+  });
+
+  test('줄을 열면 그 원문만 내려받아 읽는다', () async {
+    server
+      ..seed(raw([at('a', 9, title: '첫째')]))
+      ..seed(raw([at('b', 9, title: '둘째')]));
+    final c = await ready();
+    await notifier(c).load();
+    final [newest, oldest] = state(c).entries;
+
+    final opened = await notifier(c).openEntry(newest.id);
+
+    expect(opened?.isReadable, isTrue);
+    expect(opened?.items.single.title, '둘째');
+    expect(server.calls.where((m) => m == 'fetchPayload'), hasLength(1));
+    expect(state(c).byId(newest.id)?.isDownloaded, isTrue);
+    expect(state(c).byId(oldest.id)?.isDownloaded, isFalse);
+    expect(state(c).busy, isFalse);
+
+    // 이미 받은 줄은 다시 받지 않는다.
+    await notifier(c).openEntry(newest.id);
+    expect(server.calls.where((m) => m == 'fetchPayload'), hasLength(1));
+  });
+
+  test('원문을 못 받으면 이유를 남기고, 다시 열면 다시 받는다', () async {
+    server.seed(raw([at('a', 9)]));
+    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.status(429);
+    final c = await ready();
+    await notifier(c).load();
+    final id = state(c).entries.single.id;
+
+    final failed = await notifier(c).openEntry(id);
+    expect(failed?.failure, ScheduleServerBackupFailure.rateLimited);
+    expect(failed?.isReadable, isFalse);
+    expect(failed?.canRetry, isTrue);
+
+    final updated = await notifier(c).openEntry(id);
+    expect(updated?.isReadable, isTrue);
+    expect(state(c).entries.single.isReadable, isTrue);
+  });
+
+  test('서버가 읽지 못하는 기록은 다시 받지 않는다', () async {
+    server.seed(raw([at('a', 9)]));
+    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.status(
+      500,
+      errorCode: 'SCHEDULE_BACKUP_UNREADABLE',
+    );
+    final c = await ready();
+    await notifier(c).load();
+    final id = state(c).entries.single.id;
+    final entry = await notifier(c).openEntry(id);
+    final calls = server.calls.length;
+
+    await notifier(c).openEntry(id);
+
+    expect(entry?.canRetry, isFalse);
+    expect(server.calls, hasLength(calls));
   });
 
   test('목록을 못 받으면 실패 종류를 구분한다', () async {
@@ -104,47 +175,143 @@ void main() {
     }
   });
 
-  test('동의하지 않은 계정은 동의 없이 백업하지 못하고, 동의하면 기록한 뒤 만든다', () async {
-    final c = await ready(items: [at('a', 9)]);
+  test('동의하지 않은 계정은 동의 없이 저장하지 못하고, 동의하면 기록한 뒤 만든다', () async {
+    final c = await ready();
     await notifier(c).load();
+    final items = [at('a', 9)];
 
-    expect(() => notifier(c).backupNow(), throwsStateError);
+    expect(() => notifier(c).saveRecord(items), throwsStateError);
     expect(server.calls, isNot(contains('create')));
 
-    await notifier(c).backupNow(consent: true);
+    await notifier(c).saveRecord(items, consent: true);
 
     expect(server.calls, containsAllInOrder(['giveConsent', 'create']));
     expect(state(c).consented, isTrue);
     expect(state(c).entries, hasLength(1));
-    expect(notifier(c).isSameAsLast(c.read(scheduleProvider)), isTrue);
+  });
+
+  test('저장하면 휴지통 없는 버전 3 원문과 기록 이름을 보낸다', () async {
+    server.consented = true;
+    final c = await ready();
+    await notifier(c).load();
+    final items = [at('a', 9, title: '센소지')];
+
+    await notifier(c).saveRecord(items);
+
+    final sent = server.lastCreate!;
+    final payload = jsonDecode(sent.payload) as Map<String, Object?>;
+    expect(payload['version'], 3);
+    expect(payload.containsKey('trashed'), isFalse);
+    expect(sent.payload, SchedulePayload.encodeForServer(items));
+    expect(sent.label, ScheduleRecordLabel.of(items));
+    expect(sent.label, '센소지 · 11/28');
+    expect(state(c).entries.single.summary.label, '센소지 · 11/28');
+  });
+
+  test('50개가 차 있으면 보내지 않고 409 한도 예외를 던진다', () async {
+    server.consented = true;
+    for (var i = 0; i < 50; i++) {
+      server.seed(raw([at('s$i', 9)]));
+    }
+    final c = await ready();
+    await notifier(c).load();
+
+    await expectLater(
+      notifier(c).saveRecord([at('a', 9)]),
+      throwsA(
+        isA<ScheduleServerBackupException>()
+            .having((e) => e.statusCode, 'status', 409)
+            .having(
+              (e) => e.code,
+              'code',
+              ScheduleServerBackupApi.limitReachedCode,
+            ),
+      ),
+    );
+    expect(server.calls, isNot(contains('create')));
+  });
+
+  test('서버가 409로 가득 찼다고 하면 한도 실패로 나눈다', () async {
+    server.consented = true;
+    final c = await ready();
+    await notifier(c).load();
+    server.failNext['create'] = FakeScheduleServerBackupApi.status(
+      409,
+      errorCode: ScheduleServerBackupApi.limitReachedCode,
+    );
+
+    await expectLater(
+      notifier(c).saveRecord([at('a', 9)]),
+      throwsA(
+        isA<ScheduleServerBackupException>().having(
+          scheduleServerBackupFailureOf,
+          'failure',
+          ScheduleServerBackupFailure.limitReached,
+        ),
+      ),
+    );
+  });
+
+  test('하나는 하나 삭제로, 여러 개는 여러 개 삭제 한 번으로 지운다', () async {
+    server.consented = true;
+    for (var i = 0; i < 26; i++) {
+      server.seed(raw([at('s$i', 9)]));
+    }
+    final c = await ready();
+    await notifier(c).load();
+    final ids = state(c).entries.map((e) => e.id).toList();
+
+    await notifier(c).delete({ids.first});
+    expect(server.calls.where((m) => m == 'delete'), hasLength(1));
+    expect(server.calls, isNot(contains('deleteMany')));
+
+    final many = ids.skip(1).toSet();
+    expect(many, hasLength(25));
+    await notifier(c).delete(many);
+
+    expect(server.calls.where((m) => m == 'deleteMany'), hasLength(1));
+    expect(server.calls.where((m) => m == 'delete'), hasLength(1));
+    expect(server.deleteManyRequests.single.toSet(), many);
+    expect(state(c).entries, isEmpty);
+  });
+
+  test('여러 개 삭제가 실패하면 예외를 올리고 목록을 다시 불러온다', () async {
+    server.consented = true;
+    server
+      ..seed(raw([at('a', 9)]))
+      ..seed(raw([at('b', 9)]));
+    final c = await ready();
+    await notifier(c).load();
+    final ids = state(c).entries.map((e) => e.id).toSet();
+    final lists = server.calls.where((m) => m == 'list').length;
+    server.failNext['deleteMany'] = FakeScheduleServerBackupApi.status(429);
+
+    await expectLater(
+      notifier(c).delete(ids),
+      throwsA(isA<ScheduleServerBackupException>()),
+    );
+
+    expect(server.calls.where((m) => m == 'list'), hasLength(lists + 1));
+    expect(state(c).entries, hasLength(2));
+    expect(state(c).busy, isFalse);
   });
 
   test('만들기가 연결 실패면 같은 원문으로 다시 보낼 때 같은 요청 번호를 쓴다', () async {
     server.consented = true;
-    final c = await ready(items: [at('a', 9)]);
+    final c = await ready();
     await notifier(c).load();
     server.failNext['create'] = FakeScheduleServerBackupApi.network();
+    final items = [at('a', 9)];
 
     await expectLater(
-      notifier(c).backupNow(),
+      notifier(c).saveRecord(items),
       throwsA(isA<ScheduleServerBackupException>()),
     );
-    await notifier(c).backupNow();
+    await notifier(c).saveRecord(items);
 
     expect(server.requestIds, hasLength(2));
     expect(server.requestIds.toSet(), hasLength(1));
     expect(state(c).entries, hasLength(1));
-  });
-
-  test('3개면 가장 오래된 것이 교체 대상이다', () async {
-    server.consented = true;
-    for (var i = 0; i < 3; i++) {
-      server.seed(raw([at('s$i', 9)]));
-    }
-    final c = await ready(items: [at('a', 10)]);
-    await notifier(c).load();
-
-    expect(notifier(c).rotatedOut?.id, 'srv-0');
   });
 
   test('되살리기는 고른 일정만 더하고 겹치는 id는 새 id로 바꾼다', () async {
@@ -152,6 +319,7 @@ void main() {
     final c = await ready(items: [at('a', 8, title: '지금 일정')]);
     await notifier(c).load();
     final id = state(c).entries.single.id;
+    await notifier(c).openEntry(id);
 
     final added = await notifier(c).restore(id, {'a', 'b'});
 
@@ -159,31 +327,6 @@ void main() {
     final items = c.read(scheduleProvider).items;
     expect(items, hasLength(3));
     expect(items.map((i) => i.id).toSet(), hasLength(3));
-  });
-
-  test('지우면 잃는 일정은 남는 서버 백업과 지금 일정에 없는 것만 센다', () async {
-    server
-      ..seed(raw([at('x', 9, title: '서버에만')]))
-      ..seed(raw([at('a', 9)]));
-    final c = await ready(items: [at('a', 9)]);
-    await notifier(c).load();
-    final ids = state(c).entries.map((e) => e.id).toList();
-
-    expect(notifier(c).lostIfDeleted({ids[0]}), isEmpty);
-    expect(notifier(c).lostIfDeleted({ids[1]}).single.title, '서버에만');
-  });
-
-  test('서버 백업 끄기는 모두 지우고 동의를 철회한다', () async {
-    server
-      ..consented = true
-      ..seed(raw([at('a', 9)]));
-    final c = await ready();
-    await notifier(c).load();
-
-    await notifier(c).withdraw();
-
-    expect(state(c).consented, isFalse);
-    expect(state(c).entries, isEmpty);
   });
 
   test('다시 받기에 실패하면 마지막 목록을 유지하고 실패를 알린다', () async {
@@ -202,11 +345,13 @@ void main() {
   });
 
   test('일정이 서버 한도(1000개)를 넘으면 보내기 전에 막고 동의도 기록하지 않는다', () async {
-    final c = await ready(items: [for (var i = 0; i < 1001; i++) at('i$i', 9)]);
+    final c = await ready();
     await notifier(c).load();
 
     await expectLater(
-      notifier(c).backupNow(consent: true),
+      notifier(c).saveRecord([
+        for (var i = 0; i < 1001; i++) at('i$i', 9),
+      ], consent: true),
       throwsA(isA<ScheduleServerBackupException>()),
     );
     expect(server.calls, isNot(contains('giveConsent')));
@@ -235,17 +380,21 @@ void main() {
       of(500, 'SCHEDULE_BACKUP_UNREADABLE'),
       ScheduleServerBackupFailure.unreadable,
     );
+    expect(
+      of(409, 'SCHEDULE_BACKUP_LIMIT_REACHED'),
+      ScheduleServerBackupFailure.limitReached,
+    );
     expect(of(500), ScheduleServerBackupFailure.server);
   });
 
   test('원문이 서버가 알려 준 크기 한도를 넘으면 보내기 전에 막는다', () async {
     server = FakeScheduleServerBackupApi(consented: true, maxPayloadBytes: 64);
-    final c = await ready(items: [at('a', 9, title: '아주 긴 제목' * 20)]);
+    final c = await ready();
     await notifier(c).load();
     expect(state(c).maxPayloadBytes, 64);
 
     await expectLater(
-      notifier(c).backupNow(),
+      notifier(c).saveRecord([at('a', 9, title: '아주 긴 제목' * 20)]),
       throwsA(
         isA<ScheduleServerBackupException>().having(
           scheduleServerBackupFailureOf,
@@ -259,7 +408,7 @@ void main() {
 
   test('만들기가 403 동의 필요면 동의 안 함으로 돌린다(다시 불러오기가 실패해도)', () async {
     server.consented = true;
-    final c = await ready(items: [at('a', 9)]);
+    final c = await ready();
     await notifier(c).load();
     server
       ..failNext['create'] = FakeScheduleServerBackupApi.status(
@@ -269,77 +418,10 @@ void main() {
       ..failNext['fetchConsent'] = FakeScheduleServerBackupApi.network();
 
     await expectLater(
-      notifier(c).backupNow(),
+      notifier(c).saveRecord([at('a', 9)]),
       throwsA(isA<ScheduleServerBackupException>()),
     );
 
     expect(state(c).consented, isFalse);
-  });
-
-  test('못 받은 원문은 이유를 남기고, 다시 받기는 그 줄만 바꾼다', () async {
-    server
-      ..seed(raw([at('a', 9)]))
-      ..seed(raw([at('b', 9)]));
-    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.status(429);
-    final c = await ready();
-    await notifier(c).load();
-    final unknown = state(c).entries.first;
-    expect(unknown.failure, ScheduleServerBackupFailure.rateLimited);
-    expect(unknown.canRetry, isTrue);
-    expect(state(c).lastContentUnknown, isTrue);
-    final payloads = server.calls.where((m) => m == 'fetchPayload').length;
-
-    final updated = await notifier(c).retryDownload(unknown.id);
-
-    expect(updated?.isReadable, isTrue);
-    expect(server.calls.where((m) => m == 'fetchPayload').length, payloads + 1);
-    expect(state(c).entries.first.isReadable, isTrue);
-    expect(state(c).lastContentUnknown, isFalse);
-    expect(state(c).busy, isFalse);
-  });
-
-  test('서버가 읽지 못하는 백업은 다시 받지 않는다', () async {
-    server.seed(raw([at('a', 9)]));
-    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.status(
-      500,
-      errorCode: 'SCHEDULE_BACKUP_UNREADABLE',
-    );
-    final c = await ready();
-    await notifier(c).load();
-    final entry = state(c).entries.single;
-    final calls = server.calls.length;
-
-    await notifier(c).retryDownload(entry.id);
-
-    expect(entry.canRetry, isFalse);
-    expect(server.calls, hasLength(calls));
-  });
-
-  test('원문을 모르는 백업이 있으면 지울 때 잃는 일정을 단정하지 않는다', () async {
-    server
-      ..seed(raw([at('x', 9, title: '서버에만')]))
-      ..seed(raw([at('x', 9, title: '서버에만')]));
-    server.failNext['fetchPayload'] = FakeScheduleServerBackupApi.network();
-    final c = await ready(items: [at('a', 9)]);
-    await notifier(c).load();
-    final [newest, oldest] = state(c).entries;
-
-    // 남는 최신 백업의 내용을 몰라 '서버에만'을 잃는다고 단정할 수 없다.
-    final keepUnknown = notifier(c).deleteImpact({oldest.id});
-    expect(keepUnknown.lost.single.title, '서버에만');
-    expect(keepUnknown.uncertain, isTrue);
-    // 지우는 백업의 내용을 모른다.
-    expect(notifier(c).deleteImpact({newest.id}).uncertain, isTrue);
-  });
-
-  test('모든 원문을 받았으면 잃는 일정 셈을 그대로 믿는다', () async {
-    server.seed(raw([at('x', 9, title: '서버에만')]));
-    final c = await ready(items: [at('a', 9)]);
-    await notifier(c).load();
-
-    final impact = notifier(c).deleteImpact({state(c).entries.single.id});
-
-    expect(impact.lost.single.title, '서버에만');
-    expect(impact.uncertain, isFalse);
   });
 }
