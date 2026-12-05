@@ -105,13 +105,13 @@ class _ScheduleBackupDetailScreenState
       scheduleServerBackupProvider.select((s) => s.byId(widget.entryId)),
     );
     return _RestoreSource(
-      label: '서버 백업',
+      label: '서버 저장',
       savedAt: entry?.summary.createdAt,
       read: entry?.read,
       missingText: entry == null
           ? '이 백업이 없어요.'
           : entry.canRetry
-          ? '내용을 내려받지 못했어요.\n서버 백업 목록에서 이 기록을 다시 눌러 주세요.'
+          ? '내용을 내려받지 못했어요.\n서버 저장 목록에서 이 기록을 다시 눌러 주세요.'
           : '서버에서 내용을 읽을 수 없는 백업이에요.\n필요 없으면 목록에서 삭제할 수 있어요.',
     );
   }

@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbler/models/schedule/schedule_data.dart';
 import 'package:tripbler/models/schedule/schedule_item.dart';
+import 'package:tripbler/providers/auth/auth_provider.dart';
+import 'package:tripbler/providers/schedule/schedule_server_backup_provider.dart';
 import 'package:tripbler/screens/schedule_backup_screen.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 import 'package:tripbler/services/schedule/schedule_payload.dart';
 
+import '../helpers/fake_auth_notifier.dart';
 import '../helpers/fake_schedule_server_backup_api.dart';
 import '../helpers/memory_schedule_storage.dart';
 import '../helpers/schedule_screen_harness.dart';
@@ -218,5 +223,81 @@ void main() {
 
     expect(find.byType(ScheduleBackupScreen), findsOneWidget);
     expect(find.textContaining('개 선택'), findsNothing);
+  });
+
+  testWidgets('다시 불러온 목록에 없는 기록은 고른 것에서 빼고, 모두 사라지면 선택 모드를 끝낸다', (
+    tester,
+  ) async {
+    final server = _server(['가', '나', '다']);
+    final h = await pumpScheduleScreen(
+      tester,
+      items: _items(),
+      serverBackups: server,
+    );
+    await _openServerTab(tester);
+    await _longPress(tester, '가');
+    await tester.tap(find.text('나'));
+    await tester.pumpAndSettle();
+    expect(find.text('2개 선택'), findsOneWidget);
+
+    // 다른 기기에서 '나'를 지웠다.
+    server.backups.removeWhere((b) => b.summary.label == '나');
+    await h.container.read(scheduleServerBackupProvider.notifier).load();
+    await tester.pumpAndSettle();
+    expect(find.text('1개 선택'), findsOneWidget);
+    expect(find.text('삭제 (1)'), findsOneWidget);
+
+    server.backups.removeWhere((b) => b.summary.label == '가');
+    await h.container.read(scheduleServerBackupProvider.notifier).load();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('개 선택'), findsNothing);
+    expect(find.text('다'), findsOneWidget);
+  });
+
+  testWidgets('선택 중 계정이 바뀌면 선택 모드를 끝내고 다시 열리지 않는다', (tester) async {
+    final server = _server(['가', '나']);
+    final h = await pumpScheduleScreen(
+      tester,
+      items: _items(),
+      serverBackups: server,
+    );
+    await _openServerTab(tester);
+    await _longPress(tester, '가');
+    expect(find.text('1개 선택'), findsOneWidget);
+
+    (h.container.read(authProvider.notifier) as FakeAuthNotifier)
+        .signOutAndInAtOnce();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('개 선택'), findsNothing);
+    expect(find.text('삭제'), findsNWidgets(2));
+  });
+
+  testWidgets('여러 개 삭제 중에는 고르기와 전체 선택을 바꿀 수 없다', (tester) async {
+    final server = _server(['가', '나', '다']);
+    await pumpScheduleScreen(tester, items: _items(), serverBackups: server);
+    await _openServerTab(tester);
+    await _longPress(tester, '가');
+    await tester.tap(find.text('나'));
+    await tester.pumpAndSettle();
+
+    final hold = server.holdDelete = Completer<void>();
+    await tester.tap(_deletePicked);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '2개 삭제'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(_enabled(tester, _toggleAll), isFalse);
+    await tester.tap(find.text('다'), warnIfMissed: false);
+    await tester.pump();
+    expect(find.text('2개 선택'), findsOneWidget);
+    expect(_checked(tester, '다'), isFalse);
+
+    hold.complete();
+    server.holdDelete = null;
+    await tester.pumpAndSettle();
+    expect(server.deleteManyRequests.single.toSet(), {'srv-0', 'srv-1'});
+    expect(server.backups.map((b) => b.summary.label), ['다']);
   });
 }

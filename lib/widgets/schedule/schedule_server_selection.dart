@@ -66,7 +66,9 @@ class ScheduleServerPickRow extends StatelessWidget {
   final String label;
   final String detail;
   final bool picked;
-  final VoidCallback onToggle;
+
+  /// null이면 고르기를 바꿀 수 없다(삭제 중 등).
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +82,10 @@ class ScheduleServerPickRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
             child: Row(
               children: [
-                Checkbox(value: picked, onChanged: (_) => onToggle()),
+                Checkbox(
+                  value: picked,
+                  onChanged: onToggle == null ? null : (_) => onToggle!(),
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Column(

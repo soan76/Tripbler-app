@@ -116,7 +116,7 @@ void main() {
     await tester.tap(find.text('일정 1개'));
     await tester.pumpAndSettle();
     expect(server.calls.where((c) => c == 'fetchPayload'), hasLength(1));
-    expect(find.textContaining('서버 백업 · '), findsOneWidget);
+    expect(find.textContaining('서버 저장 · '), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('schedule-backup-restore')));
     await tester.pumpAndSettle();
 
@@ -205,11 +205,11 @@ void main() {
     await tester.tap(find.text('일정 1개'));
     await tester.pumpAndSettle();
     expect(find.text('인터넷에 연결되지 않아 내용을 받지 못했어요'), findsWidgets);
-    expect(find.textContaining('서버 백업 · '), findsNothing);
+    expect(find.textContaining('서버 저장 · '), findsNothing);
 
     await tester.tap(find.text('인터넷에 연결되지 않아 내용을 받지 못했어요').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('서버 백업 · '), findsOneWidget);
+    expect(find.textContaining('서버 저장 · '), findsOneWidget);
   });
 
   testWidgets('서버가 읽을 수 없는 기록은 영구 오류로 보이고 다시 받지 않는다', (tester) async {

@@ -204,11 +204,33 @@ class _ScheduleServerBackupViewState
   @override
   Widget build(BuildContext context) {
     // 탭을 연 채 로그인하거나 계정이 바뀌면 상태가 처음(idle)으로 돌아간다. 그때 다시 불러온다.
+    // 로그아웃·계정 전환이면 선택 모드도 끝낸다(다른 계정의 기록을 고른 채 남지 않게).
     ref.listen(scheduleServerBackupProvider.select((s) => s.status), (_, next) {
+      if (next != ScheduleServerBackupStatus.idle &&
+          next != ScheduleServerBackupStatus.signedOut) {
+        return;
+      }
+      if (_picked != null) setState(() => _picked = null);
       if (next != ScheduleServerBackupStatus.idle) return;
       Future.microtask(() {
         if (mounted) _notifier.ensureLoaded();
       });
+    });
+    // 다시 불러온 목록에 없는 기록은 고른 것에서 뺀다. 고른 것이 모두 사라졌으면 선택 모드를 끝낸다.
+    ref.listen(scheduleServerBackupProvider.select((s) => s.entries), (
+      _,
+      entries,
+    ) {
+      final picked = _picked;
+      if (picked == null) return;
+      final ids = {for (final e in entries) e.id};
+      final kept = picked.where(ids.contains).toSet();
+      if (kept.length == picked.length && entries.isNotEmpty) return;
+      setState(
+        () => _picked = entries.isEmpty || (picked.isNotEmpty && kept.isEmpty)
+            ? null
+            : kept,
+      );
     });
     final server = ref.watch(scheduleServerBackupProvider);
     final schedule = ref.watch(scheduleProvider);
@@ -335,8 +357,10 @@ class _ScheduleServerBackupViewState
             count: count,
             allPicked: allPicked,
             onClose: _endPicking,
-            onToggleAll: () =>
-                setState(() => _picked = allPicked ? <String>{} : ids),
+            // 삭제·다시 받기 중에는 고른 것을 바꾸지 않는다(보낸 요청과 화면이 어긋나지 않게).
+            onToggleAll: idle
+                ? () => setState(() => _picked = allPicked ? <String>{} : ids)
+                : null,
           ),
           if (!idle) const LinearProgressIndicator(minHeight: 4),
           Divider(height: 1, color: colorScheme.outlineVariant),
@@ -353,7 +377,7 @@ class _ScheduleServerBackupViewState
                       '${ScheduleLabels.dateTime(entry.summary.createdAt)} · '
                       '일정 ${entry.summary.itemCount + entry.summary.archivedCount}개',
                   picked: picked.contains(entry.id),
-                  onToggle: () => _togglePick(entry.id),
+                  onToggle: idle ? () => _togglePick(entry.id) : null,
                 );
               },
             ),
