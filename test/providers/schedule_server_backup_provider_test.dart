@@ -185,6 +185,7 @@ void main() {
     expect(server.calls, isNot(contains('create')));
 
     await notifier(c).saveRecord(items, consent: true);
+    await pumpEventQueue(); // 목록 다시 불러오기는 기다리지 않는다.
 
     expect(server.calls, containsAllInOrder(['giveConsent', 'create']));
     expect(state(c).consented, isTrue);
@@ -198,6 +199,7 @@ void main() {
     final items = [at('a', 9, title: '센소지')];
 
     await notifier(c).saveRecord(items);
+    await pumpEventQueue();
 
     final sent = server.lastCreate!;
     final payload = jsonDecode(sent.payload) as Map<String, Object?>;
@@ -308,7 +310,9 @@ void main() {
       notifier(c).saveRecord(items),
       throwsA(isA<ScheduleServerBackupException>()),
     );
+    await pumpEventQueue();
     await notifier(c).saveRecord(items);
+    await pumpEventQueue();
 
     expect(server.requestIds, hasLength(2));
     expect(server.requestIds.toSet(), hasLength(1));
@@ -328,8 +332,10 @@ void main() {
       notifier(c).saveRecord(items),
       throwsA(isA<ScheduleServerBackupException>()),
     );
+    await pumpEventQueue();
     expect(state(c).isFull, isTrue);
     await notifier(c).saveRecord(items);
+    await pumpEventQueue();
 
     expect(server.requestIds, hasLength(2));
     expect(server.requestIds.toSet(), hasLength(1));

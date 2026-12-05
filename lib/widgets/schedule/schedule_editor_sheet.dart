@@ -81,6 +81,9 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
   /// 누른 버튼 쪽에 두려고 화면에서만 따로 기억한다.
   bool _deleting = false;
 
+  /// 마지막 삭제에서 서버 저장이 성공했는지. 그 뒤 기기 저장이 실패하면 서버에는 저장됐다고 알린다.
+  bool _serverSaved = false;
+
   /// 처음 열 때 새 일정이었는지. 새 일정만 제목에 바로 초점을 둔다(수정은 키보드 없이 값을 본다).
   late final bool _isNew;
 
@@ -163,10 +166,16 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     );
     if (saveServer == null || !mounted) return;
     final server = ref.read(scheduleServerBackupProvider.notifier);
-    setState(() => _deleting = true);
+    setState(() {
+      _deleting = true;
+      _serverSaved = false;
+    });
     final deleted = await _draft.delete(
       saveToServer: saveServer
-          ? () => server.saveRecord(plan.items, consent: true)
+          ? () async {
+              await server.saveRecord(plan.items, consent: true);
+              _serverSaved = true;
+            }
           : null,
     );
     if (!mounted) return;
@@ -201,7 +210,9 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
         : switch (draft.deleteFailure) {
             null => null,
             ScheduleDraftDeleteFailure.storage =>
-              ScheduleEditorSheet.deleteFailedMessage,
+              _serverSaved
+                  ? ScheduleTrashConfirm.serverSavedLocalFailedText
+                  : ScheduleEditorSheet.deleteFailedMessage,
             ScheduleDraftDeleteFailure.changed =>
               ScheduleEditorSheet.deleteChangedMessage,
             ScheduleDraftDeleteFailure.server =>

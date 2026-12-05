@@ -33,6 +33,11 @@ abstract final class ScheduleTrashConfirm {
       '${ScheduleServerBackupView.failureText(error, action: '서버에 저장하지')}. '
       '일정은 지우지 않았어요';
 
+  /// 서버 저장은 성공했지만 기기 저장이 실패해 타임라인에서 빼지 못했을 때의 안내.
+  /// 다시 지우면 같은 요청 번호로 보내 서버 기록이 늘지 않는다.
+  static const String serverSavedLocalFailedText =
+      '서버에는 저장됐어요. 기기 저장에 실패해 일정은 지우지 못했어요. 다시 시도해 주세요';
+
   /// 확인창을 열기 전에 부른다. 로그인했으면 서버 목록(동의·개수)을 불러오기 시작한다
   /// (로그아웃이면 아무것도 하지 않는다). 확인창은 불러오는 동안 칸을 꺼 둔다.
   static void loadServer(WidgetRef ref) {

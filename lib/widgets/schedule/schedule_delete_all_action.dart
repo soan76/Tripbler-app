@@ -29,6 +29,8 @@ class _ScheduleDeleteAllActionState
     String? message;
     // 서버 저장 실패를 기기 저장 실패와 나눈다(서버 저장이 실패하면 지우지 않는다).
     Object? serverError;
+    // 서버 저장은 성공했는데 기기 저장이 실패한 경우를 알린다(다시 지우면 같은 기록을 쓴다).
+    var serverSaved = false;
     try {
       final ids = {for (final i in ref.read(scheduleProvider).items) i.id};
       // 확인창을 열기 전의 타임라인으로 계획을 만들어, 확인 뒤 바뀌었는지 비교한다.
@@ -50,6 +52,7 @@ class _ScheduleDeleteAllActionState
             ? () async {
                 try {
                   await server.saveRecord(plan.items, consent: true);
+                  serverSaved = true;
                 } catch (error) {
                   serverError = error;
                   rethrow;
@@ -66,6 +69,8 @@ class _ScheduleDeleteAllActionState
       final error = serverError;
       message = error != null
           ? ScheduleTrashConfirm.serverFailureText(error)
+          : serverSaved
+          ? ScheduleTrashConfirm.serverSavedLocalFailedText
           : '저장에 실패해 삭제하지 못했어요. 다시 시도해 주세요';
     } finally {
       if (mounted) {

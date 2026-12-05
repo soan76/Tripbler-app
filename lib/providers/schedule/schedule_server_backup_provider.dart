@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -26,7 +27,9 @@ final scheduleServerBackupApiProvider = Provider<ScheduleServerBackupApi>(
 class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
   int _generation = 0;
 
-  /// 실패한 만들기 요청. 같은 원문으로 다시 보내면 같은 요청 번호를 쓴다(두 번 만들지 않게).
+  /// 마지막 만들기 요청. 같은 원문으로 다시 보내면 같은 요청 번호를 쓴다(두 번 만들지 않게).
+  /// 만들기가 성공해도 남긴다: 서버 저장 뒤 기기 저장이 실패해 같은 일정을 다시 지우면 서버는
+  /// 같은 요청 번호로 이미 만든 기록을 돌려준다. 원문이 다르면 새 번호를 쓴다.
   ({String raw, String requestId})? _pending;
 
   @override
@@ -172,9 +175,9 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
         code: ScheduleServerBackupApi.tooLargeCode,
       );
     }
-    // 실패한 요청을 같은 원문으로 다시 보내면 같은 요청 번호를 쓴다. 응답만 끊기고 서버에는
-    // 만들어졌을 수 있으므로(그래서 목록이 가득 차 보여도) 가득 참으로 막지 않는다. 서버는 같은
-    // 요청 번호면 이미 만든 기록을 돌려준다.
+    // 지난 요청과 같은 원문을 다시 보내면 같은 요청 번호를 쓴다. 응답만 끊겼거나 서버 저장 뒤
+    // 기기 저장이 실패해 다시 지우는 경우라 서버에는 이미 있을 수 있으므로(그래서 목록이 가득 차
+    // 보여도) 가득 참으로 막지 않는다. 서버는 같은 요청 번호면 이미 만든 기록을 돌려준다.
     final pending = _pending;
     final retry = pending != null && pending.raw == raw;
     if (!retry && state.isFull) {
@@ -191,7 +194,9 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
     _pending = (raw: raw, requestId: requestId);
     final generation = _generation;
 
-    await _action(() async {
+    // 목록 다시 불러오기를 기다리지 않는다. 이 저장은 일정 저장 차례 안에서 불리므로 기다리면
+    // 기기 저장(타임라인에서 빼기)이 동의·목록 조회 두 번만큼 늦어진다.
+    await _action(reloadInBackground: true, () async {
       if (!state.consented) {
         await _run(_api.giveConsent);
         state = state.copyWith(consented: true);
@@ -217,7 +222,6 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
         }
         rethrow;
       }
-      _pending = null;
     });
   }
 
@@ -240,7 +244,11 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
   }
 
   /// [action]을 하는 동안 바쁨으로 두고, 끝나면(실패해도) 목록을 다시 불러온다.
-  Future<void> _action(Future<void> Function() action) async {
+  /// [reloadInBackground]면 다시 불러오기를 기다리지 않는다(늦은 응답은 [load]의 세대 번호로 버린다).
+  Future<void> _action(
+    Future<void> Function() action, {
+    bool reloadInBackground = false,
+  }) async {
     _ensureIdle();
     final generation = _generation;
     state = state.copyWith(busy: true);
@@ -250,7 +258,12 @@ class ScheduleServerBackupNotifier extends Notifier<ScheduleServerBackupState> {
       if (ref.mounted && generation == _generation) {
         state = state.copyWith(busy: false);
         // 다시 불러오기 실패는 목록 화면의 실패 표시로 알린다(동작 결과와 따로).
-        await load();
+        final reload = load();
+        if (reloadInBackground) {
+          unawaited(reload);
+        } else {
+          await reload;
+        }
       }
     }
   }

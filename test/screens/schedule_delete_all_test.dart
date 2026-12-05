@@ -192,6 +192,37 @@ void main() {
     expect(storage.saveCount, 0);
   });
 
+  testWidgets('서버 저장 뒤 기기 저장이 실패하면 서버에는 저장됐다고 알리고, 다시 지워도 기록이 늘지 않는다', (
+    tester,
+  ) async {
+    final server = FakeScheduleServerBackupApi(consented: true);
+    final storage = await pump(tester, items: two, server: server);
+    storage.failSave = true;
+    Future<void> saveAndDelete() async {
+      await openConfirm(tester);
+      await tester.tap(_saveServer);
+      await tester.pumpAndSettle();
+      await tester.tap(_confirm);
+      await tester.pumpAndSettle();
+    }
+
+    await saveAndDelete();
+    expect(
+      find.text(ScheduleTrashConfirm.serverSavedLocalFailedText),
+      findsOneWidget,
+    );
+    expect(server.backups, hasLength(1));
+    expect(storage.stored, hasLength(2));
+
+    storage.failSave = false;
+    await saveAndDelete();
+    expect(server.requestIds, hasLength(2));
+    expect(server.requestIds.toSet(), hasLength(1));
+    expect(server.backups, hasLength(1));
+    expect(storage.stored, isEmpty);
+    expect(find.text('일정 2개를 서버에 저장하고 지웠어요'), findsOneWidget);
+  });
+
   testWidgets('로그아웃이면 칸을 끄고 로그인 안내를 보이며 서버에 묻지 않는다', (tester) async {
     final server = FakeScheduleServerBackupApi();
     await pump(tester, server: server, signedIn: false);
