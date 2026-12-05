@@ -49,14 +49,6 @@ public class ScheduleBackupRequestReader {
     private static final Pattern UUID_FORMAT =
         Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
-    // 기록 이름 문자 검사용(isValidLabel).
-    private static final int ZERO_WIDTH_JOINER = 0x200D;
-    private static final int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
-    private static final int SKIN_TONE_FIRST = 0x1F3FB;
-    private static final int SKIN_TONE_LAST = 0x1F3FF;
-    private static final int BLACK_FLAG = 0x1F3F4;
-    private static final int TAG_FIRST = 0xE0020;
-    private static final int CANCEL_TAG = 0xE007F;
     // 글자로 분류되지만 빈칸으로 보이는 채움 문자: 한글 초성·중성 채움, 한글 채움(전각·반각), 빈 점자.
     private static final Set<Integer> BLANK_FILLERS = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800);
 
@@ -151,68 +143,51 @@ public class ScheduleBackupRequestReader {
     // (ScheduleBackupCreateRequest.StrictString).
     // - 짝 없는 서로게이트: UTF-8로 바꿀 때 '?'가 되어 저장 값이 입력과 달라진다.
     // - 제어 문자(Cc: 줄바꿈·탭·NUL 등)와 줄·문단 구분 문자(U+2028, U+2029): 목록·확인 대화상자 배치를 깨뜨린다.
-    // - 서식 문자(Cf: U+200B, U+202E·U+2066 같은 방향 바꿈, U+FEFF 등): 보이지 않게 이름을 꾸미거나 다른 기록처럼
-    //   보이게 할 수 있다. 예외는 이모지 시퀀스에 쓰이는 두 가지다. 폭 없는 이음 문자(U+200D)는 이모지 사이에서만,
-    //   태그 문자(U+E0020~E007F)는 깃발(U+1F3F4) 뒤에서만 받는다.
+    // 이름은 앱이 일정 제목·장소 이름으로 만들고 본인에게만 보이므로, 정상 이름이 400으로 서버 저장 전체를 실패시키지
+    // 않게 그 밖의 문자는 받는다: 서식 문자(ZWJ·ZWNJ·방향 표시·태그 등 Cf), 결합 문자, 변형 선택자, Java가 아직
+    // 모르는(Cn) 새 이모지. 결합 문자를 많이 쌓은 이름은 서버에서 막지 않는다(앱이 보내기 전에 줄임).
+    // 길이는 배열을 만들지 않고 먼저 본다: UTF-16 단위가 상한의 2배를 넘으면 코드 포인트도 상한을 넘는다.
     private static boolean isValidLabel(String label) {
         if (label == null) {
             return true;
         }
-        int[] codePoints = label.codePoints().toArray();
-        if (codePoints.length == 0 || codePoints.length > ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS) {
+        int maxCodePoints = ScheduleBackupPolicy.MAX_LABEL_CODE_POINTS;
+        if (label.isEmpty() || label.length() > maxCodePoints * 2
+            || label.codePointCount(0, label.length()) > maxCodePoints) {
             return false;
         }
         boolean visible = false;
-        for (int i = 0; i < codePoints.length; i++) {
-            if (!isAllowedInLabel(codePoints, i)) {
+        for (int index = 0; index < label.length(); ) {
+            int codePoint = label.codePointAt(index);
+            if (!isAllowedInLabel(codePoint)) {
                 return false;
             }
-            visible |= isVisible(codePoints[i]);
+            visible |= isVisible(codePoint);
+            index += Character.charCount(codePoint);
         }
         return visible;
     }
 
-    private static boolean isAllowedInLabel(int[] codePoints, int index) {
-        int codePoint = codePoints[index];
-        switch (Character.getType(codePoint)) {
-            case Character.SURROGATE, Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR:
-                return false;
-            case Character.FORMAT:
-                break;
-            default:
-                return true;
-        }
-        if (codePoint == ZERO_WIDTH_JOINER) {
-            return index > 0 && index + 1 < codePoints.length
-                && joinsEmojiAfter(codePoints[index - 1])
-                && Character.getType(codePoints[index + 1]) == Character.OTHER_SYMBOL;
-        }
-        if (isTag(codePoint)) {
-            int previous = index > 0 ? codePoints[index - 1] : -1;
-            return previous == BLACK_FLAG || (isTag(previous) && previous != CANCEL_TAG);
-        }
-        return false;
+    // 짝 없는 서로게이트는 codePointAt이 서로게이트 하나를 그대로 돌려주므로 SURROGATE 유형으로 나온다.
+    private static boolean isAllowedInLabel(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            case Character.SURROGATE, Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR ->
+                false;
+            default -> true;
+        };
     }
 
-    // 이음 문자 앞에 올 수 있는 것: 이모지(So), 피부색 수정자, 이모지 모양 선택자(U+FE0F).
-    private static boolean joinsEmojiAfter(int codePoint) {
-        return Character.getType(codePoint) == Character.OTHER_SYMBOL
-            || (codePoint >= SKIN_TONE_FIRST && codePoint <= SKIN_TONE_LAST)
-            || codePoint == EMOJI_PRESENTATION_SELECTOR;
-    }
-
-    private static boolean isTag(int codePoint) {
-        return codePoint >= TAG_FIRST && codePoint <= CANCEL_TAG;
-    }
-
-    // 공백류, 홀로 보이지 않는 결합 표시(Mn·Me, U+FE0F 포함), 서식 문자, 빈칸으로 보이는 채움 문자는 보이는 글자가 아니다.
+    // 보이지 않는 것: 공백류(isWhitespace·isSpaceChar, NBSP·U+3000 포함), 제어(Cc), 서식(Cf: ZWJ·ZWNJ·태그 등),
+    // 홀로 보이지 않는 결합 표시(Mn·Me: U+0301, 변형 선택자 U+FE0F 등), 빈칸으로 보이는 채움 문자.
+    // 그 밖의 코드 포인트(미할당 Cn·사용 영역 Co 포함)는 보이는 글자로 본다.
     private static boolean isVisible(int codePoint) {
         if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
             || BLANK_FILLERS.contains(codePoint)) {
             return false;
         }
         int type = Character.getType(codePoint);
-        return type != Character.NON_SPACING_MARK && type != Character.ENCLOSING_MARK && type != Character.FORMAT;
+        return type != Character.CONTROL && type != Character.FORMAT
+            && type != Character.NON_SPACING_MARK && type != Character.ENCLOSING_MARK;
     }
 
     // 한도+1바이트까지, 시간 상한 안에서만 읽는다.

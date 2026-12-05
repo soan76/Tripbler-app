@@ -89,11 +89,11 @@ class ScheduleBackupLabelControllerTest {
     }
 
     @Test
-    void 이름에_제어_서식_문자_짝_없는_서로게이트가_있거나_보이는_글자가_없으면_400이고_만들지_않는다() throws Exception {
+    void 이름에_제어_줄_구분_문자_짝_없는_서로게이트가_있거나_보이는_글자가_없으면_400이고_만들지_않는다() throws Exception {
         expectInvalid("\"도쿄\\n오사카\"");
-        expectInvalid("\"abc\\u202Etxt\"");
+        expectInvalid("\"도쿄\\u2028오사카\"");
         expectInvalid("\"\\u200B\"");
-        expectInvalid("\"\\uFEFF도쿄\"");
+        expectInvalid("\"\\u200D\\u200C\"");
         expectInvalid("\"도쿄\\uD800\"");
         expectInvalid("\"\\u3164\"");
         expectInvalid("\"\\u00A0 \"");

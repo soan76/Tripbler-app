@@ -216,6 +216,9 @@ class ScheduleBackupRequestReaderTest {
     void 이름이_61자면_400() {
         assertInvalid(withLabel(quoted("가".repeat(61))));
         assertInvalid(withLabel(quoted(EMOJI.repeat(61))));
+        // UTF-16 단위가 상한의 2배(120)를 넘는 긴 이름은 코드 포인트를 세기 전에 거절한다.
+        assertInvalid(withLabel(quoted("a".repeat(121))));
+        assertInvalid(withLabel(quoted("가".repeat(10_000))));
     }
 
     @Test
@@ -240,18 +243,6 @@ class ScheduleBackupRequestReaderTest {
     }
 
     @Test
-    void 이름에_서식_문자가_있으면_400() {
-        assertInvalid(withLabel(quoted("\\u200B")));
-        assertInvalid(withLabel(quoted("도\\u200B쿄")));
-        assertInvalid(withLabel(quoted("abc\\u202Etxt.exe")));
-        assertInvalid(withLabel(quoted("\\u2066도쿄\\u2069")));
-        assertInvalid(withLabel(quoted("\\uFEFF도쿄")));
-        assertInvalid(withLabel(quoted("도쿄\\u00AD")));
-        assertInvalid(withLabel(quoted("도쿄\\u200C")));
-        assertInvalid(withLabel(quoted("도쿄\\u180E")));
-    }
-
-    @Test
     void 짝_없는_서로게이트는_400() {
         // Jackson은 짝 없는 서로게이트 이스케이프를 그대로 문자열에 넣는다(그래서 이름 검사에서 막아야 한다).
         assertThat(JsonMapper.builder().build().readTree("\"\\uD800\"").asString()).isEqualTo("\uD800");
@@ -273,35 +264,64 @@ class ScheduleBackupRequestReaderTest {
         assertInvalid(withLabel(quoted("\\u2800")));
         assertInvalid(withLabel(quoted("\\u0301")));
         assertInvalid(withLabel(quoted("\\uFE0F")));
-    }
-
-    @Test
-    void 폭_없는_이음_문자는_이모지_사이에서만_받는다() {
+        // 서식 문자(Cf)만 있는 이름
         assertInvalid(withLabel(quoted("\\u200D")));
-        assertInvalid(withLabel(quoted("도\\u200D쿄")));
-        assertInvalid(withLabel(quoted("\\uD83D\\uDC68\\u200D")));
-        assertInvalid(withLabel(quoted("\\u200D\\uD83D\\uDC68")));
-        assertInvalid(withLabel(quoted("\\uD83D\\uDC68\\u200D\\u200D\\uD83D\\uDC69")));
-        assertInvalid(withLabel(quoted("도쿄\\uDB40\\uDC67")));
+        assertInvalid(withLabel(quoted("\\u200D\\u200D")));
+        assertInvalid(withLabel(quoted("\\u200B")));
+        assertInvalid(withLabel(quoted("\\u200C")));
+        assertInvalid(withLabel(quoted("\\u2066\\u2069")));
+        assertInvalid(withLabel(quoted("\\uFEFF")));
+        assertInvalid(withLabel(quoted("\\uDB40\\uDC67\\uDB40\\uDC7F")));
+        assertInvalid(withLabel(quoted(" \\u200D\\u00A0\\u0301")));
     }
 
     @Test
     void 공백이_섞인_이름과_이모지_시퀀스는_받는다() {
-        String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66";
         String rainbowFlag = "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08";
         String technologist = "\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB";
         String heartOnFire = "\u2764\uFE0F\u200D\uD83D\uDD25";
         String englandFlag = "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F";
+        // Unicode 14 이후 이모지: Java 17은 U+1FAF1·U+1FAF2를 미할당(Cn)으로 본다.
+        String handshake = "\uD83E\uDEF1\uD83C\uDFFB\u200D\uD83E\uDEF2\uD83C\uDFFC";
+        // ZWJ 뒤가 화살표(Sm)인 이모지
+        String headShake = "\uD83D\uDE42\u200D\u2194\uFE0F";
 
-        assertThat(readJson(withLabel(quoted("  도쿄 여행  "))).label()).isEqualTo("  도쿄 여행  ");
-        assertThat(readJson(withLabel(quoted("도쿄\\u00A0여행"))).label()).isEqualTo("도쿄\u00A0여행");
-        assertThat(readJson(withLabel(quoted("\\u3000도쿄"))).label()).isEqualTo("\u3000도쿄");
-        assertThat(readJson(withLabel(quoted("가족 " + family))).label()).isEqualTo("가족 " + family);
-        assertThat(readJson(withLabel(quoted(rainbowFlag))).label()).isEqualTo(rainbowFlag);
-        assertThat(readJson(withLabel(quoted(technologist))).label()).isEqualTo(technologist);
-        assertThat(readJson(withLabel(quoted(heartOnFire + " 오사카"))).label()).isEqualTo(heartOnFire + " 오사카");
-        assertThat(readJson(withLabel(quoted("런던 " + englandFlag))).label()).isEqualTo("런던 " + englandFlag);
-        assertThat(readJson(withLabel(quoted("☕\\uFE0F 카페"))).label()).isEqualTo("☕\uFE0F 카페");
+        assertAccepted("  도쿄 여행  ");
+        assertAccepted("도쿄\u00A0여행");
+        assertAccepted("\u3000도쿄");
+        assertAccepted("가족 " + family);
+        assertAccepted(rainbowFlag);
+        assertAccepted(technologist);
+        assertAccepted(heartOnFire + " 오사카");
+        assertAccepted("런던 " + englandFlag);
+        assertAccepted("☕\uFE0F 카페");
+        assertAccepted(handshake);
+        assertAccepted("회의 " + handshake);
+        assertAccepted(headShake);
+    }
+
+    @Test
+    void 서식_문자와_다른_문자권_이름은_보이는_글자와_함께면_받는다() {
+        // 페르시아어 ZWNJ(U+200C), 아랍어, 히브리어, 방향 표시(U+200F)
+        assertAccepted("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645");
+        assertAccepted("\u062F\u0628\u064A");
+        assertAccepted("\u05EA\u05DC \u05D0\u05D1\u05D9\u05D1");
+        assertAccepted("\u062F\u0628\u064A\u200F 2024");
+        // 이모지 밖의 ZWJ, 깃발 밖의 태그 문자, 방향 바꿈·BOM도 보이는 글자가 있으면 받는다.
+        assertAccepted("도\u200D쿄");
+        assertAccepted("\u200D도쿄");
+        assertAccepted("도쿄\uDB40\uDC67");
+        assertAccepted("abc\u202Etxt");
+        assertAccepted("\u2066도쿄\u2069");
+        assertAccepted("\uFEFF도쿄");
+        // 결합 문자·변형 선택자
+        assertAccepted("e\u0301te\u0301");
+        assertAccepted("a\uFE00");
+    }
+
+    private void assertAccepted(String label) {
+        assertThat(readJson(withLabel(quoted(label))).label()).isEqualTo(label);
     }
 
     @Test
