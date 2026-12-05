@@ -359,4 +359,39 @@ void main() {
     expect(h.storage.stored.map((i) => i.id), ['b', 'a']);
     semantics.dispose();
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('폭 320·글자 배율 $scale에서 긴 제목과 버튼이 넘치지 않고 탭에 개수를 보인다', (
+      tester,
+    ) async {
+      final long = '아주 긴 일정 제목' * 6;
+      await pumpScheduleScreen(
+        tester,
+        items: _items(),
+        trashed: [
+          TrashedScheduleItem(
+            item: scheduleItem(
+              'long',
+              title: long,
+              startsAt: DateTime(2026, 11, 29, 10),
+            ),
+            trashedAt: scheduleTestNow,
+          ),
+        ],
+        size: const Size(320, 640),
+        textScale: scale,
+      );
+      await _openTrash(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(long), findsOneWidget);
+      expect(find.text('1'), findsOneWidget, reason: '휴지통 탭의 개수');
+      final restore = tester.getSize(_trashRestore('long'));
+      expect(restore.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getRect(_trashDelete('long')).right,
+        lessThanOrEqualTo(320),
+      );
+    });
+  }
 }

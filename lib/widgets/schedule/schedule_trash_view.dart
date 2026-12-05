@@ -128,29 +128,27 @@ class _ScheduleTrashViewState extends ConsumerState<ScheduleTrashView> {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         const ScheduleBackupLead(ScheduleTrashView.lead),
+        // 목업 acts-row: 폭 전체의 외곽선 버튼. 되돌릴 수 없는 동작이라 채우지 않고 오류색 테두리만.
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton(
-              key: const ValueKey('schedule-trash-empty'),
-              onPressed: enabled && trashed.isNotEmpty
-                  ? () => _empty(trashed.length)
-                  : null,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(88, 48),
-                foregroundColor: colorScheme.error,
-                side: BorderSide(
-                  color: enabled && trashed.isNotEmpty
-                      ? colorScheme.error
-                      : colorScheme.onSurface.withValues(alpha: 0.12),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: OutlinedButton(
+            key: const ValueKey('schedule-trash-empty'),
+            onPressed: enabled && trashed.isNotEmpty
+                ? () => _empty(trashed.length)
+                : null,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: colorScheme.error,
+              side: BorderSide(
+                color: enabled && trashed.isNotEmpty
+                    ? colorScheme.error
+                    : colorScheme.onSurface.withValues(alpha: 0.12),
               ),
-              child: const Text('비우기'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
+            child: const Text('비우기'),
           ),
         ),
         if (schedule.status == ScheduleLoadStatus.failed)
@@ -184,6 +182,9 @@ class _ScheduleTrashViewState extends ConsumerState<ScheduleTrashView> {
 }
 
 /// 휴지통 한 줄: 일정 시각·제목·"N일 남음 · M월 d일에 지움"과 `되살리기`·`삭제`.
+///
+/// 남은 날만 강조하고(사흘 안이면 오류색), 되살리기는 기본색·삭제는 오류색으로 구분한다.
+/// 글자를 크게 키운 화면에서는 제목이 눌리지 않게 버튼을 제목 아래로 내린다.
 class _TrashRow extends StatelessWidget {
   const _TrashRow({
     required this.trashed,
@@ -201,61 +202,92 @@ class _TrashRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final muted = colorScheme.onSurfaceVariant;
     final item = trashed.item;
     final at = trashed.trashedAt;
     // 사흘 안에 사라지면 오류색으로 알린다.
     final soon = daysLeft <= 3;
+    final text = MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ScheduleLabels.dateTime(item.startsAt),
+            style: theme.textTheme.labelMedium?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 4),
+          Text(item.title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$daysLeft일 남음',
+                  style: soon
+                      ? theme.textTheme.labelMedium?.copyWith(
+                          color: colorScheme.error,
+                        )
+                      : null,
+                ),
+                TextSpan(text: ' · ${at.month}월 ${at.day}일에 지움'),
+              ],
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ],
+      ),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton(
+          key: ValueKey('schedule-trash-restore-${item.id}'),
+          onPressed: onRestore,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          child: Text('되살리기', semanticsLabel: '${item.title} 되살리기'),
+        ),
+        const SizedBox(width: 4),
+        TextButton(
+          key: ValueKey('schedule-trash-delete-${item.id}'),
+          onPressed: onDelete,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            foregroundColor: colorScheme.error,
+          ),
+          child: Text('삭제', semanticsLabel: '${item.title} 영구 삭제'),
+        ),
+      ],
+    );
+    // 본문 글자(16)가 20을 넘게 커지면 버튼을 아래 줄로 내린다.
+    final large = MediaQuery.textScalerOf(context).scale(16) > 20;
+    if (large) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(padding: const EdgeInsets.only(right: 12), child: text),
+            const SizedBox(height: 4),
+            Align(alignment: Alignment.centerRight, child: actions),
+          ],
+        ),
+      );
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 72),
       child: Row(
         children: [
           Expanded(
-            child: MergeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      ScheduleLabels.dateTime(item.startsAt),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(item.title, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$daysLeft일 남음 · ${at.month}월 ${at.day}일에 지움',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: soon
-                            ? colorScheme.error
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+              child: text,
             ),
           ),
-          TextButton(
-            key: ValueKey('schedule-trash-restore-${item.id}'),
-            onPressed: onRestore,
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: Text('되살리기', semanticsLabel: '${item.title} 되살리기'),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextButton(
-              key: ValueKey('schedule-trash-delete-${item.id}'),
-              onPressed: onDelete,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                foregroundColor: colorScheme.error,
-              ),
-              child: Text('삭제', semanticsLabel: '${item.title} 영구 삭제'),
-            ),
-          ),
+          Padding(padding: const EdgeInsets.only(right: 8), child: actions),
         ],
       ),
     );

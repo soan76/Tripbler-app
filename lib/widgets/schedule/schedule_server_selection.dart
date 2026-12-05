@@ -7,6 +7,9 @@ import 'schedule_impact_dialog.dart';
 // 선택 상태는 서버 저장 목록이 들고, 여기에는 위 막대·고르는 줄·아래 삭제 버튼·확인창만 둔다.
 
 /// 위 막대: `닫기(X) · N개 선택 · 전체 선택`(모두 골랐으면 `선택 해제`).
+///
+/// 선택 모드 동안 보관함 화면의 앱 바 자리를 대신한다(목업 pickbar). 일반 앱 바와 다른
+/// 바탕색으로 지금 고르는 중임을 알린다.
 class ScheduleServerSelectionBar extends StatelessWidget {
   const ScheduleServerSelectionBar({
     super.key,
@@ -14,6 +17,7 @@ class ScheduleServerSelectionBar extends StatelessWidget {
     required this.allPicked,
     required this.onClose,
     required this.onToggleAll,
+    this.primary = false,
   });
 
   final int count;
@@ -21,39 +25,43 @@ class ScheduleServerSelectionBar extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback? onToggleAll;
 
+  /// 화면 맨 위(앱 바 자리)에 놓이면 true: 상태 표시줄 높이만큼 위를 채운다.
+  final bool primary;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
-      child: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('schedule-server-select-close'),
-            tooltip: '선택 취소',
-            onPressed: onClose,
-            icon: const Icon(Icons.close),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text('$count개 선택', style: theme.textTheme.titleMedium),
-            ),
-          ),
-          TextButton(
+    final colorScheme = Theme.of(context).colorScheme;
+    return AppBar(
+      primary: primary,
+      automaticallyImplyLeading: false,
+      backgroundColor: colorScheme.primaryContainer,
+      foregroundColor: colorScheme.onPrimaryContainer,
+      surfaceTintColor: colorScheme.primaryContainer,
+      leading: IconButton(
+        key: const ValueKey('schedule-server-select-close'),
+        tooltip: '선택 취소',
+        onPressed: onClose,
+        icon: const Icon(Icons.close),
+      ),
+      titleSpacing: 4,
+      title: Semantics(liveRegion: true, child: Text('$count개 선택')),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: TextButton(
             key: const ValueKey('schedule-server-select-all'),
             onPressed: onToggleAll,
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             child: Text(allPicked ? '선택 해제' : '전체 선택'),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 /// 고르는 줄: 선택 칸 · 기록 이름 · 만든 시각과 일정 수. 줄 어디를 눌러도 고르기가 바뀐다.
+/// 고른 줄은 선택 막대와 같은 바탕색으로 칸과 함께 구분한다.
 class ScheduleServerPickRow extends StatelessWidget {
   const ScheduleServerPickRow({
     super.key,
@@ -73,36 +81,49 @@ class ScheduleServerPickRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return MergeSemantics(
-      child: InkWell(
-        onTap: onToggle,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-            child: Row(
-              children: [
-                Checkbox(
-                  value: picked,
-                  onChanged: onToggle == null ? null : (_) => onToggle!(),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+      child: Material(
+        color: picked ? colorScheme.primaryContainer : colorScheme.surface,
+        child: InkWell(
+          onTap: onToggle,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: picked,
+                    onChanged: onToggle == null ? null : (_) => onToggle!(),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: picked
+                                ? colorScheme.onPrimaryContainer
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: picked
+                                ? colorScheme.onPrimaryContainer
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

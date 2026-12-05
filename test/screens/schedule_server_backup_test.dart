@@ -7,6 +7,7 @@ import 'package:tripbler/models/schedule/schedule_item.dart';
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_provider.dart';
 import 'package:tripbler/providers/schedule/schedule_server_backup_state.dart';
+import 'package:tripbler/screens/schedule_backup_detail_screen.dart';
 import 'package:tripbler/screens/schedule_backup_screen.dart';
 import 'package:tripbler/screens/schedule_screen.dart';
 import 'package:tripbler/services/schedule/schedule_payload.dart';
@@ -62,7 +63,7 @@ void main() {
 
     expect(find.text('오사카 · 3/2~3/5'), findsOneWidget);
     expect(find.text('기록'), findsOneWidget);
-    expect(find.text('일정 1개'), findsNWidgets(2));
+    expect(find.textContaining('일정 1개'), findsNWidgets(2));
     expect(server.calls, isNot(contains('fetchPayload')));
     expect(find.text('지금 백업'), findsNothing);
     expect(find.text('지금 저장'), findsNothing);
@@ -92,7 +93,7 @@ void main() {
 
     await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
-    expect(find.text('일정 1개'), findsOneWidget);
+    expect(find.textContaining('일정 1개'), findsOneWidget);
   });
 
   testWidgets('줄을 누르면 원문을 받아 고른 일정을 되살린다', (tester) async {
@@ -113,10 +114,10 @@ void main() {
     );
     await _openServerTab(tester);
 
-    await tester.tap(find.text('일정 1개'));
+    await tester.tap(find.textContaining('일정 1개'));
     await tester.pumpAndSettle();
     expect(server.calls.where((c) => c == 'fetchPayload'), hasLength(1));
-    expect(find.textContaining('서버 저장 · '), findsOneWidget);
+    expect(find.byType(ScheduleBackupDetailScreen), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('schedule-backup-restore')));
     await tester.pumpAndSettle();
 
@@ -146,7 +147,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('일정 1개'), findsOneWidget);
+    expect(find.textContaining('일정 1개'), findsOneWidget);
   });
 
   testWidgets('탭을 연 채 계정이 바뀌면 새 계정의 목록을 불러온다', (tester) async {
@@ -165,7 +166,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(server.calls.where((c) => c == 'list').length, lists + 1);
-    expect(find.text('일정 1개'), findsOneWidget);
+    expect(find.textContaining('일정 1개'), findsOneWidget);
   });
 
   testWidgets('서버 탭을 다시 열면 목록을 다시 받고, 받는 동안 이전 목록을 그대로 보인다', (tester) async {
@@ -202,14 +203,14 @@ void main() {
     await pumpScheduleScreen(tester, items: _items(), serverBackups: server);
     await _openServerTab(tester);
 
-    await tester.tap(find.text('일정 1개'));
+    await tester.tap(find.textContaining('일정 1개'));
     await tester.pumpAndSettle();
-    expect(find.text('인터넷에 연결되지 않아 내용을 받지 못했어요'), findsWidgets);
-    expect(find.textContaining('서버 저장 · '), findsNothing);
+    expect(find.textContaining('인터넷에 연결되지 않아 내용을 받지 못했어요'), findsWidgets);
+    expect(find.byType(ScheduleBackupDetailScreen), findsNothing);
 
-    await tester.tap(find.text('인터넷에 연결되지 않아 내용을 받지 못했어요').first);
+    await tester.tap(find.textContaining('인터넷에 연결되지 않아 내용을 받지 못했어요').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('서버 저장 · '), findsOneWidget);
+    expect(find.byType(ScheduleBackupDetailScreen), findsOneWidget);
   });
 
   testWidgets('서버가 읽을 수 없는 기록은 영구 오류로 보이고 다시 받지 않는다', (tester) async {
@@ -222,9 +223,9 @@ void main() {
     await pumpScheduleScreen(tester, items: _items(), serverBackups: server);
     await _openServerTab(tester);
 
-    await tester.tap(find.text('일정 1개'));
+    await tester.tap(find.textContaining('일정 1개'));
     await tester.pumpAndSettle();
-    final row = find.text('서버에서 내용을 읽을 수 없는 백업이에요');
+    final row = find.textContaining('서버에서 내용을 읽을 수 없는 백업이에요');
     expect(row, findsWidgets);
 
     await tester.tap(row.first);

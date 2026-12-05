@@ -21,7 +21,11 @@ import 'schedule_server_selection.dart';
 /// 선택 모드가 되어 여러 개를 한 번에 지운다. 선택 모드는 탭을 바꾸거나 화면을 나가면(이 위젯이
 /// 사라지면) 끝난다.
 class ScheduleServerBackupView extends ConsumerStatefulWidget {
-  const ScheduleServerBackupView({super.key});
+  const ScheduleServerBackupView({super.key, this.onPickingChanged});
+
+  /// 선택 모드 화면이 나타나거나(true) 사라질 때(false) 알린다. 보관함 화면은 선택 모드 동안
+  /// 자기 앱 바와 탭을 숨기고, 이 목록의 선택 막대가 그 자리를 대신한다(목업 pickView).
+  final ValueChanged<bool>? onPickingChanged;
 
   static const String signedOutText =
       '로그인하면 여행 일정을 서버에 기록으로 남기고\n다른 기기에서도 꺼내 쓸 수 있어요.';
@@ -120,6 +124,31 @@ class _ScheduleServerBackupViewState
   /// 고른 기록 id. null이면 선택 모드가 아니다.
   Set<String>? _picked;
 
+  /// 마지막으로 [ScheduleServerBackupView.onPickingChanged]에 알린 값.
+  bool _reportedPicking = false;
+
+  /// 선택 모드 화면을 보일 수 있는지(build의 판단과 같다).
+  bool _showsPicking(Set<String>? picked) {
+    if (picked == null) return false;
+    final server = ref.read(scheduleServerBackupProvider);
+    final loading =
+        server.status == ScheduleServerBackupStatus.loading ||
+        server.status == ScheduleServerBackupStatus.idle;
+    return !loading && server.entries.isNotEmpty;
+  }
+
+  void _reportPicking(bool picking) {
+    if (picking == _reportedPicking) return;
+    _reportedPicking = picking;
+    widget.onPickingChanged?.call(picking);
+  }
+
+  /// 선택 상태를 바꾸고, 같은 프레임에 보관함 화면의 앱 바도 바뀌게 바로 알린다.
+  void _setPicked(Set<String>? picked) {
+    setState(() => _picked = picked);
+    _reportPicking(_showsPicking(picked));
+  }
+
   /// 기록 하나를 지운다(줄마다 `삭제`). 잃는 일정 계산 없이 되돌릴 수 없다고만 알린다.
   Future<void> _deleteOne(ScheduleServerBackupEntry entry) async {
     final ok = await confirmScheduleImpact(
@@ -152,7 +181,7 @@ class _ScheduleServerBackupViewState
     final deleted = await _delete({
       for (final e in targets) e.id,
     }, done: '서버 기록 ${targets.length}개를 삭제했어요');
-    if (deleted && mounted) setState(() => _picked = null);
+    if (deleted && mounted) _setPicked(null);
   }
 
   /// [ids]를 지우고 결과를 알린다. 지웠으면 true.
@@ -171,16 +200,15 @@ class _ScheduleServerBackupViewState
     }
   }
 
-  void _startPicking(ScheduleServerBackupEntry entry) =>
-      setState(() => _picked = {entry.id});
+  void _startPicking(ScheduleServerBackupEntry entry) => _setPicked({entry.id});
 
-  void _togglePick(String id) => setState(() {
+  void _togglePick(String id) {
     final picked = {...?_picked};
     if (!picked.remove(id)) picked.add(id);
-    _picked = picked;
-  });
+    _setPicked(picked);
+  }
 
-  void _endPicking() => setState(() => _picked = null);
+  void _endPicking() => _setPicked(null);
 
   /// 줄을 열면 그 원문만 내려받고, 읽었으면 되살리기 화면을 연다.
   Future<void> _open(ScheduleServerBackupEntry entry) async {
@@ -210,7 +238,7 @@ class _ScheduleServerBackupViewState
           next != ScheduleServerBackupStatus.signedOut) {
         return;
       }
-      if (_picked != null) setState(() => _picked = null);
+      if (_picked != null) _setPicked(null);
       if (next != ScheduleServerBackupStatus.idle) return;
       Future.microtask(() {
         if (mounted) _notifier.ensureLoaded();
@@ -226,10 +254,8 @@ class _ScheduleServerBackupViewState
       final ids = {for (final e in entries) e.id};
       final kept = picked.where(ids.contains).toSet();
       if (kept.length == picked.length && entries.isNotEmpty) return;
-      setState(
-        () => _picked = entries.isEmpty || (picked.isNotEmpty && kept.isEmpty)
-            ? null
-            : kept,
+      _setPicked(
+        entries.isEmpty || (picked.isNotEmpty && kept.isEmpty) ? null : kept,
       );
     });
     final server = ref.watch(scheduleServerBackupProvider);
@@ -261,9 +287,14 @@ class _ScheduleServerBackupViewState
         server.status == ScheduleServerBackupStatus.idle;
 
     final picked = _picked;
-    if (picked != null && !loading && entries.isNotEmpty) {
-      return _buildPicking(entries, picked, idle: idle);
+    final picking = picked != null && !loading && entries.isNotEmpty;
+    if (picking != _reportedPicking) {
+      // 다시 불러오기 등으로 선택 화면을 보일 수 있는지가 바뀌면 다음 프레임에 알린다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reportPicking(_showsPicking(_picked));
+      });
     }
+    if (picking) return _buildPicking(entries, picked, idle: idle);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -314,9 +345,9 @@ class _ScheduleServerBackupViewState
               children: [
                 Divider(height: 1, color: colorScheme.outlineVariant),
                 for (final entry in entries) ...[
-                  ScheduleBackupRow(
+                  ScheduleBackupRow.record(
+                    label: ScheduleServerBackupView.labelOf(entry),
                     stamp: ScheduleLabels.dateTime(entry.summary.createdAt),
-                    tag: ScheduleServerBackupView.labelOf(entry),
                     summary: ScheduleServerBackupView.summary(entry),
                     summaryWarning:
                         entry.failure != null ||
@@ -335,7 +366,7 @@ class _ScheduleServerBackupViewState
     );
   }
 
-  /// 선택 모드: 위 막대, 고르는 줄, 아래 `삭제 (N)`. 뒤로 가기는 화면 대신 선택 모드를 닫는다.
+  /// 선택 모드: 위 막대(앱 바 자리), 고르는 줄, 아래 `삭제 (N)`. 뒤로 가기는 화면 대신 선택 모드를 닫는다.
   /// 다시 불러온 목록에 없는 id는 고른 것으로 세지 않는다.
   Widget _buildPicking(
     List<ScheduleServerBackupEntry> entries,
@@ -357,13 +388,14 @@ class _ScheduleServerBackupViewState
             count: count,
             allPicked: allPicked,
             onClose: _endPicking,
+            // 보관함 화면이 앱 바를 숨겼을 때만 상태 표시줄 자리까지 채운다.
+            primary: widget.onPickingChanged != null,
             // 삭제·다시 받기 중에는 고른 것을 바꾸지 않는다(보낸 요청과 화면이 어긋나지 않게).
             onToggleAll: idle
-                ? () => setState(() => _picked = allPicked ? <String>{} : ids)
+                ? () => _setPicked(allPicked ? <String>{} : ids)
                 : null,
           ),
           if (!idle) const LinearProgressIndicator(minHeight: 4),
-          Divider(height: 1, color: colorScheme.outlineVariant),
           Expanded(
             child: ListView.separated(
               itemCount: entries.length,

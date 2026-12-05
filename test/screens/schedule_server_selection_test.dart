@@ -186,7 +186,7 @@ void main() {
     expect(find.text('요청이 많아요. 30초 뒤 다시 시도해 주세요'), findsOneWidget);
   });
 
-  testWidgets('닫기를 누르거나 탭을 바꾸면 선택 모드를 끝낸다', (tester) async {
+  testWidgets('선택 모드는 앱 바와 탭 자리를 대신하고, 닫으면 끝난다', (tester) async {
     await pumpScheduleScreen(
       tester,
       items: _items(),
@@ -200,7 +200,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('개 선택'), findsNothing);
 
+    // 선택 모드 동안 선택 막대가 앱 바와 탭 자리를 대신한다(목업 pickView).
     await _longPress(tester, '가');
+    final tabs = find.byKey(const ValueKey('schedule-backup-location'));
+    expect(tabs, findsNothing);
+    expect(find.text(ScheduleBackupScreen.title), findsNothing);
+    await tester.tap(_close);
+    await tester.pumpAndSettle();
+    expect(tabs, findsOneWidget);
+    expect(find.text(ScheduleBackupScreen.title), findsOneWidget);
+
     await tester.tap(find.text('휴지통'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('서버 저장'));

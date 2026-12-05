@@ -99,13 +99,20 @@ class ScheduleLegacyBackupGroup extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 목업 sect: 휴지통 목록과 성격이 다른 묶음이라 굵은 띠로 나누고 제목을 둔다.
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-          child: Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: colorScheme.primary,
-            ),
+          padding: const EdgeInsets.only(top: 8),
+          child: Divider(
+            height: 8,
+            thickness: 8,
+            color: colorScheme.surfaceContainerHigh,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          child: Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.titleSmall),
           ),
         ),
         const ScheduleBackupLead(lead),

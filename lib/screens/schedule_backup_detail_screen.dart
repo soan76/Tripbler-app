@@ -93,7 +93,7 @@ class _ScheduleBackupDetailScreenState
       scheduleBackupProvider.select((s) => s.byId(widget.entryId)),
     );
     return _RestoreSource(
-      label: '기기 백업',
+      label: '예전 백업',
       savedAt: entry?.backup.savedAt,
       read: entry?.read,
       missingText: '이 백업이 없어요.',
@@ -105,7 +105,8 @@ class _ScheduleBackupDetailScreenState
       scheduleServerBackupProvider.select((s) => s.byId(widget.entryId)),
     );
     return _RestoreSource(
-      label: '서버 저장',
+      // 목록 줄과 같은 기록 이름(없으면 "기록")을 제목으로.
+      label: entry?.summary.label ?? '기록',
       savedAt: entry?.summary.createdAt,
       read: entry?.read,
       missingText: entry == null
@@ -127,13 +128,27 @@ class _ScheduleBackupDetailScreenState
     );
     final read = source.read;
     final savedAt = source.savedAt;
-    final title = savedAt == null
-        ? source.label
-        : '${source.label} · ${ScheduleLabels.dateTime(savedAt)}';
+    // 제목은 기록 이름(또는 "예전 백업"), 그 아래 작게 저장한 시각(목록 줄과 같은 위계).
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(source.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (savedAt != null)
+          Text(
+            ScheduleLabels.dateTime(savedAt),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
 
     if (read == null || read.status != ScheduleReadStatus.ok) {
       return Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(title: title),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -164,7 +179,7 @@ class _ScheduleBackupDetailScreenState
     final count = selected.length;
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: title),
       body: ListView(
         children: [
           Padding(
