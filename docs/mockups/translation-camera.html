@@ -20,6 +20,9 @@
   /* 화면 전체가 카메라 영상. 위 제목 줄·가운데 흰 촬영 틀 없음 */
   svg.scene { position:absolute; inset:0; width:100%; height:100%; }
   .brand { position:absolute; left:0; right:0; top:22px; text-align:center; color:#fff; font-size:24px; font-weight:800; letter-spacing:.01em; text-shadow:0 1px 6px rgba(0,0,0,.55); pointer-events:none; }
+  /* 상단 왼쪽 뒤로 버튼: 번역 기본 화면으로 */
+  .back { position:absolute; left:8px; top:14px; width:48px; height:48px; border-radius:50%; display:grid; place-items:center; color:#fff; filter:drop-shadow(0 1px 4px rgba(0,0,0,.7)); }
+  .back:active { background:rgba(255,255,255,.2); }
   /* 감지 언어 → 번역 언어 선택 바 */
   .lang { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:flex; align-items:center; height:48px; border-radius:24px; background:rgba(0,0,0,.5); color:#fff; font-size:14px; white-space:nowrap; overflow:hidden; }
   .lang .side { display:flex; align-items:center; gap:4px; height:100%; padding:0 10px 0 16px; }
@@ -66,6 +69,7 @@
     <table>
       <tr><th>자리</th><th>내용</th></tr>
       <tr><td>화면 전체</td><td>카메라 영상. 위 "번역" 제목 줄과 가운데 흰 촬영 틀 없음</td></tr>
+      <tr><td>위 왼쪽</td><td>뒤로 버튼. 번역 기본 화면으로 돌아감(기기 뒤로 가기도 같음)</td></tr>
       <tr><td>위 가운데</td><td>굵은 흰색 "Tripbler"</td></tr>
       <tr><td>그 아래</td><td>감지 언어 → 번역 언어 바(높이 48). 양쪽을 누르면 언어 고르기, 가운데 ⇄는 바꾸기</td></tr>
       <tr><td>하단 가운데</td><td>하단 메뉴의 현재 화면 아이콘(번역). 누르면 촬영, 위로 끌면 메뉴</td></tr>
@@ -82,6 +86,7 @@
 
 <script>
 const P = {
+  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   translate: 'M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z',
   gallery: 'M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z',
   flashOff: 'M3.27 3L2 4.27l5 5V13h3v9l3.58-6.14L17.73 20 19 18.73 3.27 3zM17 10h-4l4-8H7v2.18l8.46 8.46L17 10z',
@@ -117,6 +122,7 @@ function render() {
   const sheet = st.pick ? `<div class="scrim" data-act="close"></div><div class="sheet" role="dialog"><h4>${st.pick === 'src' ? '원문 언어' : '번역 언어'}</h4>${(st.pick === 'src' ? SRC : DST).map((l) => { const on = (st.pick === 'src' ? st.src : st.dst) === l; return `<button class="btn opt${on ? ' on' : ''}" data-act="set" data-l="${l}">${l}${on ? ic('check') : ''}</button>`; }).join('')}</div>` : '';
   $('screen').innerHTML = SCENE +
     '<div class="brand">Tripbler</div>' +
+    `<a class="btn back" data-act="back" href="translation-home.html" aria-label="뒤로">${ic('back')}</a>` +
     `<div class="lang"><button class="btn side" data-act="pick" data-k="src" aria-label="원문 언어 고르기">${srcLabel()}${ic('drop')}</button><button class="btn sw" data-act="swap" aria-label="언어 바꾸기">${ic('swap')}</button><button class="btn side" data-act="pick" data-k="dst" aria-label="번역 언어 고르기">${st.dst}${ic('drop')}</button></div>` +
     '<div class="hint">가운데 버튼을 누르면 촬영해요</div>' +
     `<button class="btn side-btn" style="left:28px" data-act="gallery" aria-label="사진 고르기">${ic('gallery')}</button>` +
@@ -129,6 +135,8 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity 
 $('screen').addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
+  // 기본 화면에서 왔으면 기기 뒤로 가기와 같게 되돌아가고, 바로 연 경우에는 링크로 간다
+  if (a === 'back' && location.hash === '#from-home') { e.preventDefault(); history.back(); }
   if (a === 'shoot') { const s = $('shot'); s.style.transition = 'none'; s.style.opacity = .85; requestAnimationFrame(() => { s.style.transition = 'opacity .25s'; s.style.opacity = 0; }); toast('촬영했어요 · 결과 화면으로 이동(목업)'); }
   if (a === 'gallery') toast('사진 고르기가 열려요(목업)');
   if (a === 'flash') { st.flash = !st.flash; render(); toast(st.flash ? '플래시 켬' : '플래시 끔'); }
