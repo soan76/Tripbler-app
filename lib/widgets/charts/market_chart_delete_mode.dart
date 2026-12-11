@@ -99,7 +99,7 @@ class _MarketChartDeleteModeState extends State<MarketChartDeleteMode>
   void didUpdateWidget(covariant MarketChartDeleteMode oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // 다른 페이지로 넘어갔거나 더 지울 수 없게 되면(마지막 한 장) 삭제 모드를 닫는다.
+    // 다른 페이지로 넘어갔거나 지울 수 없게 되면 삭제 모드를 닫는다.
     // 사용자가 취소한 것이 아니므로 초점은 돌려주지 않는다.
     if (_deleteMode &&
         (widget.onRemove == null ||

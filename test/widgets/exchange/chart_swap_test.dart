@@ -1168,6 +1168,18 @@ void main() {
     expect(await stored(), isEmpty);
   });
 
+  test('retain clears everything when every card was deleted', () async {
+    SharedPreferences.setMockInitialValues({
+      storeKey: ['crypto:OLD/KRW', 'fiat:KRW/USD'],
+    });
+    expect(
+      ChartSwapStore.retained({'fiat:KRW/USD'}, const [], emptied: true),
+      isEmpty,
+    );
+    await ChartSwapStore().retain(const [], emptied: true);
+    expect(await stored(), isEmpty);
+  });
+
   testWidgets('reused card drops the old period and ignores its late reply', (
     tester,
   ) async {

@@ -30,7 +30,7 @@ class ChartSelectionHandle {
 
   List<ChartPair> get pairs => state.pairs;
 
-  ChartPair? add() => notifier.add();
+  ChartPair? add([ChartPair? pair]) => notifier.add(pair);
 
   void remove(int index) => notifier.remove(index);
 
