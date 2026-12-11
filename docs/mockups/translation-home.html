@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripbler — 번역 기본 화면 목업</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#F3F0E9; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); font-family:"Noto Sans KR",sans-serif; color:#1C1F23; }
+  .wrap { max-width:1100px; margin:0 auto; padding:32px 24px; display:flex; gap:40px; flex-wrap:wrap; justify-content:center; }
+  svg.i { width:24px; height:24px; fill:currentColor; flex:none; display:block; }
+  .btn { font:inherit; border:0; background:none; color:inherit; cursor:pointer; padding:0; text-decoration:none; }
+
+  .phone { width:360px; max-width:100%; background:#111; border-radius:44px; padding:10px; flex:none; align-self:flex-start; }
+  .phone.small, .phone.short { width:340px; }
+  .screen { --fs:1; --nfs:1;
+    --p:#0061A4; --err:#BA1A1A; --onp:#fff; --pc:#D1E4FF; --s:#F8F9FF; --on:#191C20; --sv:#43474E; --sch:#E0E2EC; --sc:#ECEEF4; --card:#E7E8EE; --o:#73777F; --ov:#C3C7CF; --inv:#2E3135; --oninv:#EFF0F7;
+    --menu:rgba(248,249,255,.72); --menu-line:rgba(0,97,164,.22);
+    position:relative; height:740px; --kb:240px; border-radius:34px; overflow:hidden; overflow:clip; background:var(--s); color:var(--on); user-select:none; -webkit-user-select:none; }
+  .phone.small .screen { height:640px; }
+  .phone.short .screen { height:480px; --kb:200px; }
+  .screen.dark { --p:#9ECAFF; --err:#FFB4AB; --onp:#003258; --pc:#00497D; --s:#111418; --on:#E1E2E8; --sv:#C3C7CF; --sch:#32353A; --sc:#1D2024; --card:#282A2F; --o:#8D9199; --ov:#43474E; --inv:#E1E2E8; --oninv:#2E3135;
+    --menu:rgba(17,20,24,.6); --menu-line:rgba(158,202,255,.22); }
+  .screen :focus-visible { outline:2px solid var(--p); outline-offset:2px; }
+
+  /* 상단 바: AppTopBar와 같은 높이 56, 왼쪽 메뉴, 가운데 제목 22 굵게 */
+  .bar { position:relative; height:56px; display:flex; align-items:center; justify-content:center; }
+  .bar h2 { margin:0; font-size:min(calc(22px * var(--fs)), 36px); font-weight:700; line-height:1.2; }
+  .bar .btn { position:absolute; left:8px; top:4px; width:48px; height:48px; display:grid; place-items:center; border-radius:50%; }
+  .bar .btn svg.i { width:28px; height:28px; }
+  .bar .btn:active, .swap:active { background:var(--pc); }
+
+  .other { position:absolute; inset:56px 0 0; display:grid; place-items:center; padding:0 24px 90px; text-align:center; color:var(--sv); font-size:calc(14px * var(--fs)); }
+  .home { position:absolute; inset:56px 0 0; padding-bottom:154px; display:flex; flex-direction:column; transition:padding-bottom .25s ease-out; }
+  .home[hidden], .other[hidden] { display:none; }
+
+  /* 언어 선택: 양쪽 같은 폭, 가운데 교환 버튼은 제자리에서 돈다 */
+  .langs { margin:8px 16px 0; display:grid; grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr); align-items:end; }
+  .lang, .swap { grid-row:1; height:48px; }
+  .lang { container-type:inline-size; min-width:0; will-change:transform; }
+  .lang.at-src { grid-column:1; } .lang.at-dst { grid-column:3; }
+  .lang .btn { width:100%; height:48px; display:flex; align-items:center; justify-content:center; font-size:min(calc(16px * var(--fs)), 17cqw); font-weight:500; white-space:nowrap; border-radius:4px; transition:opacity .16s; }
+  .lang .btn:active { opacity:.55; }
+  .lang svg.i { width:22px; height:22px; }
+  .swap { grid-column:2; width:48px; display:grid; place-items:center; color:var(--p); border-radius:50%; position:relative; z-index:1; }
+  .swap:disabled { color:var(--on); opacity:.38; cursor:default; background:none; }
+
+  /* 입력 카드: 언어 줄과 하단 조작 사이를 채운다. 색은 surfaceContainerHigh(라이트 연회색, 다크 짙은 회색) */
+  .card { flex:1; min-height:0; margin:12px 16px 0; background:var(--card); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .card:has(textarea:focus) { outline:2px solid var(--p); outline-offset:-2px; }
+  .screen .card textarea { display:block; width:100%; min-height:100%; padding:16px; overflow:hidden; border:0; outline:0; resize:none; background:none; color:var(--on); font:inherit; font-size:calc(18px * var(--fs)); line-height:1.5; user-select:text; -webkit-user-select:text; }
+  .screen .scroll.has-result textarea { min-height:50%; }
+  .result { margin:0 16px; padding:16px 0; border-top:1px solid var(--ov); font-size:calc(18px * var(--fs)); line-height:1.5; color:var(--p); overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+  .result.wait { color:var(--sv); }
+  .result[hidden] { display:none; }
+  .result .used { margin-top:8px; font-size:calc(12px * var(--fs)); color:var(--sv); }
+  .card textarea::placeholder { color:var(--sv); opacity:1; }
+
+  /* 하단 오른쪽 조작: 줄 전체가 하단 메뉴 원(위 끝 86)보다 위(94)에서 시작한다 */
+  .controls { position:absolute; right:16px; left:16px; bottom:94px; display:flex; flex-direction:column; align-items:flex-end; gap:8px; pointer-events:none; }
+  .controls > * { pointer-events:auto; }
+  /* 입력 카드 안 오른쪽 아래. 글은 이 줄 위까지만 스크롤된다 */
+  .rounds { display:flex; justify-content:flex-end; gap:12px; padding:8px 12px 12px; flex:none; }
+  /* 모델 선택: 카메라 버튼 왼쪽 빈자리. 목록은 버튼 위로 펼친다 */
+  .rounds { align-items:center; }
+  .model { margin-right:auto; min-width:0; height:48px; padding:0 6px 0 12px; display:flex; align-items:center; gap:6px; border-radius:24px; background:var(--s); font-size:min(calc(14px * var(--fs)), 17px); font-weight:500; }
+  .model span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mark { width:20px; height:20px; flex:none; fill:currentColor; display:block; }
+  .model svg.i { width:20px; height:20px; margin-left:-4px; transition:transform .15s; }
+  .model[aria-expanded="true"] svg.i { transform:rotate(180deg); }
+  .model:active:not(:disabled) { background:var(--pc); }
+  .model:disabled { padding-right:14px; color:var(--sv); background:none; border:1px solid var(--ov); cursor:default; }
+  .model:disabled svg.i { display:none; }
+  .models { position:absolute; z-index:3; min-width:160px; max-width:calc(100% - 56px); padding:4px 0; overflow-y:auto; background:var(--s); border:1px solid var(--ov); border-radius:7px; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+  .models[hidden] { display:none; }
+  .models .btn { display:flex; align-items:center; gap:8px; width:100%; min-height:48px; padding:4px 12px; font-size:min(calc(14px * var(--fs)), 24px); text-align:left; }
+  .models .btn[aria-checked="true"] { color:var(--p); font-weight:700; }
+  .models .btn span { flex:1; }
+  .models .btn:active { background:var(--pc); }
+  .models .btn:focus-visible { outline-offset:-2px; }
+  /* 목록 대신 보이는 상태 안내(불러오는 중·빈 목록·실패). 누를 수 없다 */
+  .models .note { display:flex; align-items:center; gap:8px; min-height:48px; padding:4px 12px; font-size:min(calc(14px * var(--fs)), 24px); }
+  .models svg.i { width:20px; height:20px; flex:none; }
+  .models .note.fail svg { fill:var(--err); }
+  .spin { flex:none; width:20px; height:20px; border:2px solid var(--ov); border-top-color:var(--p); border-radius:50%; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .round { flex:none; width:56px; height:56px; border-radius:50%; display:grid; place-items:center; background:var(--s); color:var(--on); transition:transform .12s ease-out, background .12s; touch-action:manipulation; }
+  .round.camera { background:var(--p); color:var(--onp); }
+  .round:active, .round.pressed { transform:scale(.92); }
+  .round.voice:active, .round.voice.pressed { background:var(--pc); }
+  .off { display:flex; align-items:center; gap:12px; min-height:48px; max-width:100%; font-size:calc(14px * var(--fs)); line-height:1.2; text-align:right; }
+  .off .track { width:52px; height:32px; border-radius:16px; border:2px solid var(--o); background:var(--sch); position:relative; flex:none; transition:background .15s, border-color .15s; }
+  .off .track::after { content:""; position:absolute; left:6px; top:6px; width:16px; height:16px; border-radius:50%; background:var(--o); transition:transform .15s, background .15s; }
+  .off[aria-checked="true"] .track { background:var(--p); border-color:var(--p); }
+  .off[aria-checked="true"] .track::after { background:var(--onp); transform:translateX(20px) scale(1.5); }
+
+  .toast { position:absolute; left:16px; right:16px; bottom:238px; margin:auto; width:fit-content; max-width:calc(100% - 32px); background:var(--inv); color:var(--oninv); font-size:calc(14px * var(--fs)); line-height:1.4; padding:10px 16px; border-radius:4px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:6; }
+
+  /* 키보드(모형): 카드 위 끝은 그대로 두고 아래 끝만 키보드 위 8까지 올린다. 닫히면 원래 높이로 돌아간다 */
+  .kb { position:absolute; left:0; right:0; bottom:0; height:var(--kb); z-index:5; display:flex; flex-direction:column; gap:6px; padding:0 4px 8px; background:var(--sch); transform:translateY(100%); visibility:hidden; transition:transform .25s ease-out, visibility .25s; }
+  .kb .hide { align-self:flex-end; width:48px; height:48px; flex:none; display:grid; place-items:center; color:var(--sv); border-radius:50%; }
+  .kb .row { flex:1; min-height:0; display:flex; justify-content:center; gap:4px; }
+  .kb .row span { flex:1; max-width:32px; display:grid; place-items:center; border-radius:4px; background:var(--s); font-size:15px; }
+  .kb .row .wide { max-width:none; flex:3; }
+  .screen.kb-on .kb { transform:none; visibility:visible; }
+  .screen.kb-on .home { padding-bottom:calc(var(--kb) + 8px); }
+  .screen.kb-on .controls, .screen.kb-on .nav, .phone.short .kb-on .rounds { display:none; }
+  .screen.kb-on .toast { bottom:calc(var(--kb) + 92px); }
+
+  /* 하단 이동 메뉴(앱 BottomTabBar 치수: 점 10, 바깥 원 74, 안쪽 55) */
+  .nav { position:absolute; inset:0; pointer-events:none; z-index:4; overflow:hidden; border-radius:34px; }
+  .nav > * { position:absolute; }
+  .nav .bg { border-radius:50%; background:var(--menu); border:1px solid var(--menu-line); }
+  .nav .bg.dot { background:var(--sv); border:0; opacity:.6; }
+  .nav .hit { left:50%; transform:translateX(-50%); border-radius:50%; pointer-events:auto; touch-action:none; }
+  .nav .inner { left:50%; bottom:21.5px; width:55px; height:55px; margin-left:-27.5px; border-radius:50%; background:var(--p); color:var(--onp); display:grid; place-items:center; box-shadow:0 1px 4px rgba(0,0,0,.24); }
+  .nav .inner svg.i { width:22px; height:22px; }
+  .nav .fan { left:50%; border-radius:50%; background:var(--sch); color:var(--sv); border:1px solid var(--menu-line); display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:calc(12px * var(--nfs)); font-weight:500; line-height:1.3; touch-action:none; }
+  .nav .fan.cur { background:var(--p); color:var(--onp); }
+
+  .scrim { position:absolute; inset:0; background:rgba(0,0,0,.4); z-index:7; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; z-index:8; background:var(--s); color:var(--on); border-radius:4px 4px 0 0; padding:8px 0 16px; max-height:80%; overflow-y:auto; }
+  .sheet h3 { margin:8px 24px; font-size:calc(16px * var(--fs)); }
+  .sheet .opt { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; padding:4px 24px; font-size:calc(16px * var(--fs)); text-align:left; border-top:1px solid var(--ov); }
+  .sheet .opt.on { color:var(--p); font-weight:700; }
+  .sheet :focus-visible { outline-offset:-2px; }
+
+  .panel { width:380px; max-width:100%; font-size:14px; line-height:1.6; }
+  .panel h1 { font-size:24px; margin:0 0 8px; }
+  .panel p { color:#4A4F57; margin:0 0 12px; }
+  .panel table { border-collapse:collapse; width:100%; font-size:13px; margin:8px 0 12px; }
+  .panel td, .panel th { border:1px solid #D5D2CA; padding:6px 8px; text-align:left; vertical-align:top; }
+  .panel th { background:#ECE8DF; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  .ctl label { font-size:13px; padding:6px 10px; border:1px solid #9aa; border-radius:4px; background:#fff; }
+  .ctl select { font:inherit; border:0; background:none; }
+  .panel ul { padding-left:18px; color:#4A4F57; }
+
+  @media (max-width:480px) { .wrap { padding:16px 10px; } }
+  .screen.rm *, .screen.rm *::after { transition:none !important; animation:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone" id="phone"><div class="screen" id="screen">
+    <div id="main">
+      <div class="bar"><button class="btn" id="menu" aria-label="내 정보"></button><h2 id="title">번역</h2></div>
+
+      <div class="home" id="home">
+        <div class="langs" id="langs">
+          <div class="lang at-src"><button class="btn"></button></div>
+          <button class="btn swap" id="swap" aria-label="언어 바꾸기"></button>
+          <div class="lang at-dst"><button class="btn"></button></div>
+        </div>
+        <div class="card"><div class="scroll"><textarea id="input" aria-label="번역할 내용" placeholder="번역할 내용을 입력하세요"></textarea><div class="result" id="result" aria-live="polite" hidden></div></div>
+          <div class="rounds" id="rounds">
+            <button class="btn model" id="model" aria-haspopup="menu" aria-expanded="false"></button>
+            <a class="btn round camera" id="camera" href="translation-camera.html#from-home" aria-label="카메라 번역"></a>
+            <button class="btn round voice" id="voice" aria-label="음성 번역"></button>
+          </div>
+        </div>
+        <div class="controls" id="controls">
+          <button class="btn off" id="off" role="switch" aria-checked="false"><span>오프라인 번역</span><span class="track"></span></button>
+        </div>
+      </div>
+      <div class="models" id="models" role="menu" aria-label="번역 모델" hidden></div>
+      <div class="other" id="other" hidden></div>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="하단 이동 메뉴"></nav>
+    <div class="kb" id="kb"><button class="btn hide" id="kbHide" aria-label="키보드 닫기"></button></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div id="sheet"></div>
+  </div></div>
+
+  <div class="panel">
+    <h1>번역 기본 화면</h1>
+    <p>하단 메뉴에서 번역을 고르면 가장 먼저 보이는 화면입니다. 설명은 <code>translation-home.md</code>, 하단 메뉴 규칙은 <code>bottom-nav.md</code>에 있습니다.</p>
+    <table>
+      <tr><th>눌러 볼 곳</th><th>동작</th></tr>
+      <tr><td>언어 이름</td><td>언어 고르기</td></tr>
+      <tr><td>⇄</td><td>두 언어가 자리를 바꾸고 아이콘이 180도 회전</td></tr>
+      <tr><td>입력 카드</td><td>글을 입력하고 0.8초 멈추면 구분선 아래에 자동 번역(결과는 예시 문구, 길면 카드 안에서 스크롤). 누르면 키보드 모형이 올라와 카드 아래쪽이 줄고, 키보드 닫기나 카드 밖 빈 곳을 누르면 복구</td></tr>
+      <tr><td>모델 선택</td><td>카메라 버튼 왼쪽. 누르면 위로 목록이 펼쳐짐. 목록은 서버가 준 모델이고 첫 모델이 기본값. 아래 "서버 모델 목록"에서 응답을 바꿔 볼 수 있음. 번역하면 결과 아래에 실제로 쓴 모델이 보임. 오프라인 번역을 켜면 "기기 번역"으로 고정</td></tr>
+      <tr><td>카메라 버튼</td><td>기존 카메라 목업으로 이동. 왼쪽 위 뒤로 버튼이나 뒤로 가기로 돌아옴</td></tr>
+      <tr><td>음성 버튼</td><td>눌림 효과와 준비 중 안내</td></tr>
+      <tr><td>오프라인 번역</td><td>켜기·끄기</td></tr>
+      <tr><td>하단 점</td><td>누르면 커지고, 커진 원을 위로 끌면 메뉴가 펼쳐짐. 4초 뒤나 바깥을 누르면 다시 점</td></tr>
+    </table>
+    <div class="ctl">
+      <label>화면 <select id="size"><option value="">340 × 740</option><option value="small">320 × 640</option><option value="short">320 × 480</option></select></label>
+      <label>글자 <select id="font"><option>1</option><option>1.3</option><option>2</option></select></label>
+      <label>서버 모델 목록 <select id="server"><option value="ok">정상</option><option value="added">모델 추가(모르는 제공자)</option><option value="one">모델이 줄어듦</option><option value="empty">빈 목록</option><option value="loading">불러오는 중</option><option value="fail">첫 조회 실패</option><option value="refail">다시 조회 실패(이전 목록 유지)</option></select></label>
+      <label><input type="checkbox" id="dark"> 다크 모드</label>
+      <label><input type="checkbox" id="rm"> 애니메이션 줄이기</label>
+    </div>
+    <ul>
+      <li>키보드는 모양만 있습니다. 글은 PC 키보드로 입력합니다.</li>
+      <li>서버에 연결하지 않습니다. 모델 이름과 목록은 서버 응답의 예시입니다.</li>
+      <li>실제 번역·음성 인식·언어팩은 동작하지 않습니다.</li>
+      <li>고른 언어와 스위치 상태는 카메라 목업으로 전달되지 않습니다.</li>
+      <li>키보드: 점에서 Enter, 커진 원에서 위쪽 화살표로 메뉴 열기, Esc로 닫기.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const P = {
+  refresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
+  error: 'M11 15h2v2h-2zm0-8h2v6h-2zm1-5C6.47 2 2 6.5 2 12s4.47 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z',
+  menu: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
+  swap: 'M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
+  drop: 'M7 10l5 5 5-5z',
+  check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  camera: 'M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z',
+  mic: 'M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
+  translate: 'M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z',
+  money: 'M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z',
+  map: 'M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z',
+  event: 'M17 10H7v2h10v-2zm2-7h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zm-5-5H7v2h7v-2z',
+  bag: 'M18 6h-2c0-2.21-1.79-4-4-4S8 3.79 8 6H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-8 4c0 .55-.45 1-1 1s-1-.45-1-1V8h2v2zm2-6c1.1 0 2 .9 2 2h-4c0-1.1.9-2 2-2zm4 6c0 .55-.45 1-1 1s-1-.45-1-1V8h2v2z',
+  kbHide: 'M20 3H4c-1.1 0-1.99.9-1.99 2L2 15c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 3h2v2h-2V6zm0 3h2v2h-2V9zM8 6h2v2H8V6zm0 3h2v2H8V9zm-1 2H5V9h2v2zm0-3H5V6h2v2zm9 7H8v-2h8v2zm0-4h-2V9h2v2zm0-3h-2V6h2v2zm3 3h-2V9h2v2zm0-3h-2V6h2v2zm-7 15l4-4H8l4 4z',
+  ai: 'M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z',
+};
+const ic = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+// 교환 모션을 확인하는 목업이라 기기 설정 대신 보기 설정의 체크로 정한다. 앱은 기기 설정을 따른다.
+const reduced = () => $('rm').checked;
+const scr = $('screen');
+
+$('menu').innerHTML = ic('menu'); $('swap').innerHTML = ic('swap');
+$('camera').innerHTML = ic('camera'); $('voice').innerHTML = ic('mic');
+
+let toastTimer;
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 1800); }
+
+/* ---------- 언어 ---------- */
+const LANGS = ['자동 감지', '한국어', '영어', '일본어', '중국어']; // 앱 TranslationState.languages와 같은 목록
+const st = { src: '영어', dst: '한국어', pick: null };
+const langEls = [...document.querySelectorAll('.lang')];
+const atSrc = () => langEls.find((e) => e.classList.contains('at-src'));
+const atDst = () => langEls.find((e) => e.classList.contains('at-dst'));
+
+function renderLangs() {
+  [[atSrc(), '원문', st.src, 'src'], [atDst(), '번역', st.dst, 'dst']].forEach(([el, cap, name, k]) => {
+    const b = el.firstElementChild;
+    b.innerHTML = name + ic('drop'); b.dataset.k = k;
+    b.setAttribute('aria-label', `${cap} 언어: ${name}`);
+  });
+  $('swap').disabled = st.src === '자동 감지';
+}
+
+// 300ms easeInOutCubic. 두 언어는 6px씩 위아래로 비켜 지나가고(SwapPairLayout), 아이콘은 0°↔180°로 돈다.
+const ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+let turned = false, angle = 0, swapFrame;
+function swapLangs() {
+  if (st.src === '자동 감지') return;
+  cancelAnimationFrame(swapFrame);
+  const els = [atSrc(), atDst()], pos = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top]; };
+  const from = els.map(pos);                         // 움직이던 중이면 그 자리에서 이어진다
+  els.forEach((e) => { e.style.transform = ''; e.classList.toggle('at-src'); e.classList.toggle('at-dst'); });
+  $('langs').insertBefore(atSrc(), $('swap'));       // 초점·낭독 순서도 보이는 순서로
+  $('swap').after(atDst());
+  [st.src, st.dst] = [st.dst, st.src];
+  renderLangs(); queueTranslate(0);
+  const to = els.map(pos), a0 = angle, icon = $('swap').firstElementChild;
+  turned = !turned;
+  const a1 = turned ? 180 : 0, start = performance.now();
+  const frame = (now) => {
+    const t = reduced() ? 1 : clamp((now - start) / 300), e = ease(t);
+    els.forEach((el, i) => {
+      const lift = Math.sin(Math.PI * e) * 6 * (i ? 1 : -1);
+      el.style.transform = t < 1 ? `translate(${(from[i][0] - to[i][0]) * (1 - e)}px, ${(from[i][1] - to[i][1]) * (1 - e) + lift}px)` : '';
+    });
+    angle = lerp(a0, a1, e); icon.style.transform = `rotate(${angle}deg)`;
+    if (t < 1) swapFrame = requestAnimationFrame(frame);
+  };
+  frame(start);
+}
+$('swap').onclick = swapLangs;
+langEls.forEach((el) => el.firstElementChild.addEventListener('click', (e) => openSheet(e.currentTarget.dataset.k)));
+
+function openSheet(k) {
+  setKb(false);
+  st.pick = k;
+  const now = st[k], title = k === 'src' ? '원문 언어' : '번역 언어';
+  $('sheet').innerHTML = `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><h3>${title}</h3>` +
+    LANGS.filter((l) => k === 'src' || l !== '자동 감지').map((l) => `<button class="btn opt${l === now ? ' on' : ''}" data-l="${l}"${l === now ? ' aria-current="true"' : ''}>${l}${l === now ? ic('check') : ''}</button>`).join('') + '</div>';
+  $('main').inert = true; $('nav').inert = true;
+  $('sheet').querySelector('.on').focus();
+}
+function closeSheet() {
+  const k = st.pick; st.pick = null;
+  $('sheet').innerHTML = ''; $('main').inert = false; $('nav').inert = false;
+  (k === 'src' ? atSrc() : atDst()).firstElementChild.focus();
+}
+$('sheet').addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) return closeSheet();
+  const o = e.target.closest('[data-l]'); if (!o) return;
+  const k = st.pick, other = k === 'src' ? 'dst' : 'src', l = o.dataset.l, prev = st[k];
+  if (l !== prev) {
+    st[k] = l;
+    // 반대쪽과 같은 언어를 고르면 두 언어를 맞바꾼다. 자동 감지는 번역 언어가 될 수 없다.
+    if (st[other] === l) st[other] = prev !== '자동 감지' ? prev : (l === '한국어' ? '영어' : '한국어');
+    renderLangs(); queueTranslate(0);
+  }
+  closeSheet();
+});
+
+/* ---------- 입력 카드: 0.8초 멈추면 자동 번역(결과는 예시 문구) ---------- */
+let typeTimer, reqId = 0;
+function fitInput() { const t = $('input'), box = t.parentElement, top = box.scrollTop; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; box.scrollTop = top; }
+function showResult(text, wait, used) {
+  const r = $('result');
+  r.hidden = !text; r.textContent = text; r.classList.toggle('wait', !!wait);
+  if (used) { const u = document.createElement('div'); u.className = 'used'; u.textContent = `번역 모델: ${used}`; r.append(u); }
+  r.parentElement.classList.toggle('has-result', !!text);
+  fitInput();
+}
+function queueTranslate(delay = 800) {
+  clearTimeout(typeTimer);
+  const id = ++reqId;                              // 기다리던 이전 번역은 늦게 끝나도 쓰지 않는다
+  if (!$('input').value.trim()) { showResult(''); return; }
+  fitInput();
+  typeTimer = setTimeout(() => {
+    showResult('번역하는 중', true);
+    setTimeout(() => { if (id === reqId) showResult(Array(Math.ceil($('input').value.trim().length / 40)).fill(`${st.dst} 번역이 여기에 보여요(예시)`).join(' '), false, usedModel()); }, 500);
+  }, delay);
+}
+$('input').addEventListener('input', () => queueTranslate());
+
+/* ---------- 키보드(모형): 카드 위 끝은 그대로, 아래 끝만 움직인다 ---------- */
+$('kbHide').innerHTML = ic('kbHide');
+$('kb').insertAdjacentHTML('beforeend', ['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'].map((r) => `<div class="row" aria-hidden="true">${[...r].map((k) => `<span>${k}</span>`).join('')}</div>`).join('') + '<div class="row" aria-hidden="true"><span>!#1</span><span class="wide"></span><span>↵</span></div>');
+const kbOn = () => scr.classList.contains('kb-on');
+function setKb(on) {
+  if (on === kbOn()) return;
+  closeModels(); scr.classList.toggle('kb-on', on);
+  if (!on) $('input').blur();
+  setTimeout(settleInput, reduced() ? 0 : 270);       // 카드 움직임(250ms)이 끝난 뒤
+}
+$('input').addEventListener('focus', () => setKb(true));
+$('kb').addEventListener('pointerdown', (e) => e.preventDefault());   // 모형을 눌러도 입력 초점을 잃지 않는다
+$('kbHide').onclick = () => setKb(false);
+scr.addEventListener('pointerdown', (e) => { if (kbOn() && !e.target.closest('.card, .langs, .models, .kb')) setKb(false); });
+// 카드 높이가 바뀌면 글 높이를 다시 맞추고, 글 끝을 쓰던 중이면 끝이 보이게 한다.
+function settleInput() {
+  fitInput();
+  const t = $('input'), box = t.parentElement;
+  if (kbOn() && document.activeElement === t && t.selectionEnd === t.value.length) box.scrollTop = Math.max(box.scrollTop, t.offsetTop - box.offsetTop + t.offsetHeight - box.clientHeight);
+}
+
+/* ---------- 모델 선택: 오프라인이면 기기 번역으로 고정 ---------- */
+// 서버 응답(GET /api/v1/translation/models)의 예시. 앱과 목업 모두 모델 이름·ID를 정해 두지 않고 응답대로 그린다.
+const OK = [
+  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash-Lite', provider: 'gemini' },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna', provider: 'gpt' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', provider: 'claude' },
+];
+const SERVER = { ok: OK, added: [...OK, { id: 'new-model', name: '새 모델(예시)', provider: 'new' }], one: OK.slice(0, 1), empty: [] };   // 없는 값은 실패
+let model = null;                                  // 고른 모델 ID. 목록을 받기 전이거나 목록이 없으면 null
+let models = null, loading = false, loadId = 0;    // models: 마지막으로 받은 목록. 아직 못 받았으면 null
+const isOff = () => $('off').getAttribute('aria-checked') === 'true';
+// 번역 응답의 usedModel 흉내. 고른 모델이 없으면 서버가 정하며, 예시로 Google 번역을 보인다.
+function usedModel() {
+  if (isOff()) return '';
+  return models?.find((m) => m.id === model)?.name ?? 'Google 번역';
+}
+function loadModels() {
+  const id = ++loadId;
+  loading = true; refreshModels();
+  if ($('server').value === 'loading') return;
+  setTimeout(() => {
+    if (id !== loadId) return;
+    loading = false;
+    const got = SERVER[$('server').value];
+    if (got) models = got; else if (!models?.length) models = null;
+    // 고른 모델이 새 목록에 없으면 첫 모델로 바꾸고 다시 번역한다.
+    if (got && !got.some((m) => m.id === model)) { model = got[0]?.id ?? null; queueTranslate(0); }
+    refreshModels();
+  }, 1000);
+}
+// 목업용 마크. 앱은 각 회사의 공식 파일을 쓴다. 색이 없으면 글자색을 따른다.
+const MARKS = {
+  gemini: ['M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81', '#3186FF'],
+  gpt: ['M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z'],
+  claude: ['m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z', '#D97757'],
+  device: ['M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z'],
+};
+// 모르는 제공자와 고른 모델이 없을 때는 공통 아이콘을 쓴다.
+const mark = (p, name) => { const [d, color] = MARKS[p] ?? [P.ai]; return `<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="${color ?? (p === 'gpt' ? 'var(--on)' : 'currentColor')}"/></svg><span>${name}</span>`; };
+function renderModel() {
+  const sel = models?.find((m) => m.id === model), name = isOff() ? '기기 번역' : sel?.name ?? '모델 선택';
+  $('model').innerHTML = mark(isOff() ? 'device' : sel?.provider, name) + ic('drop');
+  $('model').disabled = isOff();
+  $('model').setAttribute('aria-label', `번역 모델: ${name}`);
+}
+function renderItems() {
+  const item = (id, p, name) => `<button class="btn" role="menuitemradio" tabindex="-1" aria-checked="${id === model}" data-m="${id}">${mark(p, name)}${id === model ? ic('check') : ''}</button>`;
+  const note = (icon, text, cls = '') => `<div class="note ${cls}" role="status">${icon}<span>${text}</span></div>`;
+  const reload = `<button class="btn" role="menuitem" tabindex="-1" data-reload>${ic('refresh')}<span>다시 불러오기</span></button>`;
+  $('models').innerHTML =
+    models?.length ? models.map((m) => item(m.id, m.provider, m.name)).join('')   // 다시 받는 중이거나 실패해도 이전 목록을 보인다
+    : loading ? note('<span class="spin"></span>', '모델 불러오는 중')
+    : models ? note(ic('info'), '고를 수 있는 모델 없음') + reload
+    : note(ic('error'), '모델을 불러오지 못함', 'fail') + reload;
+}
+/** 목록 상태가 바뀌면 버튼과 펼쳐진 목록을 다시 그린다. */
+function refreshModels() {
+  renderModel();
+  if ($('models').hidden) return;
+  const focused = $('models').contains(document.activeElement);
+  renderItems();
+  if (focused) focusModels();
+}
+function openModels() {
+  const b = $('model').getBoundingClientRect(), s = scr.getBoundingClientRect(), m = $('models');
+  renderItems();
+  Object.assign(m.style, { left: b.left - s.left + 'px', bottom: s.bottom - b.top + 6 + 'px', maxHeight: b.top - s.top - 14 + 'px' });
+  m.hidden = false; $('model').setAttribute('aria-expanded', true);
+  focusModels();
+}
+// 고른 모델, 없으면 첫 버튼. 불러오는 중이라 버튼이 없으면 모델 선택 버튼에 둔다.
+function focusModels() { ($('models').querySelector('[aria-checked="true"]') ?? $('models').querySelector('button') ?? $('model')).focus(); }
+function closeModels(refocus) {
+  if ($('models').hidden) return;
+  $('models').hidden = true; $('model').setAttribute('aria-expanded', false);
+  if (refocus) $('model').focus();
+}
+$('model').onclick = () => ($('models').hidden ? openModels() : closeModels(true));
+$('models').addEventListener('click', (e) => {
+  if (e.target.closest('[data-reload]')) { loadModels(); return; }   // 펼친 채로 다시 받는다
+  const o = e.target.closest('[data-m]'); if (!o) return;
+  const next = o.dataset.m, changed = next !== model;
+  model = next; closeModels(); renderModel(); $('model').focus();
+  if (changed) queueTranslate(0);
+});
+$('models').addEventListener('keydown', (e) => {
+  const all = [...$('models').querySelectorAll('button')], i = all.indexOf(document.activeElement);
+  const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
+  if (e.key === 'Tab') closeModels(true);
+});
+// 목록 밖을 누르면 닫는다. 누른 곳의 동작은 그대로 이어진다.
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#models, #model')) closeModels(); }, true);
+
+/* ---------- 버튼 ---------- */
+$('off').onclick = () => { const on = $('off').getAttribute('aria-checked') !== 'true'; $('off').setAttribute('aria-checked', on); closeModels(); renderModel(); queueTranslate(0); };
+$('voice').onclick = () => { const v = $('voice'); v.classList.add('pressed'); setTimeout(() => v.classList.remove('pressed'), 150); toast('음성 번역은 준비 중이에요'); };
+$('menu').onclick = () => toast('내 정보 화면이 열려요(목업)');
+
+/* ---------- 하단 이동 메뉴: 점 → 현재 화면 버튼 → 부채꼴 ---------- */
+const TABS = [
+  { i: 0, name: '환율', title: '환율', icon: 'money', pos: [-93, 72], size: 64 },
+  { i: 1, name: '지도', title: '맵', icon: 'map', pos: [0, 122], size: 64 },
+  { i: 2, name: '번역', title: '번역', icon: 'translate', pos: [93, 72], size: 64 },
+  { i: 3, name: '일정', title: '일정', icon: 'event', pos: [93, 172], size: 64, extra: true },
+  { i: 4, name: '면세', title: '면세', icon: 'bag', pos: [-93, 172], size: 64, extra: true },
+  { i: -1, name: 'AI', title: 'AI', icon: 'ai', pos: [0, 42], size: 76 },
+];
+const nav = $('nav');
+nav.innerHTML = '<div class="bg" id="bg"></div><div class="inner" id="inner"></div><button class="btn hit" id="hit"></button>' +
+  TABS.map((t) => `<button class="btn fan" data-i="${t.i}">${ic(t.icon)}${t.name}</button>`).join('');
+const fanEls = [...nav.querySelectorAll('.fan')], hit = $('hit');
+let mode = 'dot', tab = 2, c = 0, p = 0, navFrame, idle;   // c: 점→원, p: 원→부채꼴
+
+function renderNav() {
+  const w = scr.clientWidth, h = scr.clientHeight, s = Math.min(1, w / 320);
+  const cy = lerp(31, 49, c), eased = p * p * (3 - 2 * p);
+  const r = lerp(lerp(5, 37, c), Math.hypot(w / 2, h - cy) + 2, eased);
+  const bg = $('bg');
+  bg.className = 'bg' + (c === 0 ? ' dot' : '');
+  Object.assign(bg.style, { left: w / 2 - r + 'px', bottom: cy - r + 'px', width: r * 2 + 'px', height: r * 2 + 'px', pointerEvents: p > 0 ? 'auto' : 'none' });
+  const a = clamp((c - .6) / .4);
+  Object.assign($('inner').style, { opacity: a * (1 - clamp(p / .4)), transform: `scale(${lerp(.6, 1, a)})` });
+  const dot = mode === 'dot';
+  Object.assign(hit.style, { width: (dot ? 48 : 74) + 'px', height: (dot ? 48 : 74) + 'px', bottom: (dot ? 7 : 12) + 'px', visibility: p > .9 ? 'hidden' : 'visible' });
+  const cur = TABS.find((t) => t.i === tab);
+  hit.setAttribute('aria-label', dot ? '메뉴 열기' : `현재 화면: ${cur.name}. 위로 끌어 메뉴 열기`);
+  TABS.forEach((t, k) => {
+    const el = fanEls[k], d = t.size;
+    Object.assign(el.style, {
+      width: d + 'px', height: d + 'px', bottom: lerp(49, t.pos[1], p) - d / 2 + 'px',
+      transform: `translateX(calc(-50% + ${t.pos[0] * s * p}px)) scale(${lerp(.6, 1, p)})`,
+      opacity: t.extra ? clamp((p - .3) / .7) : clamp((p - .15) / .85),
+      visibility: p > 0 ? 'visible' : 'hidden', pointerEvents: p > .9 ? 'auto' : 'none',
+    });
+    el.classList.toggle('cur', t.i === tab);
+    if (t.i === tab) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  });
+  // 펼치는 동안 화면 조작은 흐려지고 눌리지 않는다
+  $('controls').style.opacity = $('rounds').style.opacity = 1 - clamp(p); $('main').inert = p > 0 || st.pick !== null;
+}
+
+function animate(key, to, done) {
+  cancelAnimationFrame(navFrame);
+  let x = key === 'p' ? p : c, v = 0, last = performance.now();
+  const set = (n) => { if (key === 'p') p = clamp(n); else c = clamp(n); renderNav(); };
+  if (reduced()) { set(to); done && done(); return; }
+  const step = (now) => {
+    const dt = Math.min(.032, (now - last) / 1000); last = now;
+    v += (-500 * (x - to) - 2 * .9 * Math.sqrt(500) * v) * dt; x += v * dt;
+    if (Math.abs(x - to) < .002 && Math.abs(v) < .05) x = to;
+    set(x);
+    if (x !== to) navFrame = requestAnimationFrame(step); else done && done();
+  };
+  navFrame = requestAnimationFrame(step);
+}
+function armIdle() { clearTimeout(idle); idle = setTimeout(() => mode === 'icon' && toDot(), 4000); }
+function toIcon() { mode = 'icon'; p > 0 ? animate('p', 0, () => animate('c', 1)) : animate('c', 1); armIdle(); }
+function toDot() { clearTimeout(idle); mode = 'dot'; animate('p', 0, () => animate('c', 0)); }
+function toFan() { clearTimeout(idle); mode = 'fan'; c = 1; animate('p', 1); }
+function choose(i) { if (i !== tab) setTab(i); toDot(); }
+function setTab(i) {
+  tab = i;
+  const t = TABS.find((x) => x.i === i);
+  $('title').textContent = t.title; $('inner').innerHTML = ic(t.icon);
+  $('home').hidden = i !== 2; $('other').hidden = i === 2;
+  $('other').textContent = `${t.name} 화면 자리입니다. 하단 메뉴에서 번역을 고르면 돌아갑니다.`;
+  renderNav();
+}
+
+// 8px 넘게 움직이면 끌기, 150px = 완전히 펼침
+let drag = null;
+nav.addEventListener('pointerdown', (e) => {
+  if (drag) return;
+  const f = e.target.closest('.fan');
+  drag = { id: e.pointerId, y: e.clientY, x: e.clientX, p0: p, mode, target: f ? +f.dataset.i : null, moved: false, ly: e.clientY, lt: performance.now(), v: 0 };
+  nav.setPointerCapture(e.pointerId);
+  clearTimeout(idle);
+});
+nav.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
+  if (!drag.moved || drag.mode === 'dot') return;
+  cancelAnimationFrame(navFrame); c = 1; mode = 'fan';
+  p = clamp(drag.p0 + (drag.y - e.clientY) / 150);
+  const now = performance.now(); drag.v = (drag.ly - e.clientY) / Math.max(1, now - drag.lt); drag.ly = e.clientY; drag.lt = now;
+  renderNav();
+});
+nav.addEventListener('pointerup', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const d = drag; drag = null;
+  if (d.moved && d.mode !== 'dot') { (p >= .35 && d.v > -.5) || d.v >= .5 ? toFan() : toIcon(); return; }
+  if (d.moved) return;
+  if (d.mode === 'dot' || d.mode === 'icon') toIcon();       // 기본 화면에는 촬영이 없어 원을 눌러도 이동·촬영하지 않는다
+  else if (d.target !== null) choose(d.target);
+  else toDot();                                              // 펼친 배경의 빈 곳
+});
+nav.addEventListener('pointercancel', () => { if (drag) { const d = drag; drag = null; d.mode === 'dot' ? toDot() : toIcon(); } });
+// 키보드(마우스·터치는 위 포인터 처리에서 끝난다)
+nav.addEventListener('keydown', (e) => {
+  const f = e.target.closest('.fan');
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (f) { choose(+f.dataset.i); hit.style.visibility = 'visible'; hit.focus(); } else toIcon();
+  }
+  if (e.key === 'ArrowUp' && mode === 'icon') { e.preventDefault(); toFan(); const el = fanEls[TABS.findIndex((t) => t.i === tab)]; el.style.visibility = 'visible'; el.focus(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('models').hidden) closeModels(true); else if (st.pick) closeSheet(); else if (kbOn()) setKb(false); else if (mode !== 'dot') { toDot(); hit.style.visibility = 'visible'; hit.focus(); }
+});
+// 커진 원일 때 바깥을 누르면 점으로. 누른 곳의 동작은 그대로 이어진다.
+scr.addEventListener('pointerdown', (e) => { if (mode === 'icon' && !nav.contains(e.target)) toDot(); }, true);
+
+/* ---------- 보기 설정 ---------- */
+$('size').onchange = () => { $('phone').className = 'phone ' + $('size').value; renderNav(); fitInput(); };
+$('font').onchange = () => { const f = +$('font').value; scr.style.setProperty('--fs', f); scr.style.setProperty('--nfs', Math.min(f, 1.3)); fitInput(); };
+// 첫 조회를 다시 보려고 목록을 비운다. 나머지는 받은 목록이 있는 상태에서 다시 조회한다.
+$('server').onchange = () => { if (['loading', 'fail'].includes($('server').value)) { models = null; model = null; } loadModels(); };
+$('dark').onchange = () => scr.classList.toggle('dark', $('dark').checked);
+$('rm').onchange = () => scr.classList.toggle('rm', $('rm').checked);
+addEventListener('resize', () => { closeModels(); renderNav(); fitInput(); });
+
+// 카메라에 다녀오면(뒤로 버튼·뒤로 가기) 고른 언어·스위치·모델·입력한 글을 유지한다. 새로 열면 기본값이다.
+$('camera').addEventListener('click', () => sessionStorage.setItem('translation-home', JSON.stringify([st.src, st.dst, $('off').getAttribute('aria-checked'), $('input').value, model])));
+const saved = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && JSON.parse(sessionStorage.getItem('translation-home'));
+if (saved) { [st.src, st.dst] = saved; $('off').setAttribute('aria-checked', saved[2]); $('input').value = saved[3] ?? ''; model = saved[4] ?? null; queueTranslate(0); }
+
+renderLangs();
+loadModels();
+setTab(2);
+</script>
+</body>
+</html>
