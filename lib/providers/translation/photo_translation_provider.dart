@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'
@@ -6,20 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart'
 
 import '../../core/network/api_exception.dart';
 import '../../domain/translation/photo_paragraphs.dart';
-import '../../domain/translation/photo_text_translation.dart';
+import '../../domain/translation/text_paragraphs.dart';
 import '../../models/translation/photo_translation_result.dart';
 import '../../repositories/auth/auth_exceptions.dart';
 import '../../services/fake_photo_translation.dart';
+import '../../services/offline_photo_translation.dart'
+    show OfflineTranslationException;
 import '../../services/photo_normalizer.dart';
-import '../../services/translation_service.dart' show TranslationApiException;
 import '../auth/auth_provider.dart';
 import 'photo_translation_dependencies.dart';
 import 'photo_translation_state.dart';
-import 'translation_provider.dart'
-    show
-        lineTranslationApiServiceProvider,
-        ocrServiceProvider,
-        translationServiceProvider;
+import 'translation_provider.dart' show ocrServiceProvider;
 
 export 'photo_translation_dependencies.dart';
 export 'photo_translation_state.dart';
@@ -27,6 +25,8 @@ export 'photo_translation_state.dart';
 // 사진 번역 화면 안내 문구.
 const String _noTextMessage =
     '사진에서 번역할 글자를 찾지 못했습니다.\n글자가 선명하게 보이도록 다시 찍어 주세요.';
+const String _priceOnlyMessage =
+    '사진에서 가격 말고는 번역할 글자를 찾지 못했습니다.\n메뉴 이름 같은 글자가 보이도록 다시 찍어 주세요.';
 const String _unsupportedPhotoMessage = '이 사진은 읽을 수 없습니다.\n다른 사진을 골라 주세요.';
 const String _prepareFailedMessage = '사진을 준비하는 중 문제가 발생했습니다.\n다시 찍어 주세요.';
 const String _translateFailedMessage = '번역 중 문제가 발생했습니다.\n잠시 후 다시 시도해 주세요.';
@@ -61,7 +61,8 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
       _requestId++;
       _releasePhoto();
     });
-    return const PhotoTranslationState();
+    // 번역 기본 화면과 언어를 함께 쓴다. 기본값은 영어 → 한국어(docs/mockups/translation-home.md).
+    return const PhotoTranslationState(sourceLanguageCode: 'en');
   }
 
   /// [requestId]가 아직 가장 최근 작업이고 상태 객체가 살아 있는지.
@@ -116,6 +117,7 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
     state = state.copyWith(photo: photo);
 
     final ({List<OcrParagraph> paragraphs, int omitted}) ocr;
+    final protectedRegions = <Rect>[];
     try {
       final lines = await ref
           .read(ocrServiceProvider)
@@ -126,10 +128,19 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
       if (!_isCurrent(requestId)) {
         return;
       }
+      final translatable = <RecognizedTextLine>[];
+      for (final line in lines) {
+        if (isStandalonePrice(line.text)) {
+          protectedRegions.add(line.box);
+        } else {
+          translatable.add(line);
+        }
+      }
       ocr = toOcrParagraphs(
-        lines,
+        translatable,
         photoWidth: photo.width,
         photoHeight: photo.height,
+        priceBoxes: protectedRegions,
       );
     } catch (error) {
       debugPrint('사진 글자 인식 실패: ${error.runtimeType}');
@@ -144,16 +155,20 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
     }
 
     if (ocr.paragraphs.isEmpty) {
+      // 가격만 있는 사진도 번역할 문단이 없으므로 글자 없음으로 알린다.
       _releasePhoto();
       state = state.reset(
         status: PhotoTranslationStatus.noText,
-        errorMessage: _noTextMessage,
+        errorMessage: protectedRegions.isEmpty
+            ? _noTextMessage
+            : _priceOnlyMessage,
       );
       return;
     }
 
     state = state.copyWith(
       paragraphs: List<OcrParagraph>.unmodifiable(ocr.paragraphs),
+      protectedRegions: List.unmodifiable(protectedRegions),
       omittedCount: ocr.omitted,
     );
 
@@ -274,47 +289,20 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
     }
   }
 
+  /// 원문·번역 언어를 한 번에 바꾼다(교환).
+  void changeLanguages({required String source, required String target}) {
+    if (state.sourceLanguageCode != source ||
+        state.targetLanguageCode != target) {
+      state = state.copyWith(
+        sourceLanguageCode: source,
+        targetLanguageCode: target,
+      );
+    }
+  }
+
   bool get _keepsOriginal =>
       state.sourceLanguageCode != 'auto' &&
       state.sourceLanguageCode == state.targetLanguageCode;
-
-  /// 기본 방식의 번역: 로그인했으면 줄별 번역(발음·가격 포함), 아니면 통번역으로 문단마다 번역한다.
-  Future<PhotoTranslationResult> _translateText(
-    List<OcrParagraph> paragraphs,
-    String source,
-    String target,
-  ) {
-    final lineService = ref.read(lineTranslationApiServiceProvider);
-    final textService = ref.read(translationServiceProvider);
-    final runner = ref.read(authorizedRequestRunnerProvider);
-    return translateParagraphText(
-      paragraphs: paragraphs,
-      sourceLanguageCode: source,
-      targetLanguageCode: target,
-      signedIn: ref.read(authProvider).isAuthenticated,
-      translateLines: (lines) => runner(
-        (authorizationHeader) => lineService.translateLines(
-          lines: lines,
-          sourceLanguageCode: source,
-          targetLanguageCode: target,
-          authorizationHeader: authorizationHeader,
-        ),
-      ),
-      translateText: (text) async {
-        try {
-          return await textService.translate(
-            text: text,
-            sourceLanguageCode: source,
-            targetLanguageCode: target,
-          );
-        } on TranslationApiException catch (error) {
-          // 통번역 오류에는 상태 코드가 없어 다시 보내도 같을 오류(입력 오류 등)를 가려낼 수 없다.
-          // 서비스 문구는 그대로 보이고, 연결 실패처럼 다시 시도할 수 있게 statusCode 없이 바꾼다.
-          throw ApiException(message: error.message);
-        }
-      },
-    );
-  }
 
   /// 기본 방식: 사진은 보내지 않고 기기에서 읽은 글자만 번역한다(가짜·사진 AI 번역이 아닐 때).
   bool get _sendsTextOnly =>
@@ -372,22 +360,14 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
     }
 
     try {
-      final PhotoTranslationResult result;
-      if (_sendsTextOnly) {
-        result = await _translateText(paragraphs, source, target);
-      } else {
-        final service = ref.read(photoTranslationApiServiceProvider);
-        result = await ref.read(authorizedRequestRunnerProvider)(
-          (authorizationHeader) => service.translate(
-            photo: photo,
-            paragraphs: paragraphs,
-            sourceLanguageCode: source,
-            targetLanguageCode: target,
-            authorizationHeader: authorizationHeader,
-          ),
-        );
-      }
-
+      final engine = ref.read(photoTranslationEngineProvider);
+      final result = await engine(
+        photo,
+        paragraphs,
+        source,
+        target,
+        isNeeded: () => _isCurrent(requestId),
+      );
       if (!_isCurrent(requestId)) {
         return;
       }
@@ -413,7 +393,11 @@ class PhotoTranslationNotifier extends Notifier<PhotoTranslationState> {
   }
 
   /// 같은 사진을 다시 보내 나아질 수 있는 실패인지(연결 실패·시간 초과, 429, 5xx).
+  /// 오프라인 번역 실패는 상태 코드가 없으므로 예외가 정한 값을 따른다.
   static bool _isRetryable(Object error) {
+    if (error is OfflineTranslationException) {
+      return error.retryable;
+    }
     if (error is! ApiException) {
       return false;
     }

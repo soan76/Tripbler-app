@@ -217,7 +217,13 @@ class OcrService {
         for (var index = 0; index < recognizedText.blocks.length; index++)
           for (final line in recognizedText.blocks[index].lines)
             if (line.text.trim().isNotEmpty)
-              (text: line.text.trim(), box: line.boundingBox, block: index),
+              ...splitTrailingPrice(
+                (text: line.text.trim(), box: line.boundingBox, block: index),
+                [
+                  for (final element in line.elements)
+                    (text: element.text, box: element.boundingBox),
+                ],
+              ),
       ];
     } finally {
       await textRecognizer.close();

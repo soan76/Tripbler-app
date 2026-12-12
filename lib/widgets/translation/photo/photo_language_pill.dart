@@ -4,6 +4,39 @@ import '../../../core/theme/app_theme.dart';
 import '../../../providers/translation/translation_provider.dart'
     show TranslationLanguage;
 
+/// 아래에서 언어 목록을 올려 고른 언어 코드를 돌려준다. 고르지 않고 닫으면 null.
+Future<String?> showTranslationLanguageSheet(
+  BuildContext context, {
+  required String title,
+  required String current,
+  required List<TranslationLanguage> options,
+}) {
+  // 촬영 화면은 어두운 테마로 덮여 있지만, 목록 판은 앱 테마(라이트면 밝은 판)로 띄운다.
+  final appTheme = Theme.of(Navigator.of(context).context);
+  return showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    backgroundColor: appTheme.colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(AppTheme.cornerRadius),
+      ),
+    ),
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .7,
+    ),
+    builder: (context) => Theme(
+      data: appTheme,
+      // 맨 아래 줄이 제스처 막대·홈 표시줄에 가리지 않게 한다.
+      child: SafeArea(
+        top: false,
+        child: _LanguageSheet(title: title, current: current, options: options),
+      ),
+    ),
+  );
+}
+
 /// 원문 언어 ⇄ 번역 언어 막대(높이 48, 둥근 알약). 양쪽을 누르면 아래에서 언어 목록이 올라오고,
 /// 가운데를 누르면 두 언어를 바꾼다(원문이 자동 감지면 바꿀 언어를 알 수 없어 막는다).
 class PhotoLanguagePill extends StatelessWidget {
@@ -44,33 +77,11 @@ class PhotoLanguagePill extends StatelessWidget {
     List<TranslationLanguage> options,
     ValueChanged<String> onChanged,
   ) async {
-    // 촬영 화면은 어두운 테마로 덮여 있지만, 목록 판은 앱 테마(라이트면 밝은 판)로 띄운다.
-    final appTheme = Theme.of(Navigator.of(context).context);
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: appTheme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTheme.cornerRadius),
-        ),
-      ),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .7,
-      ),
-      builder: (context) => Theme(
-        data: appTheme,
-        // 맨 아래 줄이 제스처 막대·홈 표시줄에 가리지 않게 한다.
-        child: SafeArea(
-          top: false,
-          child: _LanguageSheet(
-            title: title,
-            current: current,
-            options: options,
-          ),
-        ),
-      ),
+    final selected = await showTranslationLanguageSheet(
+      context,
+      title: title,
+      current: current,
+      options: options,
     );
     if (selected != null) onChanged(selected);
   }

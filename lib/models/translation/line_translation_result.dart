@@ -97,11 +97,16 @@ class LinePrice {
     this.krwRate,
     this.rateFetchedAt,
     this.rateStale = false,
+    this.currencyExplicit = false,
   });
 
   /// 원문에 적힌 가격 그대로(예: `980円`).
   final String text;
   final num amount;
+
+  /// 가격 글자에 통화가 코드(`USD 4.0`)나 단위(`500円`)로 적혀 있는지(서버 판정).
+  /// `$`·`¥`·`元`만 붙었으면 false다. 예전 서버처럼 응답에 없으면 false로 읽는다.
+  final bool currencyExplicit;
 
   /// 통화 코드(예: JPY).
   final String currency;
@@ -141,6 +146,7 @@ class LinePrice {
           ? DateTime.tryParse(fetchedAt.trim())
           : null,
       rateStale: stale == true,
+      currencyExplicit: json['currencyExplicit'] == true,
     );
   }
 }

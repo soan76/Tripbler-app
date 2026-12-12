@@ -1,4 +1,4 @@
-/// 줄별 번역 요청 제한(서버와 같다). 넘는 줄은 보내지 않고 보내지 못한 줄 수로 알린다.
+/// 줄별 번역 요청 제한(서버와 같다). 긴 줄은 잘라 보내고, 줄 수·합계를 넘어 보내지 못한 줄 수로 알린다.
 abstract final class LineRequestLimits {
   static const int maxLines = 50;
   static const int maxLineLength = 200;

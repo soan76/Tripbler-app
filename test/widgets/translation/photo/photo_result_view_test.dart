@@ -9,7 +9,6 @@ import 'package:tripbler/widgets/translation/photo/paragraph_detail_sheet.dart';
 import 'package:tripbler/widgets/translation/photo/photo_result_view.dart';
 import 'package:tripbler/widgets/translation/translation_box_overlay.dart';
 
-// 사진 번역 결과 화면: 사진과 상자가 함께 움직이기, 상자 누르기, 원문 보기, 안내 줄, 진행·실패.
 void main() {
   const portrait = NormalizedPhoto(
     path: 'tmp/p.jpg',
@@ -217,12 +216,15 @@ void main() {
     await pumpView(tester, completed());
     expect(find.byType(TranslationBoxOverlay), findsOneWidget);
 
-    await tester.tap(find.text(PhotoResultView.showOriginalLabel));
+    await tester.tap(find.byTooltip(PhotoResultView.showOriginalLabel));
     expect(toggles, 1);
 
     await pumpView(tester, completed(showOriginal: true));
     expect(find.byType(TranslationBoxOverlay), findsNothing);
-    expect(find.text(PhotoResultView.showTranslationLabel), findsOneWidget);
+    expect(
+      find.byTooltip(PhotoResultView.showTranslationLabel),
+      findsOneWidget,
+    );
   });
 
   testWidgets('fallbackParagraph_showsNotice', (tester) async {
@@ -321,7 +323,7 @@ void main() {
     expect(find.text(PhotoResultView.uploadingLabel), findsOneWidget);
     expect(find.byType(TranslationBoxOverlay), findsNothing);
 
-    await tester.tap(find.text(PhotoResultView.retakeLabel));
+    await tester.tap(find.byTooltip(PhotoResultView.retakeLabel));
     expect(retakes, 1);
   });
 
@@ -376,8 +378,9 @@ void main() {
     );
 
     expect(find.text(PhotoResultView.retryLabel), findsNothing);
-    // 위 막대와 실패 안내 아래(엄지가 닿는 곳) 두 곳에서 재촬영할 수 있다.
-    expect(find.text(PhotoResultView.retakeLabel), findsNWidgets(2));
+    // 실패 안내와 하단 X 버튼에서 재촬영할 수 있다.
+    expect(find.text(PhotoResultView.retakeLabel), findsOneWidget);
+    expect(find.byTooltip(PhotoResultView.retakeLabel), findsOneWidget);
     await tester.tap(
       find.widgetWithText(FilledButton, PhotoResultView.retakeLabel),
     );

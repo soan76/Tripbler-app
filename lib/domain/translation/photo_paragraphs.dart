@@ -12,15 +12,15 @@ import 'text_paragraphs.dart';
 /// 번역할 수 없는 문단에 서버가 넣는 표시 문구. 서버 계약과 같아야 한다.
 const String unreadableMarker = '[읽을 수 없음]';
 
-/// 사진 번역 요청 한도. 실제 Claude 측정(작업 14) 뒤 확정한다.
+/// 사진 번역 요청 한도. 실제 측정 뒤 확정한다.
 abstract final class PhotoParagraphLimits {
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+  // 임시값: 실제 측정 뒤 확정
   static const int maxParagraphs = 50;
 
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+  // 임시값: 실제 측정 뒤 확정
   static const int maxParagraphLength = 300;
 
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+  // 임시값: 실제 측정 뒤 확정
   static const int maxTotalCharacters = 4000;
 }
 
@@ -60,6 +60,7 @@ class OcrParagraph {
 /// 줄 목록을 문단으로 나누고 ID를 붙인다. [omitted]는 한도 때문에 뺀 문단 수다.
 ///
 /// - 결과는 위에서 아래, 왼쪽에서 오른쪽 순서다.
+/// - [priceBoxes](번역하지 않고 남겨 둔 가격 영역)와 같은 높이에 있는 줄은 메뉴 항목으로 보고 문단으로 묶지 않는다.
 /// - 상자는 기준 사진([photoWidth]×[photoHeight]) 안으로 잘라 낸다. OCR 상자가 사진 밖으로 조금
 ///   나가는 일이 흔한데, 서버는 사진 밖 상자가 하나라도 있으면 요청 전체를 400으로 거절한다.
 ///   잘라 낸 뒤 넓이가 0인(사진 밖에만 있는) 문단은 뺀다(한도로 뺀 수 [omitted]에는 넣지 않는다).
@@ -69,6 +70,7 @@ class OcrParagraph {
   List<RecognizedTextLine> lines, {
   required int photoWidth,
   required int photoHeight,
+  List<Rect> priceBoxes = const [],
 }) {
   final photo = Rect.fromLTWH(
     0,
@@ -77,7 +79,7 @@ class OcrParagraph {
     photoHeight.toDouble(),
   );
   final units = [
-    for (final unit in buildTextParagraphs(lines))
+    for (final unit in buildTextParagraphs(lines, priceBoxes: priceBoxes))
       if (_clampToPhoto(unit.box, photo) case final box?)
         (text: unit.text, box: box, lineCount: unit.lineCount),
   ];

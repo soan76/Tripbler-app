@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../../domain/translation/photo_paragraphs.dart';
@@ -33,6 +35,7 @@ class PhotoTranslationState {
     this.status = PhotoTranslationStatus.idle,
     this.photo,
     this.paragraphs = const <OcrParagraph>[],
+    this.protectedRegions = const <Rect>[],
     this.omittedCount = 0,
     this.result,
     this.showOriginal = false,
@@ -49,6 +52,7 @@ class PhotoTranslationState {
 
   /// 서버에 보낼(보낸) 문단.
   final List<OcrParagraph> paragraphs;
+  final List<Rect> protectedRegions;
 
   /// 한도 때문에 요청에서 뺀 문단 수.
   final int omittedCount;
@@ -82,6 +86,7 @@ class PhotoTranslationState {
     NormalizedPhoto? photo,
     bool clearPhoto = false,
     List<OcrParagraph>? paragraphs,
+    List<Rect>? protectedRegions,
     int? omittedCount,
     PhotoTranslationResult? result,
     bool clearResult = false,
@@ -96,6 +101,7 @@ class PhotoTranslationState {
       status: status ?? this.status,
       photo: clearPhoto ? null : photo ?? this.photo,
       paragraphs: paragraphs ?? this.paragraphs,
+      protectedRegions: protectedRegions ?? this.protectedRegions,
       omittedCount: omittedCount ?? this.omittedCount,
       result: clearResult ? null : result ?? this.result,
       showOriginal: showOriginal ?? this.showOriginal,

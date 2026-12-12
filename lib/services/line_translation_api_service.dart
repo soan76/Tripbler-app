@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/config/api_config.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/connection_failure.dart';
 import '../core/network/translation_api_errors.dart';
 import '../models/translation/line_translation_result.dart';
 
@@ -14,12 +15,12 @@ class LineTranslationApiService {
   LineTranslationApiService({
     http.Client? client,
     Duration timeout = defaultTimeout,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? createHttpClient(),
        _timeout = timeout;
 
-  /// 서버 최악 처리 시간보다 길게 둔다. 서버(`LineTranslationService`)는 Claude 최대 90초 +
-  /// Google 대체 연결 3초·읽기 5초 + 환율 조회 대기 최대 5초 = 약 103초다. 여기에 업로드·응답 전송과
-  /// 서버 호출 제한 확인 몫으로 17초를 더한다. 계약 문서: `backend/docs/translation-lines-api.md`.
+  /// 서버 최악 처리 시간보다 길게 둔다. 서버(`LineTranslationService`)는 Gemini 연결 5초·읽기 60초 +
+  /// Google 대체 연결 3초·읽기 5초 + 환율 조회 대기 최대 5초 = 약 78초다. 나머지는 업로드·응답 전송과
+  /// 서버 호출 제한 확인 몫이다. 계약 문서: `backend/docs/translation-lines-api.md`.
   static const Duration defaultTimeout = Duration(seconds: 120);
 
   final Duration _timeout;
@@ -57,11 +58,13 @@ class LineTranslationApiService {
     } on TimeoutException {
       throw const ApiException(
         message: '번역 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+        connectionFailure: ConnectionFailure.timedOut,
       );
-    } on Exception {
+    } on Exception catch (error) {
       // 연결 실패·TLS 오류 같은 통신 예외만 네트워크 오류로 바꾼다.
-      throw const ApiException(
+      throw ApiException(
         message: '번역 서버에 연결할 수 없습니다. 인터넷 연결 상태를 확인해 주세요.',
+        connectionFailure: connectionFailureOf(error),
       );
     }
 

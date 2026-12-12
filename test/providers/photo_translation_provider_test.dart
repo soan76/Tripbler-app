@@ -71,7 +71,8 @@ void main() {
 
     expect(state().status, PhotoTranslationStatus.awaitingConsent);
     expect(state().photo?.path, 'tmp/photo_1.jpg');
-    expect(state().paragraphs.map((p) => p.id), ['p1', 'p2']);
+    expect(state().paragraphs.map((p) => p.id), ['p1']);
+    expect(state().protectedRegions, [fakeLine('980円', 1, 100).box]);
     expect(api.calls, isEmpty);
     expect(consent.acceptCalls, 0);
   });
@@ -119,7 +120,7 @@ void main() {
     expect(state().status, PhotoTranslationStatus.uploading);
     expect(api.calls, hasLength(1));
     expect(api.calls.single.photo.path, 'tmp/photo_1.jpg');
-    expect(api.calls.single.source, 'auto');
+    expect(api.calls.single.source, 'en');
     expect(api.calls.single.target, 'ko');
     expect(consent.acceptCalls, 0);
 
@@ -195,7 +196,7 @@ void main() {
     expect(api.calls, isEmpty);
     expect(consent.acceptCalls, 0);
     final paragraphs = state().result!.paragraphs;
-    expect(paragraphs.map((p) => p.translated), ['醤油ラーメン', '980円']);
+    expect(paragraphs.map((p) => p.translated), ['醤油ラーメン']);
     expect(
       paragraphs.every((p) => p.source == PhotoTranslationSource.original),
       isTrue,
