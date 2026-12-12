@@ -25,11 +25,12 @@ class ChartSwapStore {
   /// 종류(`fiat:`/`crypto:`)와 상관없이 지운다. 국가 통화와 코인 카드가 한
   /// 캐러셀에 섞이고, 이 저장소를 쓰는 캐러셀도 하나뿐이기 때문이다.
   /// [current]가 비어 있으면(목록을 아직 못 받은 상태일 수 있음) 지우지 않는다.
-  Future<void> retain(Iterable<String> current) {
+  /// 카드를 모두 지워 비었을 때처럼 빈 목록이 실제 상태이면 [emptied]로 모두 지운다.
+  Future<void> retain(Iterable<String> current, {bool emptied = false}) {
     final keep = current.toSet();
-    if (keep.isEmpty) return Future.value();
+    if (keep.isEmpty && !emptied) return Future.value();
     return _update((ids) {
-      final next = retained(ids, keep);
+      final next = retained(ids, keep, emptied: emptied);
       if (next.length == ids.length) return false;
       ids.retainAll(next);
       return true;
@@ -37,9 +38,13 @@ class ChartSwapStore {
   }
 
   /// [retain]과 같은 규칙으로 메모리의 ID 목록을 정리한다.
-  static Set<String> retained(Set<String> ids, Iterable<String> current) {
+  static Set<String> retained(
+    Set<String> ids,
+    Iterable<String> current, {
+    bool emptied = false,
+  }) {
     final keep = current.toSet();
-    if (keep.isEmpty) return ids;
+    if (keep.isEmpty && !emptied) return ids;
     return ids.intersection(keep);
   }
 

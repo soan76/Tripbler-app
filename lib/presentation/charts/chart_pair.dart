@@ -42,6 +42,14 @@ class ChartPair {
     return ChartPair.fiat(base, target);
   }
 
+  /// 새 차트로 [currency]를 골랐을 때 만들 쌍. 코인은 `코인/KRW`, 국가 통화는
+  /// `통화/KRW`이며, KRW는 상대가 없어 null이다.
+  static ChartPair? forAdded(DisplayCurrency currency) {
+    if (currency.isCrypto) return ChartPair.crypto(currency.code);
+    if (currency.code == cryptoQuote) return null;
+    return ChartPair.fiat(currency.code, cryptoQuote);
+  }
+
   /// 한쪽([base]이면 기준, 아니면 대상) 통화를 [currency]로 바꾼 쌍.
   /// 코인을 고르면 어느 쪽이든 `코인/KRW`가 된다. 두 통화가 같아지거나 코인 쌍의
   /// KRW를 다른 통화로 바꾸려는 경우처럼 만들 수 없는 조합이면 null.

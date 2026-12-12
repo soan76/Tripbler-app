@@ -78,7 +78,7 @@ class _ChartsState extends State<Charts> {
             () => pairs = [...pairs, const ChartPair.fiat('GBP', 'KRW')],
           )
         : null,
-    onRemove: pairs.length > 1
+    onRemove: pairs.isNotEmpty
         ? (index) => setState(() => pairs = [...pairs]..removeAt(index))
         : null,
   );
@@ -416,8 +416,45 @@ void main() {
     expect(find.text('USD'), findsNothing);
     expect(find.text('JPY').hitTestable(), findsOneWidget);
     expect(remove, findsNothing);
-    // 마지막 한 장은 지울 수 없어 더보기도 없다.
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the last chart can be deleted, leaving the add page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Charts(pairs: const [usd], addable: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // 방향을 뒤집어 둔 한 장도 더보기로 지울 수 있다.
+    await tester.tap(find.byKey(const ValueKey('market-chart-swap')));
+    await tester.pumpAndSettle();
+    expect(
+      (await SharedPreferences.getInstance()).getStringList('chart.swapped.v1'),
+      [usd.id],
+    );
+    expect(menu, findsOneWidget);
+    await open(tester);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('USD'), findsNothing);
     expect(menu, findsNothing);
+    expect(
+      find.byKey(const ValueKey('market-chart-add')).hitTestable(),
+      findsOneWidget,
+    );
+
+    // 지운 카드의 방향 저장값도 남기지 않는다.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('chart.swapped.v1') ?? const [], isEmpty);
+
+    // 빈 상태에서 다시 추가하면 새 카드가 보인다.
+    await tester.tap(find.byKey(const ValueKey('market-chart-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('GBP').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

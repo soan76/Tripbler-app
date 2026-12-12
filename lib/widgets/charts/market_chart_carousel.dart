@@ -209,10 +209,15 @@ class _MarketChartCarouselState extends State<MarketChartCarousel> {
     _amounts.removeWhere((id, _) => !widget.itemIds.contains(id));
 
     // 삭제된 통화나 바뀐 기준 통화의 옛 조합은 방향 저장값에서 지운다.
-    // 목록이 비어 있으면 retain이 아무것도 지우지 않는다.
+    // 있던 카드를 모두 지워 비었으면 그 카드들의 방향도 지운다(다시 추가하면 정방향).
     if (_swapLoaded && !listEquals(oldWidget.itemIds, widget.itemIds)) {
-      _swappedIds = ChartSwapStore.retained(_swappedIds, widget.itemIds);
-      unawaited(_swapStore.retain(widget.itemIds));
+      final emptied = widget.itemIds.isEmpty;
+      _swappedIds = ChartSwapStore.retained(
+        _swappedIds,
+        widget.itemIds,
+        emptied: emptied,
+      );
+      unawaited(_swapStore.retain(widget.itemIds, emptied: emptied));
     }
 
     // 삭제/재정렬 후에도 보고 있던 카드를 가능한 한 유지한다. 그 카드의 통화만
@@ -293,7 +298,8 @@ class _MarketChartCarouselState extends State<MarketChartCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.itemIds.isEmpty) {
+    // 카드를 모두 지웠어도 추가 페이지가 있으면 그것만 보여 준다.
+    if (_pageCount == 0) {
       return const SizedBox.shrink();
     }
 

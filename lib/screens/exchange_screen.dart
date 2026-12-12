@@ -222,7 +222,12 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
                   currencies: view.available,
                   onPick: (index, {required base, required swapped}) =>
                       _pickChartCurrency(index, base: base, swapped: swapped),
-                  onAdd: charts.canAdd ? chartsNotifier.add : null,
+                  onAdd: charts.canAdd
+                      ? () {
+                          _leaveAmountField();
+                          addChartFromPicker(context, ref);
+                        }
+                      : null,
                   onRemove: charts.canRemove ? chartsNotifier.remove : null,
                   swappedAfterReplace: chartsNotifier.swappedAfterReplace,
                   swappedAfterExchange: chartsNotifier.swappedAfterExchange,

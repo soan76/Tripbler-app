@@ -355,7 +355,7 @@ void main() {
     expect(charts.pairs.first, const ChartPair.crypto('ETH'));
   });
 
-  testWidgets('cards can be added up to five and removed down to one', (
+  testWidgets('cards can be added up to five and removed down to none', (
     tester,
   ) async {
     await pumpScreen(tester);
@@ -373,12 +373,41 @@ void main() {
     await goToLastPage();
     await tester.tap(addButton);
     await tester.pumpAndSettle();
-    expect(charts.pairs, hasLength(4));
+    // 추가는 선택창에서 고른 통화로 한다. 이미 차트가 있는 통화와 KRW는 후보에 없다.
+    expect(find.byType(ChartCurrencyPicker), findsOneWidget);
+    expect(find.text('차트에 추가할 통화'), findsOneWidget);
+    // 새로 고르는 것이라 미리 선택된 통화가 없다.
+    expect(
+      find.descendant(
+        of: find.byType(CurrencyOptionTile),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsNothing,
+    );
+    expect(charts.pairs, hasLength(3));
+    expect(option('fiat:USD'), findsNothing);
+    expect(option('fiat:KRW'), findsNothing);
+    await tester.enterText(find.byType(TextField).last, 'eur');
+    await tester.pumpAndSettle();
+    await tester.tap(option('fiat:EUR'));
+    await tester.pumpAndSettle();
+    expect(charts.pairs.last, const ChartPair.fiat('EUR', 'KRW'));
     // 추가하면 새 카드로 넘어간다.
-    expect(pick('fiat:${charts.pairs.last.baseCode}').hitTestable(), findsOne);
+    expect(pick('fiat:EUR').hitTestable(), findsOne);
 
+    // 고르지 않고 닫으면 추가하지 않는다.
     await goToLastPage();
     await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(ChartCurrencyPicker))).pop();
+    await tester.pumpAndSettle();
+    expect(charts.pairs, hasLength(4));
+
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'gbp');
+    await tester.pumpAndSettle();
+    await tester.tap(option('fiat:GBP'));
     await tester.pumpAndSettle();
     expect(charts.pairs, hasLength(5));
     await goToLastPage();
@@ -388,16 +417,18 @@ void main() {
     final menu = find.byKey(const ValueKey('market-chart-menu'));
     final remove = find.byKey(const ValueKey('market-chart-remove'));
     expect(remove, findsNothing);
-    while (charts.pairs.length > 1) {
+    while (charts.pairs.isNotEmpty) {
       await tester.tap(menu.hitTestable().first);
       await tester.pumpAndSettle();
       expect(find.text('차트 삭제'), findsOneWidget);
       await tester.tap(remove);
       await tester.pumpAndSettle();
     }
-    expect(charts.pairs, hasLength(1));
+    // 마지막 한 장도 지울 수 있고, 지우면 추가 페이지만 남는다.
+    expect(charts.pairs, isEmpty);
     expect(menu, findsNothing);
     expect(remove, findsNothing);
+    expect(addButton.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

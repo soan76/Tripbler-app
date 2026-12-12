@@ -38,6 +38,7 @@ class ChartSelectionState {
   }) : pairs = List.unmodifiable(pairs);
 
   /// 카드 순서대로의 통화쌍. 같은 차트(방향만 다른 쌍 포함)는 두 번 들어가지 않는다.
+  /// 모두 지워 비어 있을 수 있다.
   final List<ChartPair> pairs;
 
   /// 저장된 선택을 읽었는지. 읽기 전에는 카드를 그리지 않아 기본값으로 먼저
@@ -50,7 +51,7 @@ class ChartSelectionState {
   final ({String from, String to, bool swapped, bool exchanged})? lastSideEdit;
 
   bool get canAdd => pairs.length < ChartSelectionNotifier.maxCards;
-  bool get canRemove => pairs.length > 1;
+  bool get canRemove => pairs.isNotEmpty;
 
   ChartSelectionState copyWith({
     List<ChartPair>? pairs,
@@ -105,7 +106,9 @@ class ChartSelectionNotifier extends Notifier<ChartSelectionState> {
           }
           if (restored.length == maxCards) break;
         }
-        if (restored.isNotEmpty) pairs = restored;
+        // 모두 지워 빈 목록을 저장했으면 빈 채로 둔다. 읽을 수 있는 쌍이 하나도 없는
+        // 저장값(형식 오류 등)만 기본 카드로 시작한다.
+        if (saved.isEmpty || restored.isNotEmpty) pairs = restored;
       }
     } catch (_) {
       /* 읽지 못하면 기본 카드로 시작한다. */
@@ -224,23 +227,26 @@ class ChartSelectionNotifier extends Notifier<ChartSelectionState> {
     return edit;
   }
 
-  /// 카드를 끝에 하나 더한다. 아직 없는 `통화/KRW` 쌍으로 시작하며, 추가한 쌍을 돌려준다.
-  /// 방향만 다른 쌍(예: KRW/USD가 있을 때 USD/KRW)도 이미 있는 것으로 본다.
-  ChartPair? add() {
+  /// 카드를 끝에 하나 더하고 추가한 쌍을 돌려준다. [pair]를 주면 그 쌍을 더하고,
+  /// 같은 차트(방향만 다른 쌍 포함)가 이미 있으면 더하지 않고 null이다. 화면은
+  /// 선택창에서 고른 쌍을 넘긴다. [pair]가 없으면 아직 없는 `통화/KRW` 쌍으로 시작한다.
+  ChartPair? add([ChartPair? pair]) {
     if (!state.loaded || !state.canAdd) return null;
     final pairs = state.pairs;
-    final candidates = [
-      ...defaults,
-      for (final currency in supportedCurrencies)
-        if (currency.code != ChartPair.cryptoQuote)
-          ChartPair.fiat(currency.code, ChartPair.cryptoQuote),
-    ];
-    final next = candidates.firstWhere((pair) => !pairs.any(pair.isSameChart));
+    if (pair != null && pairs.any(pair.isSameChart)) return null;
+    final next =
+        pair ??
+        [
+          ...defaults,
+          for (final currency in supportedCurrencies)
+            if (currency.code != ChartPair.cryptoQuote)
+              ChartPair.fiat(currency.code, ChartPair.cryptoQuote),
+        ].firstWhere((candidate) => !pairs.any(candidate.isSameChart));
     _commit([...pairs, next]);
     return next;
   }
 
-  /// [index] 카드를 지운다. 마지막 한 장은 지우지 않는다. 읽기 전에는 무시한다.
+  /// [index] 카드를 지운다. 마지막 한 장도 지울 수 있다. 읽기 전에는 무시한다.
   void remove(int index) {
     final pairs = state.pairs;
     if (!state.loaded ||

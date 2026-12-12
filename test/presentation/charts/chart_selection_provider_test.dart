@@ -109,7 +109,7 @@ void main() {
     expect(charts.pairs.first.id, 'fiat:EUR/KRW');
   });
 
-  test('add stops at five cards and remove keeps at least one', () async {
+  test('add stops at five cards and remove can empty the list', () async {
     SharedPreferences.setMockInitialValues({});
     final charts = newCharts();
     await charts.initialize();
@@ -133,12 +133,59 @@ void main() {
     while (charts.canRemove) {
       charts.remove(0);
     }
-    expect(charts.pairs, hasLength(1));
+    expect(charts.pairs, isEmpty);
+    expect(charts.canRemove, isFalse);
     charts.remove(0);
-    expect(charts.pairs, hasLength(1));
+    expect(charts.pairs, isEmpty);
 
     await pumpEventQueue();
-    expect(await stored(), [charts.pairs.single.id]);
+    expect(await stored(), isEmpty);
+  });
+
+  test('an emptied list stays empty after restart', () async {
+    SharedPreferences.setMockInitialValues({key: <String>[]});
+    final charts = newCharts();
+    await charts.initialize();
+    expect(charts.pairs, isEmpty);
+    expect(charts.canAdd, isTrue);
+  });
+
+  test('saved pairs that cannot be read fall back to the defaults', () async {
+    SharedPreferences.setMockInitialValues({
+      key: ['bad', 'fiat:XXX/KRW'],
+    });
+    final charts = newCharts();
+    await charts.initialize();
+    expect(charts.pairs, ChartSelectionNotifier.defaults);
+  });
+
+  test('add takes the picked pair and skips one already shown', () async {
+    SharedPreferences.setMockInitialValues({});
+    final charts = newCharts();
+    await charts.initialize();
+
+    expect(
+      charts.add(const ChartPair.crypto('ETH')),
+      const ChartPair.crypto('ETH'),
+    );
+    expect(charts.pairs.last, const ChartPair.crypto('ETH'));
+    // 방향만 다른 쌍도 이미 있는 차트로 보고 더하지 않는다.
+    expect(charts.add(const ChartPair.fiat('KRW', 'USD')), isNull);
+    expect(charts.pairs, hasLength(4));
+
+    await pumpEventQueue();
+    expect(await stored(), [
+      'fiat:USD/KRW',
+      'fiat:JPY/KRW',
+      'crypto:BTC/KRW',
+      'crypto:ETH/KRW',
+    ]);
+  });
+
+  test('a picked currency becomes its KRW chart', () {
+    expect(ChartPair.forAdded(fiat('EUR')), const ChartPair.fiat('EUR', 'KRW'));
+    expect(ChartPair.forAdded(coin('SOL')), const ChartPair.crypto('SOL'));
+    expect(ChartPair.forAdded(fiat('KRW')), isNull);
   });
 
   test('pairs cannot be changed from outside', () async {

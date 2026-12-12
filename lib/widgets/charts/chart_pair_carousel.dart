@@ -128,6 +128,8 @@ class _AddChartPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    // 카드를 모두 지웠으면 이 페이지가 섹션의 빈 상태 화면이 된다.
+    final empty = remaining >= ChartSelectionNotifier.maxCards;
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
@@ -158,7 +160,7 @@ class _AddChartPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                '다른 통화쌍도 함께 보기',
+                empty ? '아직 차트가 없어요' : '다른 통화도 함께 보기',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: colorScheme.onSurface,
@@ -166,7 +168,7 @@ class _AddChartPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '추가한 차트의 통화명을 눌러 원하는 통화나 코인으로 바꿀 수 있어요',
+                '통화나 코인을 고르면 KRW 기준 차트가 생겨요',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
@@ -182,7 +184,9 @@ class _AddChartPage extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '최대 ${ChartSelectionNotifier.maxCards}개 · $remaining개 더 추가할 수 있어요',
+                empty
+                    ? '최대 ${ChartSelectionNotifier.maxCards}개까지 추가할 수 있어요'
+                    : '최대 ${ChartSelectionNotifier.maxCards}개 · $remaining개 더 추가할 수 있어요',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,

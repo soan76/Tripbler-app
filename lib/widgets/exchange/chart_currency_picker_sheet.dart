@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'
-    show Consumer, ProviderListenableSelect;
+    show Consumer, ProviderListenableSelect, WidgetRef;
 
 import '../../crypto/providers/crypto_provider.dart';
+import '../../presentation/charts/chart_pair.dart';
+import '../../presentation/charts/chart_selection_provider.dart';
 import '../../presentation/exchange/display_currency.dart';
 import '../../presentation/exchange/exchange_display_view.dart';
 import 'currency_search_parts.dart';
@@ -13,7 +15,7 @@ class ChartCurrencyPicker extends StatefulWidget {
   const ChartCurrencyPicker({
     super.key,
     required this.title,
-    required this.current,
+    this.current,
     required this.options,
     this.note,
     this.loading = false,
@@ -22,7 +24,9 @@ class ChartCurrencyPicker extends StatefulWidget {
   });
 
   final String title;
-  final DisplayCurrency current;
+
+  /// 지금 고른 통화. 새 차트를 추가할 때처럼 고른 것이 없으면 null이며, 국가 통화부터 보여 준다.
+  final DisplayCurrency? current;
   final List<DisplayCurrency> options;
 
   /// 목록 위에 보여 줄 안내(예: 코인 차트는 KRW만 고를 수 있음).
@@ -38,7 +42,8 @@ class ChartCurrencyPicker extends StatefulWidget {
 class _ChartCurrencyPickerState extends State<ChartCurrencyPicker> {
   final _searchController = TextEditingController();
   String _query = '';
-  late CurrencyCategory _category = widget.current.category;
+  late CurrencyCategory _category =
+      widget.current?.category ?? CurrencyCategory.fiat;
 
   @override
   void dispose() {
@@ -168,8 +173,8 @@ class _ChartCurrencyPickerState extends State<ChartCurrencyPicker> {
                         CurrencyOptionTile(
                           key: ValueKey('chart-option-${currency.id}'),
                           currency: currency,
-                          selected: currency.id == widget.current.id,
-                          trailing: currency.id == widget.current.id
+                          selected: currency.id == widget.current?.id,
+                          trailing: currency.id == widget.current?.id
                               ? Icon(Icons.check, color: colorScheme.primary)
                               : null,
                           onTap: () => Navigator.pop(context, currency),
@@ -221,7 +226,7 @@ class _EmptyResult extends StatelessWidget {
 Future<DisplayCurrency?> showChartCurrencyPicker({
   required BuildContext context,
   required String title,
-  required DisplayCurrency current,
+  DisplayCurrency? current,
   required List<DisplayCurrency> Function(List<DisplayCurrency> available)
   optionsOf,
   String? note,
@@ -255,3 +260,23 @@ Future<DisplayCurrency?> showChartCurrencyPicker({
     },
   ),
 );
+
+/// 새 차트로 볼 통화나 코인을 고르는 선택창을 열고, 고르면 그 KRW 기준 차트를 끝에
+/// 더한다. 이미 차트가 있는 통화와 KRW는 후보에서 뺀다. 고르지 않고 닫으면 그대로 둔다.
+Future<void> addChartFromPicker(BuildContext context, WidgetRef ref) async {
+  final pairs = ref.read(chartSelectionProvider).pairs;
+  final picked = await showChartCurrencyPicker(
+    context: context,
+    title: '차트에 추가할 통화',
+    optionsOf: (available) => [
+      for (final currency in available)
+        if (ChartPair.forAdded(currency) case final pair?
+            when !pairs.any(pair.isSameChart))
+          currency,
+    ],
+    note: 'KRW 기준 차트로 추가합니다',
+  );
+  if (picked == null || !context.mounted) return;
+  final pair = ChartPair.forAdded(picked);
+  if (pair != null) ref.read(chartSelectionProvider.notifier).add(pair);
+}
