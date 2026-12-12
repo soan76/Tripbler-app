@@ -48,14 +48,21 @@
         <div class="stage" id="stage" hidden>
           <svg id="butler" class="butler teal" viewBox="0 0 1312 1199" role="img" aria-label="청록 불꽃의 남성형 여행 집사">
             <defs>
-              <image id="art" href="ai-butler/butler.webp" width="1312" height="1199"/>
+              <image id="art" href="ai-butler/butler.png" width="1312" height="1199"/>
               <clipPath id="torso"><path d="M322 415 460 355 532 297 781 297 851 355 990 415 958 638 891 734 843 860 887 1005 951 1199H354L415 1000 461 866 421 735 356 640Z"/></clipPath>
               <clipPath id="upper"><path d="M319 410 402 383 454 479 412 613 372 719 328 811 213 791 221 743 269 677 281 545 297 446Z"/></clipPath>
               <clipPath id="fore"><path d="M243 733 365 718 345 805 315 905 248 960 192 979 143 881 152 804 187 767Z"/></clipPath>
               <clipPath id="hand"><path d="M0 680 91 685 163 732 207 780 229 825 204 900 171 933 128 916 98 887 28 859 0 828Z"/></clipPath>
               <clipPath id="flame"><path d="M515 297 541 272 539 229 542 201 570 177 638 151 756 122 775 220 747 293 779 329 740 365 650 398 574 365 523 329Z"/></clipPath>
-              <image id="teal-thinking-art" href="ai-butler/teal-thinking.webp" width="1129" height="1393"/>
-              <image id="teal-loading-art" href="ai-butler/teal-loading.webp" width="1129" height="1393"/>
+              <image id="teal-thinking-art" href="ai-butler/teal-thinking.png" width="1129" height="1393"/>
+              <image id="teal-loading-art" href="ai-butler/teal-loading.png" width="1129" height="1393"/>
+              <image id="teal-explaining-art" href="ai-butler/teal-explaining.png" width="1129" height="1393"/>
+              <!-- 움직이는 팔은 몸통과 소매에서 조금 겹쳐 두어 돌릴 때 틈이 보이지 않게 한다. -->
+              <clipPath id="teal-explain-arm-clip"><path d="M812 860 850 830V730H1129V1030H812Z"/></clipPath>
+              <mask id="teal-explain-body" maskUnits="userSpaceOnUse" x="0" y="418" width="1129" height="975">
+                <rect y="418" width="1129" height="975" fill="white"/>
+                <path d="M850 730H1129V1030H850ZM604 418H660V432H604ZM400 418H470V424H400Z" fill="black"/>
+              </mask>
               <path id="teal-think-raised" d="M299 759 328 697 359 664 381 592 410 468 452 424 501 403 552 397 552 424 526 450 526 483 536 523 513 566 491 594 474 670 450 754 430 829 358 825Z"/>
               <path id="teal-think-rest" d="M228 918 275 905 349 912 432 930 496 915 649 914 760 890 828 912 851 960 822 1034 786 1062 505 1084 420 1093 391 1039 320 1034 254 1016 222 961Z"/>
               <path id="teal-load-left" d="M66 963 120 912 196 882 270 868 311 842 337 771 381 728 457 683 470 702 465 742 447 776 431 808 474 840 480 864 439 891 395 913 355 940 337 1002 278 1034 148 1074 63 1054Z"/>
@@ -112,13 +119,19 @@
                 <use class="teal-load-right" href="#teal-loading-art" clip-path="url(#teal-load-right-clip)"/>
                 <circle class="pose-orbit" cx="556" cy="808" r="91" stroke="#b5fff4"/>
               </g>
+              <g class="character-pose pose-explaining" transform="translate(88 -163) scale(1.07)">
+                <g class="teal-explain-arm"><g class="explain-beat"><g class="explain-sway">
+                  <use href="#teal-explaining-art" clip-path="url(#teal-explain-arm-clip)"/>
+                </g></g></g>
+                <use href="#teal-explaining-art" mask="url(#teal-explain-body)"/>
+              </g>
             </g>
           </svg>
           <svg class="butler rose" viewBox="0 0 1312 1199" role="img" aria-label="분홍 불꽃의 여성형 여행 집사">
             <defs>
-              <image id="rose-idle-art" href="ai-butler/rose-idle.webp" width="1312" height="1199"/>
-              <image id="rose-thinking-art" href="ai-butler/rose-thinking.webp" width="1129" height="1393"/>
-              <image id="rose-loading-art" href="ai-butler/rose-loading.webp" width="1129" height="1393"/>
+              <image id="rose-idle-art" href="ai-butler/rose-idle.png" width="1312" height="1199"/>
+              <image id="rose-thinking-art" href="ai-butler/rose-thinking.png" width="1129" height="1393"/>
+              <image id="rose-loading-art" href="ai-butler/rose-loading.png" width="1129" height="1393"/>
               <clipPath id="rose-idle-body"><path clip-rule="evenodd" d="M0 372H1312V690H1044L901 853 896 1024 1312 1046V1199H0Z M246 814 291 735 304 698 364 621 457 578 507 573 538 593 534 657 463 711 402 748 367 846 302 887Z"/></clipPath>
               <clipPath id="rose-idle-arm"><path d="M1312 690H1040L895 853 891 1020 1312 1042Z"/></clipPath>
               <clipPath id="rose-idle-raised"><path d="M240 817 286 734 302 694 361 616 455 573 510 569 542 590 539 660 467 715 406 752 371 850 302 893Z"/></clipPath>

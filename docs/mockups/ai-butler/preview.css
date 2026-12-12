@@ -87,7 +87,13 @@ h1 { font-size: clamp(2.8rem, 6vw, 5rem); letter-spacing: -.085em; margin: 24px 
 .character-pose { opacity: 0; transition: opacity .34s ease-in-out; }
 .phone[data-pose="idle"] .pose-idle,
 .phone[data-pose="thinking"] .pose-thinking,
-.phone[data-pose="loading"] .pose-loading { opacity: 1; }
+.phone[data-pose="loading"] .pose-loading,
+.phone[data-pose="explaining"] .pose-explaining { opacity: 1; }
+:is(.teal-explain-arm, .explain-beat, .explain-sway) { transform-origin: 832px 930px; }
+.explain-beat { transition: transform .42s cubic-bezier(.23,.67,.25,1); }
+.phone[data-gesture="emphasize"] .explain-beat { transform: rotate(-9deg); }
+.phone[data-pose="explaining"] .explain-sway { animation: explain-sway 1.6s ease-in-out infinite; }
+@keyframes explain-sway { 50% { transform: rotate(-5deg); } }
 .rose-flame { transform-origin: 595px 372px; animation: rose-flicker 1.9s ease-in-out infinite; }
 .rose-stars { animation: rose-rise 2.4s ease-in-out infinite; }
 .rose-arm { transform-origin: 898px 886px; transition: transform .34s ease-in-out; }

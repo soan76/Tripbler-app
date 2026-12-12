@@ -32,6 +32,7 @@ let waitingForArea = false;
 let job = 0;
 const timers = new Set();
 let ticker;
+let voiceTicker;
 let speech = '';
 let speechDone;
 let sound = true;
@@ -52,6 +53,18 @@ const poseMoves = {
   'loading:idle': [
     ['load-left', -10, -23, -10], ['load-right', 24, 4, 14],
     ['idle-raised', 18, 24, 11], ['idle-open', -24, 12, -15],
+  ],
+  'idle:explaining': [
+    ['idle-raised', 18, -21, -14], ['idle-open', 8, 6, 5],
+    ['explain-arm', -14, 8, 9],
+  ],
+  'thinking:explaining': [
+    ['think-raised', -12, 16, -8], ['think-rest', 24, 4, 14],
+    ['explain-arm', -20, 12, 12],
+  ],
+  'loading:explaining': [
+    ['load-left', -10, -23, -10], ['load-right', 24, 4, 14],
+    ['explain-arm', -20, 12, 12],
   ],
 };
 let poseAnimations = [];
@@ -118,6 +131,7 @@ function later(ms, action) {
 function stopSpeech() {
   clearInterval(ticker);
   ticker = undefined;
+  clearInterval(voiceTicker);
   speechDone = undefined;
   byId('reveal').hidden = true;
 }
@@ -129,6 +143,25 @@ function finishSpeech() {
   done?.();
 }
 
+function splitText(message) {
+  return segmenter
+    ? Array.from(segmenter.segment(message), ({ segment }) => segment) : Array.from(message);
+}
+
+// 글을 한 번에 보여 줄 때(동작 줄이기), 글자가 나올 때와 같은 간격으로 소리만 낸다.
+function speakSound(message) {
+  const characters = splitText(message);
+  let i = 0;
+  let lastChirp = -3;
+  voiceTicker = setInterval(() => {
+    if (i - lastChirp >= 3 && /[\p{L}\p{N}]/u.test(characters[i])) {
+      chirp(i);
+      lastChirp = i;
+    }
+    if (++i >= characters.length) clearInterval(voiceTicker);
+  }, 30);
+}
+
 function say(message, { gesture = false, instant = false, done } = {}) {
   stopSpeech();
   speech = message;
@@ -138,13 +171,20 @@ function say(message, { gesture = false, instant = false, done } = {}) {
   byId('announcement').textContent = message;
   line.textContent = '';
   line.scrollTop = 0;
-  if (instant || reduced.matches) {
-    if (!instant) chirp(0);
-    finishSpeech();
+  if (gesture && reduced.matches) {
+    // 글이 한 번에 나와도 읽는 동안은 설명 자세를 유지한다.
+    stopSpeech();
+    line.textContent = message;
+    speakSound(message);
+    later(Math.max(2500, message.length * 60), () => done?.());
     return;
   }
-  const characters = segmenter
-    ? Array.from(segmenter.segment(message), ({ segment }) => segment) : Array.from(message);
+  if (instant || reduced.matches) {
+    finishSpeech();
+    if (!instant) speakSound(message);
+    return;
+  }
+  const characters = splitText(message);
   let i = 0;
   let lastChirp = -3;
   let accents = 0;
@@ -156,7 +196,7 @@ function say(message, { gesture = false, instant = false, done } = {}) {
       chirp(i + accents);
       lastChirp = i;
     }
-    if (gesture && i > 0 && /[.!?\n]/.test(characters[i - 1]) && /\p{L}/u.test(character)) {
+    if (gesture && i > 0 && /[.!?\n]\s*$/.test(characters.slice(Math.max(0, i - 2), i).join('')) && /\p{L}/u.test(character)) {
       accents++;
       setPose(accents % 2 ? 'emphasize' : 'speak');
       later(500, () => { if (ticker) setPose('speak'); });
@@ -177,7 +217,9 @@ function resetWork() {
 function setPose(name) {
   phone.dataset.gesture = name;
   animatePose(name === 'thinking' ? 'thinking'
-    : ['loadIn', 'loading'].includes(name) ? 'loading' : 'idle');
+    : ['loadIn', 'loading'].includes(name) ? 'loading'
+    // 분홍 집사는 설명 그림이 없어 대기 그림의 팔로 손짓한다.
+    : ['speak', 'emphasize'].includes(name) && character.value === 'teal' ? 'explaining' : 'idle');
   ['s', 'e', 'w', 'rs', 're', 'rw'].forEach((axis, index) => {
     butler.style.setProperty('--' + axis, (motion[name] ?? motion.idle)[index] + 'deg');
   });
@@ -334,6 +376,7 @@ character.addEventListener('change', () => {
   const rose = character.value === 'rose';
   phone.dataset.character = character.value;
   byId('speaker').textContent = rose ? '분홍 집사' : '여행 집사';
+  setPose(phone.dataset.gesture);
   if (phase === 'greeting' || (phase === 'idle' && speech === '무엇을 도와드릴까요?')) {
     unlockSound();
     setPhase('greeting', 'greet');
