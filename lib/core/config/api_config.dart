@@ -62,6 +62,16 @@ class ApiConfig {
 
   static const String usersCheckLoginIdPath = '/api/v1/users/check-login-id';
 
+  /// 글 번역과, 글 번역에서 고를 수 있는 모델 목록.
+  static const String translationPath = '/api/v1/translation';
+  static const String translationModelsPath = '/api/v1/translation/models';
+
+  static Uri get translationUri =>
+      Uri.parse(baseUrl).replace(path: translationPath);
+
+  static Uri get translationModelsUri =>
+      Uri.parse(baseUrl).replace(path: translationModelsPath);
+
   /// 찍기 모드 줄별 번역·한글 발음·가격(로그인 필요).
   static const String translationLinesPath = '/api/v1/translation/lines';
 
