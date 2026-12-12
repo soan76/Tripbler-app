@@ -3,9 +3,12 @@ package com.tripbler.backend.translation.controller;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -80,13 +83,29 @@ class LineTranslationControllerTest {
     }
 
     @Test
+    void 글_번역과_모델_목록은_로그인_없이_열리고_로그인하면_사용자를_넘긴다() throws Exception {
+        String body = """
+            {"text": "hi", "sourceLanguageCode": "en", "targetLanguageCode": "ko", "modelId": "auto"}
+            """;
+        mockMvc.perform(get("/api/v1/translation/models")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/translation").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk());
+        verify(translationService).translate(isNull(), eq("127.0.0.1"), any());
+
+        mockMvc.perform(post("/api/v1/translation").with(jwt().jwt(token -> token.subject("user-1")))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk());
+        verify(translationService).translate(eq("user-1"), eq("127.0.0.1"), any());
+    }
+
+    @Test
     void 줄마다_번역_발음_가격을_돌려준다() throws Exception {
         when(lineTranslationService.translate(eq("user-1"), eq("203.0.113.7"), any(LineTranslationRequest.class)))
             .thenReturn(new LineTranslationResponse("ja", "ko", List.of(
                 new LineTranslationResponse.TranslatedLine("醤油ラーメン 980円", "간장 라멘 980엔", "쇼유 라멘",
                     new LineTranslationResponse.Price("980円", new BigDecimal("980"), "JPY",
                         new BigDecimal("9060"), new BigDecimal("9.245"),
-                        LocalDateTime.of(2026, 11, 22, 9, 30), false)),
+                        LocalDateTime.of(2026, 11, 22, 9, 30), false, true)),
                 new LineTranslationResponse.TranslatedLine("食券は入口で", "식권은 입구에서", "숏켄와 이리구치데", null)
             )));
 
@@ -110,6 +129,7 @@ class LineTranslationControllerTest {
             .andExpect(jsonPath("$.lines[0].price.krwRate").value(9.245))
             .andExpect(jsonPath("$.lines[0].price.rateFetchedAt").value("2026-11-22T09:30:00"))
             .andExpect(jsonPath("$.lines[0].price.rateStale").value(false))
+            .andExpect(jsonPath("$.lines[0].price.currencyExplicit").value(true))
             .andExpect(jsonPath("$.lines[1].price").doesNotExist());
     }
 

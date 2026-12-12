@@ -25,6 +25,13 @@ public record TranslationRequest(
         regexp = "^[A-Za-z]{2,3}$",
         message = "번역 대상 언어 코드가 올바르지 않습니다."
     )
-    String targetLanguageCode
+    String targetLanguageCode,
+
+    // 모델 목록(GET /api/v1/translation/models)의 ID 또는 "auto". 없으면(이전 앱) Google 번역을 쓴다.
+    @Pattern(
+        regexp = "^[A-Za-z0-9._-]{1,100}$",
+        message = "번역 모델 ID가 올바르지 않습니다."
+    )
+    String modelId
 ) {
 }

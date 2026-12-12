@@ -138,10 +138,6 @@ public class GoogleTranslationClient
                 .get(0)
                 .translatedText();
 
-        System.out.println(
-            "Google 응답 translatedText = " + translatedText
-        );
-
         if (
             translatedText == null
                 || translatedText.isBlank()

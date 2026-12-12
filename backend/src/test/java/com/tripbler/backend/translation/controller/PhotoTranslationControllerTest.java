@@ -126,7 +126,7 @@ class PhotoTranslationControllerTest {
             .thenReturn(new PhotoTranslationResponse("ja", "ko", List.of(
                 new TranslatedParagraph("p1", "ラーメン ¥980", "라멘 980엔", false, TranslationSource.AI, "라멘",
                     List.of(new Price("¥980", new BigDecimal("980"), "JPY", true, new BigDecimal("9104"),
-                        new BigDecimal("9.29"), LocalDateTime.of(2026, 11, 26, 9, 0), false)))
+                        new BigDecimal("9.29"), LocalDateTime.of(2026, 11, 26, 9, 0), false, false)))
             )));
 
         mockMvc.perform(validUpload()
@@ -146,6 +146,7 @@ class PhotoTranslationControllerTest {
             .andExpect(jsonPath("$.paragraphs[0].pronunciation").value("라멘"))
             .andExpect(jsonPath("$.paragraphs[0].prices[0].text").value("¥980"))
             .andExpect(jsonPath("$.paragraphs[0].prices[0].confirmed").value(true))
+            .andExpect(jsonPath("$.paragraphs[0].prices[0].currencyExplicit").value(false))
             .andExpect(jsonPath("$.paragraphs[0].prices[0].krwAmount").value(9104))
             .andExpect(jsonPath("$.paragraphs[0].prices[0].rateFetchedAt").value("2026-11-26T09:00:00"))
             .andExpect(jsonPath("$.paragraphs[0].prices[0].rateStale").value(false));

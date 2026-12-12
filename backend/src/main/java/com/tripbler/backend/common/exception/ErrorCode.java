@@ -154,6 +154,13 @@ public enum ErrorCode {
         "현재 번역 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요."
     ),
 
+    // 요청한 번역 모델이 서버의 사용 가능한 목록에 없음. 앱은 목록을 다시 받는다.
+    TRANSLATION_MODEL_NOT_AVAILABLE(
+        HttpStatus.BAD_REQUEST,
+        "TRANSLATION_MODEL_NOT_AVAILABLE",
+        "선택한 번역 모델을 지금 사용할 수 없습니다. 다른 모델을 선택해 주세요."
+    ),
+
     PLACES_PROVIDER_UNAVAILABLE(
         HttpStatus.SERVICE_UNAVAILABLE,
         "PLACES_PROVIDER_UNAVAILABLE",

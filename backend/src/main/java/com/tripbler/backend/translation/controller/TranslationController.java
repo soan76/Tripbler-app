@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +17,7 @@ import com.tripbler.backend.translation.dto.LineTranslationRequest;
 import com.tripbler.backend.translation.dto.LineTranslationResponse;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest;
 import com.tripbler.backend.translation.dto.PhotoTranslationResponse;
+import com.tripbler.backend.translation.dto.TranslationModelsResponse;
 import com.tripbler.backend.translation.dto.TranslationRequest;
 import com.tripbler.backend.translation.dto.TranslationResponse;
 import com.tripbler.backend.translation.service.LineTranslationService;
@@ -48,16 +50,30 @@ public class TranslationController {
         produces = "application/json;charset=UTF-8"
     )
     public TranslationResponse translate(
+        @AuthenticationPrincipal Jwt jwt,
         @Valid
         @RequestBody
-        TranslationRequest request
+        TranslationRequest request,
+        HttpServletRequest httpRequest
     ) {
+        // 로그인 없이도 부를 수 있다(Google 번역). 유료 AI 모델의 로그인·호출 제한은 서비스가 판정한다.
         return translationService.translate(
+            jwt == null ? null : jwt.getSubject(),
+            httpRequest.getRemoteAddr(),
             request
         );
     }
 
-    // 찍기 모드의 줄별 번역·한글 발음·가격 원화. 유료 Claude 호출이라 로그인 사용자만 쓰고
+    // 글 번역에서 고를 수 있는 AI 모델. 서버 설정만 읽고 외부 호출이 없어 로그인 없이 연다.
+    @GetMapping(
+        path = "/models",
+        produces = "application/json;charset=UTF-8"
+    )
+    public TranslationModelsResponse models() {
+        return translationService.models();
+    }
+
+    // 찍기 모드의 줄별 번역·한글 발음·가격 원화. 유료 AI 호출이라 로그인 사용자만 쓰고
     // 사용자별·IP별·전체 호출 제한을 둔다(SecurityConfig, LineTranslationService).
     // IP는 인증 API 제한(AuthRateLimitInterceptor)과 같이 접속 주소(getRemoteAddr)만 쓴다.
     @PostMapping(

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import com.tripbler.backend.translation.dto.GoogleTranslationResponse;
 
 /**
- * 찍기 모드 줄별 번역의 대체 경로. Claude를 쓸 수 없을 때(키·크레딧 없음, 장애, 거절) Google 번역으로
+ * 찍기 모드 줄별 번역의 대체 경로. Gemini를 쓸 수 없을 때(키 없음, 한도 초과, 장애) Google 번역으로
  * 줄마다 번역만 만든다. 한글 발음은 만들지 않는다(모두 null).
  */
 @Component

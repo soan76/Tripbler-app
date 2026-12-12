@@ -1,15 +1,21 @@
 package com.tripbler.backend.translation.service;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
 /**
- * 한 줄에서 가격 조각을 찾는다(예: "980円", "￥450", "+150円", "$12.50", "1,080엔").
+ * 한 줄에서 가격 조각을 찾는다(예: "980円", "￥450", "+150円", "$12.50", "1,080엔", "USD 4.0").
  * 줄마다 처음 찾은 가격 하나만 쓴다. 통화를 정할 수 없거나 금액이 0이거나 할인 표시(앞에 빼기)면
  * 가격으로 보지 않고 다음 후보를 본다.
  */
@@ -38,6 +44,17 @@ public class PriceExtractor {
         Pattern.CASE_INSENSITIVE
     );
 
+    // 통화 코드가 숫자 앞에 오는 표기("USD 4.0", "JPY500"). 앞에 영문자가 붙으면 코드가 아니다.
+    // 그룹 순서는 PREFIX와 같다(부호, 코드, 정수, 소수).
+    private static final Pattern CODE_PREFIX = Pattern.compile(
+        "([+＋]?)\\s*(?<![A-Za-z])(JPY|CNY|USD|EUR|GBP|THB|VND|KRW)\\s*" + NUMBER,
+        Pattern.CASE_INSENSITIVE
+    );
+
+    // 여러 나라가 함께 쓰는 기호·단위. 이것만으로는 통화를 확정하지 않는다
+    // ($: 미국·캐나다·호주 등, ¥: 일본·중국, 元: 중국 위안·대만 달러).
+    private static final Set<String> AMBIGUOUS_UNITS = Set.of("$", "¥", "￥", "元");
+
     // 할인 표시로 보는 빼기 기호. 가타카나 장음 "ー"는 "コーヒー500円"처럼 가격 바로 앞에 흔히 와서 넣지 않는다.
     private static final String MINUS_SIGNS = "-−－";
 
@@ -55,19 +72,64 @@ public class PriceExtractor {
             return Optional.empty();
         }
 
-        Found prefix = firstValid(line, PREFIX.matcher(line), true, languageCode);
-        Found suffix = firstValid(line, SUFFIX.matcher(line), false, languageCode);
+        Found best = null;
 
-        if (prefix == null) {
-            return Optional.ofNullable(suffix);
+        // 기호 앞붙임·단위 뒤붙임·코드 앞붙임 중 줄에서 먼저 나온 것을 쓴다(같은 위치면 앞 순서).
+        for (Found candidate : new Found[] {
+            firstValid(line, PREFIX.matcher(line), true, languageCode),
+            firstValid(line, SUFFIX.matcher(line), false, languageCode),
+            firstValid(line, CODE_PREFIX.matcher(line), true, languageCode)
+        }) {
+            if (candidate != null && (best == null || candidate.start() < best.start())) {
+                best = candidate;
+            }
         }
 
-        if (suffix == null) {
-            return Optional.of(prefix);
+        return Optional.ofNullable(best);
+    }
+
+    /**
+     * 줄에 금액 [amount]의 통화가 코드(USD 4.0, 4.0 USD)나 단위(500円, 5,000원)로 적혀 있으면 그 통화.
+     * `$`·`¥`·`元`만 붙어 있으면 통화를 확정할 수 없으므로 비어 있다.
+     * 같은 금액이 서로 다른 통화로(모호한 기호·단위 포함) 두 번 이상 나오면 어느 가격의 통화인지 모르므로
+     * 비어 있다(예: "500円 ... $500"). 같은 숫자에 기호와 단위가 함께 붙은 경우("¥500円")는 단위를 따른다.
+     */
+    public Optional<String> explicitCurrency(String line, BigDecimal amount) {
+        if (line == null || line.isBlank() || amount == null) {
+            return Optional.empty();
         }
 
-        // 둘 다 있으면 줄에서 먼저 나온 것을 쓴다.
-        return Optional.of(prefix.start() <= suffix.start() ? prefix : suffix);
+        Set<String> explicit = new LinkedHashSet<>();
+        Set<Integer> explicitNumbers = new HashSet<>();
+        Map<Integer, String> ambiguousNumbers = new HashMap<>();
+
+        for (Pattern pattern : List.of(CODE_PREFIX, PREFIX, SUFFIX)) {
+            boolean prefixForm = pattern != SUFFIX;
+            Matcher matcher = pattern.matcher(line);
+            while (matcher.find()) {
+                Found found = toFound(line, matcher, prefixForm, null);
+                if (found == null || found.amount().compareTo(amount) != 0) {
+                    continue;
+                }
+                String unit = prefixForm ? matcher.group(2) : matcher.group(4);
+                int numberStart = prefixForm ? matcher.start(3) : matcher.start(2);
+                if (AMBIGUOUS_UNITS.contains(unit)) {
+                    ambiguousNumbers.put(numberStart, unit);
+                } else {
+                    explicit.add(found.currency());
+                    explicitNumbers.add(numberStart);
+                }
+            }
+        }
+
+        // 같은 숫자에 붙은 모호한 기호는 그 숫자의 단위·코드를 따른다.
+        ambiguousNumbers.keySet().removeAll(explicitNumbers);
+
+        if (explicit.size() != 1 || !ambiguousNumbers.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(explicit.iterator().next());
     }
 
     // 유효한 가격이 나올 때까지 다음 후보를 본다(예: "0円 ... 500円"이면 500円).

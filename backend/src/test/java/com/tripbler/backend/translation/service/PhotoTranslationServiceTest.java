@@ -24,7 +24,6 @@ import com.tripbler.backend.common.exception.TranslationProviderException;
 import com.tripbler.backend.common.ratelimit.AuthRateLimiter;
 import com.tripbler.backend.exchange.dto.ExchangeRateResponse;
 import com.tripbler.backend.exchange.service.ExchangeService;
-import com.tripbler.backend.translation.client.LineTranslationClient;
 import com.tripbler.backend.translation.client.PhotoTranslationClient;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest.Box;
@@ -33,7 +32,7 @@ import com.tripbler.backend.translation.dto.PhotoTranslationResponse;
 import com.tripbler.backend.translation.dto.PhotoTranslationResponse.TranslatedParagraph;
 import com.tripbler.backend.translation.dto.PhotoTranslationResponse.TranslationSource;
 
-/** AI, Google, 환율, 사진 검사는 대역으로 대신한다. */
+/** AI, 환율, 사진 검사는 대역으로 대신한다. */
 class PhotoTranslationServiceTest {
 
     private static final byte[] IMAGE = new byte[] {1, 2, 3};
@@ -53,20 +52,7 @@ class PhotoTranslationServiceTest {
         }
     }
 
-    private static final class FakeGoogle implements LineTranslationClient {
-        final List<List<String>> calls = new ArrayList<>();
-        RuntimeException failure;
-
-        @Override
-        public Result translate(List<String> lines, String source, String target) {
-            calls.add(lines);
-            if (failure != null) throw failure;
-            return new Result("ja", lines.stream().map(line -> new Line("구글:" + line, null)).toList());
-        }
-    }
-
     private FakeAi ai;
-    private FakeGoogle google;
     private ExchangeService exchangeService;
     private AuthRateLimiter rateLimiter;
     private PhotoImageInspector inspector;
@@ -77,14 +63,13 @@ class PhotoTranslationServiceTest {
     @BeforeEach
     void setUp() {
         ai = new FakeAi();
-        google = new FakeGoogle();
         exchangeService = mock(ExchangeService.class);
         rateLimiter = mock(AuthRateLimiter.class);
         inspector = mock(PhotoImageInspector.class);
         validator = mock(PhotoRequestValidator.class);
         when(inspector.inspect(any())).thenReturn(new PhotoImageInspector.Dimensions(1000, 800));
         converter = new KrwPriceConverter(exchangeService, Duration.ofSeconds(2));
-        service = new PhotoTranslationService(inspector, validator, ai, google, new PriceExtractor(), converter,
+        service = new PhotoTranslationService(inspector, validator, ai, new PriceExtractor(), converter,
             rateLimiter, new PhotoTranslationSlots(4, 1));
     }
 
@@ -130,7 +115,6 @@ class PhotoTranslationServiceTest {
         assertEquals("라면", first.translated());
         assertEquals("발음", first.pronunciation());
         assertEquals(TranslationSource.AI, first.translationSource());
-        assertTrue(google.calls.isEmpty());
     }
 
     @Test
@@ -148,43 +132,6 @@ class PhotoTranslationServiceTest {
 
         assertEquals(1, response.paragraphs().size());
         assertEquals("첫째", response.paragraphs().get(0).translated());
-        assertTrue(google.calls.isEmpty());
-    }
-
-    @Test
-    void missingIdFromAi_fallsBackForThatParagraphOnly() {
-        aiReturns(aiParagraph("p1", "a", "번역1"), aiParagraph("p3", "c", "번역3"));
-
-        PhotoTranslationResponse response = run(request(paragraph("p1", "a"), paragraph("p2", "b"), paragraph("p3", "c")));
-
-        assertEquals(List.of(List.of("b")), google.calls);
-        assertEquals(TranslationSource.AI, response.paragraphs().get(0).translationSource());
-        TranslatedParagraph second = response.paragraphs().get(1);
-        assertEquals(TranslationSource.OCR_TEXT, second.translationSource());
-        assertEquals("구글:b", second.translated());
-        assertEquals("b", second.original());
-        assertNull(second.pronunciation());
-        assertEquals(TranslationSource.AI, response.paragraphs().get(2).translationSource());
-    }
-
-    @Test
-    void aiFailure_allParagraphsFallBack() {
-        ai.failure = new TranslationProviderException();
-
-        PhotoTranslationResponse response = run(request(paragraph("p1", "a"), paragraph("p2", "b")));
-
-        assertEquals(List.of(List.of("a", "b")), google.calls);
-        assertTrue(response.paragraphs().stream().allMatch(p -> p.translationSource() == TranslationSource.OCR_TEXT));
-    }
-
-    @Test
-    void aiAndFallbackFailure_throws503() {
-        ai.failure = new TranslationProviderException();
-        google.failure = new TranslationProviderException();
-
-        BusinessException exception = assertThrows(BusinessException.class, () -> run(request(paragraph("p1", "a"))));
-
-        assertEquals(ErrorCode.TRANSLATION_PROVIDER_UNAVAILABLE, exception.getErrorCode());
     }
 
     @Test
@@ -250,20 +197,6 @@ class PhotoTranslationServiceTest {
     }
 
     @Test
-    void fallbackResultCountMismatch_throws503() {
-        ai.failure = new TranslationProviderException();
-        LineTranslationClient shortGoogle = (lines, source, target) ->
-            new LineTranslationClient.Result("ja", List.of(new LineTranslationClient.Line("하나", null)));
-        service = new PhotoTranslationService(inspector, validator, ai, shortGoogle, new PriceExtractor(), converter,
-            rateLimiter, new PhotoTranslationSlots(4, 1));
-
-        BusinessException exception = assertThrows(BusinessException.class,
-            () -> run(request(paragraph("p1", "a"), paragraph("p2", "b"))));
-
-        assertEquals(ErrorCode.TRANSLATION_PROVIDER_UNAVAILABLE, exception.getErrorCode());
-    }
-
-    @Test
     void uncertainPrice_notConfirmedNoKrw() {
         aiReturns(aiParagraph("p1", new PhotoTranslationClient.AiPrice("980円", new BigDecimal("980"), "JPY", true)));
 
@@ -296,20 +229,6 @@ class PhotoTranslationServiceTest {
     }
 
     @Test
-    void fallbackParagraphPrice_extractedButNotConfirmed() {
-        ai.failure = new TranslationProviderException();
-
-        PhotoTranslationResponse.Price price = run(request(paragraph("p1", "ラーメン 980円"))).paragraphs().get(0)
-            .prices().get(0);
-
-        assertEquals("JPY", price.currency());
-        assertEquals(new BigDecimal("980"), price.amount());
-        assertFalse(price.confirmed());
-        assertNull(price.krwAmount());
-        verifyNoInteractions(exchangeService);
-    }
-
-    @Test
     void validationFailure_consumesNoGlobalLimit() {
         doThrow(new BusinessException(ErrorCode.INVALID_REQUEST, "사진 크기가 요청한 크기와 다릅니다."))
             .when(validator).validate(any(), any());
@@ -328,7 +247,6 @@ class PhotoTranslationServiceTest {
         assertThrows(TooManyRequestsException.class, () -> run(request(paragraph("p1", "a"))));
 
         assertEquals(0, ai.calls);
-        assertTrue(google.calls.isEmpty());
     }
 
     @Test
@@ -338,5 +256,34 @@ class PhotoTranslationServiceTest {
         PhotoTranslationResponse response = run(request(paragraph("p1", "a"), paragraph("p2", "b"), paragraph("p3", "c")));
 
         assertEquals(List.of("p1", "p2", "p3"), response.paragraphs().stream().map(TranslatedParagraph::id).toList());
+    }
+
+    @Test
+    void missingParagraphFromAi_droppedWithoutFallback() {
+        ai.result = new PhotoTranslationClient.Result("ja", List.of(aiParagraph("p2", "b", "2")));
+
+        PhotoTranslationResponse response = run(request(paragraph("p1", "a"), paragraph("p2", "b")));
+
+        assertEquals(List.of("p2"), response.paragraphs().stream().map(TranslatedParagraph::id).toList());
+    }
+
+    /**
+     * 실제 Gemini/GPT 클라이언트는 전체 실패 시 예외를 던지므로 빈 결과는 보통 오지 않는다.
+     * 이 테스트는 서비스가 빈 결과를 받았을 때의 방어 동작(빈 응답)을 본다.
+     */
+    @Test
+    void aiReturnsNothing_emptyParagraphs() {
+        ai.result = new PhotoTranslationClient.Result(null, List.of());
+
+        PhotoTranslationResponse response = run(request(paragraph("p1", "a")));
+
+        assertTrue(response.paragraphs().isEmpty());
+    }
+
+    @Test
+    void aiFailure_throws503() {
+        ai.failure = new TranslationProviderException();
+
+        assertThrows(TranslationProviderException.class, () -> run(request(paragraph("p1", "a"))));
     }
 }
