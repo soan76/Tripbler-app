@@ -6,13 +6,14 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/network/connection_failure.dart';
 import 'auth_api_messages.dart';
 
 /// 인증 관련 HTTP 전송 계층을 담당한다.
 /// 직렬화, 타임아웃, 연결 예외만 공통 처리한다.
 class AuthHttpClient {
   AuthHttpClient({http.Client? client, required AuthApiMessages messages})
-    : _client = client ?? http.Client(),
+    : _client = client ?? createHttpClient(),
       _messages = messages;
 
   static const Duration _timeout = Duration(seconds: 8);
@@ -104,7 +105,10 @@ class AuthHttpClient {
 
       return response;
     } on TimeoutException {
-      throw ApiException(message: _messages.requestTimeout);
+      throw ApiException(
+        message: _messages.requestTimeout,
+        connectionFailure: ConnectionFailure.timedOut,
+      );
     } catch (error, stackTrace) {
       _debugLog(
         'multipart API 연결 실패 '
@@ -112,7 +116,10 @@ class AuthHttpClient {
         stackTrace,
       );
 
-      throw ApiException(message: _messages.connectionFailed);
+      throw ApiException(
+        message: _messages.connectionFailed,
+        connectionFailure: connectionFailureOf(error),
+      );
     }
   }
 
@@ -179,7 +186,10 @@ class AuthHttpClient {
               .timeout(_timeout);
       }
     } on TimeoutException {
-      throw ApiException(message: _messages.requestTimeout);
+      throw ApiException(
+        message: _messages.requestTimeout,
+        connectionFailure: ConnectionFailure.timedOut,
+      );
     } catch (error, stackTrace) {
       _debugLog(
         '인증 API 연결 실패 '
@@ -187,7 +197,10 @@ class AuthHttpClient {
         stackTrace,
       );
 
-      throw ApiException(message: _messages.connectionFailed);
+      throw ApiException(
+        message: _messages.connectionFailed,
+        connectionFailure: connectionFailureOf(error),
+      );
     }
   }
 

@@ -4,8 +4,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/network/connection_failure.dart';
+
 class TranslationService {
-  TranslationService({http.Client? client}) : _client = client ?? http.Client();
+  TranslationService({http.Client? client})
+    : _client = client ?? createHttpClient();
 
   static const String _definedBaseUrl = String.fromEnvironment(
     'TRIPBLER_API_BASE_URL',
@@ -107,14 +110,12 @@ class TranslationService {
     } on TimeoutException {
       throw const TranslationApiException(
         message: '번역 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+        connectionFailure: ConnectionFailure.timedOut,
       );
-    } on http.ClientException {
-      throw const TranslationApiException(
+    } catch (error) {
+      throw TranslationApiException(
         message: '번역 서버에 연결할 수 없습니다. 인터넷 연결 상태를 확인해 주세요.',
-      );
-    } catch (_) {
-      throw const TranslationApiException(
-        message: '번역 서버에 연결할 수 없습니다. 인터넷 연결 상태를 확인해 주세요.',
+        connectionFailure: connectionFailureOf(error),
       );
     }
   }
@@ -192,7 +193,13 @@ class TranslationService {
 class TranslationApiException implements Exception {
   final String message;
 
-  const TranslationApiException({required this.message});
+  /// 서버 응답을 받지 못했을 때 그 까닭. 응답을 받았거나 모르면 null.
+  final ConnectionFailure? connectionFailure;
+
+  const TranslationApiException({
+    required this.message,
+    this.connectionFailure,
+  });
 
   @override
   String toString() {
