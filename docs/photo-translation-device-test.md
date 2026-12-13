@@ -3,7 +3,7 @@
 계획 `docs/superpowers/plans/2026-11-26-photo-translation.md` Task 15의 실기기 확인을 서버가 필요한 것과 필요하지 않은 것으로 나눈다.
 
 **지금 정한 범위(2026-11-26 사용자 결정)**
-- Claude·Google을 포함한 유료 외부 API는 호출하지 않는다.
+- Gemini·GPT·Google을 포함한 유료 외부 API는 호출하지 않는다.
 - 실제 번역 품질과 외부 API 연동은 확인하지 않는다(미검증).
 - 결과 화면은 개발용 가짜 번역으로 확인한다.
 
@@ -54,8 +54,8 @@ flutter run --dart-define=TRIPBLER_PHOTO_FAKE_TRANSLATION=true
 
 **보류: 성공 업로드**
 - 지금 서버는 형식이 올바른 사진 요청을 받으면 번역을 외부 제공자에게 맡긴다.
-  - Claude 키가 있으면 Claude를 호출한다.
-  - Claude 키가 없으면 모든 문단을 Google 대체 번역으로 보낸다.
+  - Gemini를 호출하고, 빠진 문단은 GPT를 호출한다(2026-12-12부터. Claude와 Google 대체는 지움).
+  - 키가 없거나 둘 다 실패하면 번역하지 못한 문단이 빠지고, 한 문단도 없으면 503이다.
 - 따라서 앱에서 보낸 정상 업로드는 외부 호출로 이어진다. 유료 호출을 허용하기 전까지 보류한다.
 - 서버는 `GOOGLE_TRANSLATION_APIKEY` 값이 있어야 시작한다(기본값 없음). 정상 업로드를 하지 않으면 이 키로 외부 호출이 나가지 않는다.
 
@@ -77,5 +77,5 @@ flutter run --dart-define=TRIPBLER_PHOTO_FAKE_TRANSLATION=true
 ## 3. 미검증으로 남는 것
 
 - 실제 번역 품질, AI 보정, 발음, 가격 인식과 원화 환산
-- Claude·Google 연동, 토큰 사용량, 지연
+- Gemini·GPT 연동, 토큰 사용량, 지연
 - 서버 전체 기동(`TripblerBackendApplicationTests`, DB 필요)

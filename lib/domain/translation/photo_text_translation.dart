@@ -38,10 +38,17 @@ Future<PhotoTranslationResult> translateParagraphText({
   ]);
 
   final translated = <TranslatedParagraph>[];
+  // 원문 언어가 auto면 줄별 번역 응답의 감지 언어(모르면 서버도 auto)를 결과에 쓴다.
+  // 감지 언어를 받지 못하는 분기(통번역·보낼 글자 없음)는 요청값 그대로 둔다.
+  var resultSourceLanguageCode = sourceLanguageCode;
   if (selected.isEmpty) {
     // 줄별 번역 API는 1줄 이상을 요구한다. 보낼 글자가 없으면 부르지 않는다.
   } else if (signedIn) {
     final result = await translateLines(selected);
+    if (sourceLanguageCode == 'auto' &&
+        result.sourceLanguageCode.trim().isNotEmpty) {
+      resultSourceLanguageCode = result.sourceLanguageCode;
+    }
     // 방어 분기: 실제 줄별 번역 서비스는 줄 수가 요청과 다르면 ApiException을 던지므로
     // 응답이 더 짧은 경우는 오지 않는다. 콜백이 그 검사를 거치지 않을 때만 남는 문단을 뺀다.
     final count = result.lines.length < selected.length
@@ -95,20 +102,26 @@ Future<PhotoTranslationResult> translateParagraphText({
   }
 
   return PhotoTranslationResult(
-    sourceLanguageCode: sourceLanguageCode,
+    sourceLanguageCode: resultSourceLanguageCode,
     targetLanguageCode: targetLanguageCode,
     paragraphs: List<TranslatedParagraph>.unmodifiable(translated),
   );
 }
 
-// 줄별 번역의 가격은 서버가 금액·통화를 확정한 값이다.
-PhotoPrice _toPhotoPrice(LinePrice price) => PhotoPrice(
-  text: price.text,
-  amount: price.amount.toDouble(),
-  currency: price.currency,
-  confirmed: true,
-  krwAmount: price.krwAmount?.toDouble(),
-  krwRate: price.krwRate?.toDouble(),
-  rateFetchedAt: price.rateFetchedAt,
-  rateStale: price.rateStale,
-);
+// 줄별 번역 서버는 `$`·`¥` 같은 기호만 보고도 통화를 정해 원화로 바꾼다. 사진 번역에서는 원문에 통화가
+// 글자로 적힌 가격(currencyExplicit)만 확정·환산하고, 나머지는 원화 없이 두어 화면이 통화를 추정만 한다.
+PhotoPrice _toPhotoPrice(LinePrice price) {
+  final explicit = price.currencyExplicit;
+
+  return PhotoPrice(
+    text: price.text,
+    amount: price.amount.toDouble(),
+    currency: price.currency,
+    confirmed: explicit,
+    krwAmount: explicit ? price.krwAmount?.toDouble() : null,
+    krwRate: explicit ? price.krwRate?.toDouble() : null,
+    rateFetchedAt: explicit ? price.rateFetchedAt : null,
+    rateStale: explicit && price.rateStale,
+    currencyExplicit: explicit,
+  );
+}

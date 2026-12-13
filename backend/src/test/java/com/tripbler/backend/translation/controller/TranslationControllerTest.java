@@ -1,33 +1,53 @@
 package com.tripbler.backend.translation.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.tripbler.backend.common.config.SecurityConfig;
+import com.tripbler.backend.common.exception.BusinessException;
+import com.tripbler.backend.common.exception.ErrorCode;
 import com.tripbler.backend.common.exception.GlobalExceptionHandler;
 import com.tripbler.backend.common.exception.TranslationProviderException;
+import com.tripbler.backend.common.security.CustomAccessDeniedHandler;
+import com.tripbler.backend.common.security.CustomAuthenticationEntryPoint;
+import com.tripbler.backend.translation.dto.TranslationModel;
+import com.tripbler.backend.translation.dto.TranslationModelsResponse;
 import com.tripbler.backend.translation.dto.TranslationResponse;
 import com.tripbler.backend.translation.service.LineTranslationService;
 import com.tripbler.backend.translation.service.PhotoTranslationService;
 import com.tripbler.backend.translation.service.TranslationService;
 
 @WebMvcTest(TranslationController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({
+    GlobalExceptionHandler.class,
+    SecurityConfig.class,
+    CustomAuthenticationEntryPoint.class,
+    CustomAccessDeniedHandler.class
+})
 class TranslationControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @MockitoBean
     private TranslationService translationService;
@@ -45,12 +65,13 @@ class TranslationControllerTest {
         throws Exception {
 
         given(
-            translationService.translate(any())
+            translationService.translate(any(), any(), any())
         ).willReturn(
             new TranslationResponse(
                 "en",
                 "ko",
-                "안녕하세요"
+                "안녕하세요",
+                new TranslationModel("m-1", "Model 1", "gemini")
             )
         );
 
@@ -82,7 +103,48 @@ class TranslationControllerTest {
             .andExpect(
                 jsonPath("$.translatedText")
                     .value("안녕하세요")
-            );
+            )
+            .andExpect(jsonPath("$.usedModel.id").value("m-1"))
+            .andExpect(jsonPath("$.usedModel.name").value("Model 1"))
+            .andExpect(jsonPath("$.usedModel.provider").value("gemini"));
+    }
+
+    @Test
+    void 고른_모델을_서비스에_넘기고_쓸_수_없으면_400을_반환한다() throws Exception {
+        given(translationService.translate(any(), any(), argThat(request -> "m-9".equals(request.modelId()))))
+            .willThrow(new BusinessException(ErrorCode.TRANSLATION_MODEL_NOT_AVAILABLE));
+
+        mockMvc.perform(post("/api/v1/translation").contentType(MediaType.APPLICATION_JSON).content("""
+                {"text": "Hello", "sourceLanguageCode": "en", "targetLanguageCode": "ko", "modelId": "m-9"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("TRANSLATION_MODEL_NOT_AVAILABLE"));
+    }
+
+    @Test
+    void 모델_ID_형식이_틀리면_400을_반환한다() throws Exception {
+        mockMvc.perform(post("/api/v1/translation").contentType(MediaType.APPLICATION_JSON).content("""
+                {"text": "Hello", "sourceLanguageCode": "en", "targetLanguageCode": "ko", "modelId": "../x y"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 모델_목록을_반환하고_없으면_빈_목록이다() throws Exception {
+        given(translationService.models()).willReturn(
+            new TranslationModelsResponse(List.of(new TranslationModel("m-1", "Model 1", "gpt"))),
+            new TranslationModelsResponse(List.of())
+        );
+
+        mockMvc.perform(get("/api/v1/translation/models"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.models[0].id").value("m-1"))
+            .andExpect(jsonPath("$.models[0].name").value("Model 1"))
+            .andExpect(jsonPath("$.models[0].provider").value("gpt"));
+        mockMvc.perform(get("/api/v1/translation/models"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.models").isEmpty());
     }
 
     @Test
@@ -156,7 +218,7 @@ class TranslationControllerTest {
         throws Exception {
 
         given(
-            translationService.translate(any())
+            translationService.translate(any(), any(), any())
         ).willThrow(
             new TranslationProviderException()
         );
@@ -198,7 +260,7 @@ class TranslationControllerTest {
         throws Exception {
 
         given(
-            translationService.translate(any())
+            translationService.translate(any(), any(), any())
         ).willThrow(
             new RuntimeException(
                 "예상하지 못한 오류"

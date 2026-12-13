@@ -8,6 +8,7 @@ import 'package:tripbler/main.dart' show TripblerApp;
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/tab_provider.dart';
+import 'package:tripbler/providers/translation/translation_home_provider.dart';
 import 'package:tripbler/screens/main_screen.dart';
 import 'package:tripbler/services/local_storage_service.dart';
 import 'package:tripbler/widgets/bottom_tab_bar.dart';
@@ -103,7 +104,7 @@ Future<IconData?> _menuIcon(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('메뉴 촬영과 촬영 중 표시는 번역 탭에서만 연결한다', (tester) async {
+  testWidgets('메뉴 촬영과 촬영 중 표시는 번역 카메라 화면에서만 연결한다', (tester) async {
     final container = await _pumpMain(tester, tab: _exchangeTab);
 
     // 번역 화면의 촬영 가능 여부와 상관없이 메인 화면의 탭 조건만 보려고, 화면과 같은 컨트롤러에
@@ -119,10 +120,19 @@ void main() {
     BottomTabBar bar() => _bar(tester);
     expect(bar().onCurrentScreenTap, isNull);
     expect(bar().isCapturing, isFalse);
-    // 바깥 누르기로 접지 않는 것도 번역 탭에서만 켠다.
+    // 바깥 누르기로 접지 않는 것도 번역 카메라 화면에서만 켠다.
     expect(bar().alwaysShowIcon, isFalse);
 
+    // 번역 기본 화면에서는 촬영하지 않고 메뉴를 점으로 둔다.
     container.read(tabProvider.notifier).selectTab(_translationTab);
+    await tester.pump(const Duration(milliseconds: 500));
+    controller.register(Object(), _capture, busy: true);
+    await tester.pump();
+    expect(bar().onCurrentScreenTap, isNull);
+    expect(bar().isCapturing, isFalse);
+    expect(bar().alwaysShowIcon, isFalse);
+
+    container.read(translationCameraOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 500));
     controller.register(Object(), _capture, busy: true);
     await tester.pump();
@@ -141,9 +151,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('번역 촬영 화면에서만 카메라 아이콘을 보이고, 번역 탭을 고른 프레임부터 바로 보인다', (
-    tester,
-  ) async {
+  testWidgets('번역 촬영 화면에서만 카메라 아이콘을 보이고, 카메라를 연 프레임부터 바로 보인다', (tester) async {
     final container = await _pumpMain(
       tester,
       tab: _exchangeTab,
@@ -151,8 +159,11 @@ void main() {
     );
     expect(await _menuIcon(tester), Icons.attach_money);
 
-    // 버그 수정: 번역 화면의 등록이 다음 프레임이라, 탭을 고른 프레임에는 번역 탭 아이콘이 보였다.
+    // 버그 수정: 번역 화면의 등록이 다음 프레임이라, 카메라를 연 프레임에는 번역 탭 아이콘이 보였다.
     container.read(tabProvider.notifier).selectTab(_translationTab);
+    await tester.pump();
+    expect(_bar(tester).isCaptureScreen, isFalse);
+    container.read(translationCameraOpenProvider.notifier).open();
     await tester.pump();
     expect(_bar(tester).isCaptureScreen, isTrue);
     expect(await _menuIcon(tester), Icons.photo_camera);
@@ -174,6 +185,7 @@ void main() {
   testWidgets('카메라 권한이 없으면 번역 탭에서도 번역 탭 아이콘을 보인다', (tester) async {
     final container = await _pumpMain(tester, tab: _exchangeTab);
     container.read(tabProvider.notifier).selectTab(_translationTab);
+    container.read(translationCameraOpenProvider.notifier).open();
     for (var i = 0; i < 10; i++) {
       await tester.pump();
     }

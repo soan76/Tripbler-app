@@ -16,6 +16,8 @@ import 'package:flutter/widgets.dart';
 ///   [previewSize] 크기의 준비 완료 이벤트를 보낸다.
 /// - `takePicture` → [takePictureError]가 있으면 던지고, 아니면 [picturePath]
 /// - `setFlashMode` → [setFlashModeError]가 있으면 던진다. 성공·실패 모두 [flashModes]에 기록한다.
+/// - `getMinZoomLevel`·`getMaxZoomLevel` → [minZoom]·[maxZoom]([zoomRangeError]가 있으면 던진다)
+/// - `setZoomLevel` → [zoomLevels]에 (카메라 번호, 배율)로 기록. [setZoomGate]가 있으면 기다린다.
 /// - `dispose` → [disposedCameraIds]에 기록
 /// - [initializeGate]·[takePictureGate]·[disposeGate]를 두면 해당 호출이 그 Completer를 기다린다.
 /// - `buildPreview` → 빈 위젯
@@ -53,6 +55,19 @@ class FakeCameraPlatform extends CameraPlatform {
 
   /// 있으면 `setFlashMode`가 던진다.
   Object? setFlashModeError;
+
+  /// 기기가 지원하는 배율 범위.
+  double minZoom = 1;
+  double maxZoom = 1;
+
+  /// 있으면 배율 범위 읽기가 던진다.
+  Object? zoomRangeError;
+
+  /// 있으면 `setZoomLevel`이 이 값이 끝날 때까지 기다린다.
+  Completer<void>? setZoomGate;
+
+  /// `setZoomLevel` 호출 기록(카메라 번호, 배율).
+  final List<(int, double)> zoomLevels = <(int, double)>[];
 
   /// `takePicture`가 돌려줄 사진 경로.
   String picturePath = '/fake/camera/photo.jpg';
@@ -183,6 +198,30 @@ class FakeCameraPlatform extends CameraPlatform {
     final error = setFlashModeError;
     if (error != null) {
       throw error;
+    }
+  }
+
+  @override
+  Future<double> getMinZoomLevel(int cameraId) async {
+    if (zoomRangeError case final error?) {
+      throw error;
+    }
+    return minZoom;
+  }
+
+  @override
+  Future<double> getMaxZoomLevel(int cameraId) async {
+    if (zoomRangeError case final error?) {
+      throw error;
+    }
+    return maxZoom;
+  }
+
+  @override
+  Future<void> setZoomLevel(int cameraId, double zoom) async {
+    zoomLevels.add((cameraId, zoom));
+    if (setZoomGate case final gate?) {
+      await gate.future;
     }
   }
 

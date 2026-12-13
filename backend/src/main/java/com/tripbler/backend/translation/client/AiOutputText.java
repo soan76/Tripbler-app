@@ -4,11 +4,11 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Claude 번역 클라이언트(줄별·사진)가 함께 쓰는 입력·출력 글자 검사.
+ * AI 번역 클라이언트(글·줄별·사진)가 함께 쓰는 입력·출력 글자 검사.
  *
  * <p>모델 출력은 그대로 믿지 않는다. 제어 문자와 양방향 서식 문자를 정리하고, 길이 상한과 발음 문자를 검사한다.
  */
-final class ClaudeOutputText {
+final class AiOutputText {
 
     // 줄 안의 제어 문자(C0·C1)와 줄·문단 구분 문자. 입력에서는 다른 줄로 보이지 않게, 출력에서는 화면이
     // 깨지지 않게 공백으로 바꾼다.
@@ -26,7 +26,7 @@ final class ClaudeOutputText {
     private static final int MIN_OUTPUT_LIMIT = 200;
     private static final int OUTPUT_LENGTH_FACTOR = 4;
 
-    private ClaudeOutputText() {
+    private AiOutputText() {
     }
 
     /** 입력 글자 안의 줄바꿈·제어 문자·줄 구분 문자를 공백으로 바꾼다. */
@@ -41,6 +41,18 @@ final class ClaudeOutputText {
         }
 
         return BIDI_CONTROLS.matcher(singleLine(text)).replaceAll("").trim();
+    }
+
+    /** 여러 줄 글을 정리한다. 줄바꿈과 탭은 남기고, 다른 제어 문자는 공백으로 바꾸며 양방향 서식 문자는 지운다. */
+    static String cleanMultiline(String text) {
+        if (text == null) {
+            return "";
+        }
+
+        String lines = text.replace("\r\n", "\n").replaceAll("[\\r\\p{Zl}\\p{Zp}]", "\n")
+            .replaceAll("[\\p{Cc}&&[^\\n\\t]]+", " ");
+
+        return BIDI_CONTROLS.matcher(lines).replaceAll("").strip();
     }
 
     /** 원문 길이에 맞춘 출력 길이 상한. */

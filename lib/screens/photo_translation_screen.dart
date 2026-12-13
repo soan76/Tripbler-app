@@ -19,13 +19,24 @@ import '../widgets/translation/translation_state_views.dart';
 
 /// 사진 번역 화면: 전체 화면 촬영 → (동의) → 사진 위 번역 상자.
 ///
-/// 사진 번역 상태가 `idle`이면 촬영 화면, 그 밖이면 결과 화면을 보여 준다. 카메라는 번역 탭이 선택된
-/// 촬영 화면에서만 켜 두고, 사진을 고르거나 탭을 떠나면 끈다. 상태가 다시 `idle`이 되면(재촬영·동의
+/// 사진 번역 상태가 `idle`이면 촬영 화면, 그 밖이면 결과 화면을 보여 준다. 카메라는 번역 탭에서 이 화면이
+/// 열린([PhotoTranslationScreen.active]) 촬영 화면에서만 켜 두고, 사진을 고르거나 탭을 떠나면 끈다. 상태가 다시 `idle`이 되면(재촬영·동의
 /// 취소·세션 변경) 번역 탭일 때만 다시 켠다. MainScreen의 IndexedStack은 다른 탭에서도 이 화면을
 /// 만들어 두므로, 탭 확인 없이 켜면 보이지 않는 카메라가 켜진다.
 class PhotoTranslationScreen extends ConsumerStatefulWidget {
-  const PhotoTranslationScreen({super.key, this.navigationCapture});
+  const PhotoTranslationScreen({
+    super.key,
+    this.navigationCapture,
+    this.active = true,
+    this.onBack,
+  });
   final NavigationCaptureController? navigationCapture;
+
+  /// 번역 탭이 이 화면을 보이고 있는지. 번역 기본 화면이 보이는 동안은 false이며 카메라를 켜지 않는다.
+  final bool active;
+
+  /// 왼쪽 위 뒤로 버튼(번역 기본 화면으로). 없으면 버튼을 두지 않는다.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<PhotoTranslationScreen> createState() =>
@@ -65,6 +76,18 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => _startCamera());
   }
 
+  @override
+  void didUpdateWidget(PhotoTranslationScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startCamera());
+    } else {
+      _flowId++;
+      unawaited(_camera.suspend());
+    }
+  }
+
   void _refresh() {
     if (mounted) {
       setState(() {});
@@ -89,8 +112,8 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
   bool get _isTabSelected =>
       ref.read(tabProvider).selectedIndex == _translationTabIndex;
 
-  /// 카메라를 켜도 되는지: 번역 탭이 보이고 촬영 화면일 때.
-  bool get _wantsCamera => _isTabSelected && _inCaptureMode;
+  /// 카메라를 켜도 되는지: 번역 탭에서 이 화면이 열려 있고 촬영 화면일 때.
+  bool get _wantsCamera => widget.active && _isTabSelected && _inCaptureMode;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -209,10 +232,23 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
     }
   }
 
+  // 줌은 번역 탭의 촬영 화면에서만 받는다. 카메라가 바뀌었거나 닫혔으면 카메라가 무시한다.
+  void _setZoom(double level) {
+    if (_wantsCamera) {
+      _camera.setZoom(level);
+    }
+  }
+
+  void _resetZoom() {
+    if (_wantsCamera) {
+      _camera.resetZoom();
+    }
+  }
+
   Future<void> _pickFromGallery() async {
     try {
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
-      if (mounted && picked != null && _inCaptureMode) {
+      if (mounted && picked != null && widget.active && _inCaptureMode) {
         _startPhoto(picked.path);
       }
     } catch (error) {
@@ -282,14 +318,17 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
   @override
   Widget build(BuildContext context) {
     ref.listen(photoTranslationProvider, _onStateChanged);
-    // 번역 탭을 떠나면 카메라를 끄고 진행 중인 작업을 버리고 임시 사진을 지운다. 돌아오면 다시 켠다.
+    // 탭을 떠나면 카메라는 끄되 완료된 사진·결과는 유지한다. 진행 중인 작업은 취소한다.
     ref.listen(tabProvider, (previous, next) {
       final wasSelected = previous?.selectedIndex == _translationTabIndex;
       final isSelected = next.selectedIndex == _translationTabIndex;
       if (wasSelected && !isSelected) {
         _flowId++;
         unawaited(_camera.suspend());
-        _notifier.leave();
+        if (ref.read(photoTranslationProvider).status !=
+            PhotoTranslationStatus.completed) {
+          _notifier.leave();
+        }
       } else if (!wasSelected && isSelected) {
         unawaited(_startCamera());
       }
@@ -297,6 +336,7 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
 
     final state = ref.watch(photoTranslationProvider);
     final selected =
+        widget.active &&
         ref.watch(tabProvider).selectedIndex == _translationTabIndex;
     final capturing = _isTakingPicture || _camera.isCaptureInFlight;
     return NavigationCaptureBinding(
@@ -326,6 +366,7 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
   Widget _buildBody(PhotoTranslationState state) {
     if (state.status != PhotoTranslationStatus.idle) {
       return PhotoResultView(
+        navigationCapture: widget.navigationCapture,
         state: state,
         onRetake: _notifier.retake,
         onRetry: () => unawaited(_notifier.retry()),
@@ -334,16 +375,32 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
     }
 
     if (_cameraStatus != TranslationStatus.cameraReady) {
-      return TranslationCameraStatusView(
-        status: _cameraStatus,
-        errorMessage: _cameraError,
-        onRequestPermission: _requestPermission,
-        onOpenSettings: openAppSettings,
-        onRetry: _startCamera,
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          TranslationCameraStatusView(
+            status: _cameraStatus,
+            errorMessage: _cameraError,
+            onRequestPermission: _requestPermission,
+            onOpenSettings: openAppSettings,
+            onRetry: _startCamera,
+          ),
+          if (widget.onBack case final onBack?)
+            Positioned(
+              top: 12,
+              left: 12,
+              child: IconButton(
+                tooltip: PhotoCaptureView.backTooltip,
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back),
+              ),
+            ),
+        ],
       );
     }
 
     return PhotoCaptureView(
+      onBack: widget.onBack,
       navigationCapture: widget.navigationCapture,
       cameraController: _camera.controller,
       isCameraReady: _camera.isReady,
@@ -358,6 +415,10 @@ class _PhotoTranslationScreenState extends ConsumerState<PhotoTranslationScreen>
       onCapture: () => unawaited(_capture()),
       onPickFromGallery: () => unawaited(_pickFromGallery()),
       fakeMode: ref.watch(photoFakeTranslationProvider),
+      zoomLevel: _camera.zoom.level,
+      canZoom: _camera.zoom.isAdjustable,
+      onZoomChanged: _setZoom,
+      onZoomReset: _resetZoom,
     );
   }
 }

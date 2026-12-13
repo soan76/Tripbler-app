@@ -41,7 +41,7 @@ class BottomTabBar extends StatefulWidget {
   /// [onCurrentScreenTap]이 있어도 카메라 아이콘·촬영 고리·꼬리표·촬영 낭독 문구를 보이지 않는다.
   final bool isCaptureScreen;
 
-  /// 점으로 접지 않고 늘 현재 화면 버튼 상태를 보일지(번역 화면).
+  /// 점으로 접지 않고 늘 현재 화면 버튼 상태를 보일지(번역 카메라 화면).
   ///
   /// 켜지면 들어오자마자 현재 화면 버튼 상태가 되고, 바깥 누르기·4초 무입력·버튼 선택으로
   /// 접을 때도 점 대신 현재 화면 버튼 상태로 돌아온다. 꺼지면(다른 화면으로 가면) 점으로 접는다.
@@ -117,8 +117,8 @@ class _BottomTabBarState extends State<BottomTabBar>
   @override
   void didUpdateWidget(BottomTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 번역 화면으로 들어오면 바로 현재 화면 버튼 상태로, 떠나면 점으로 접는다.
-    // 다른 화면에서 번역 버튼을 고르면 _choose가 먼저 점으로 접기 시작하는데, 여기서 끊고 되돌린다.
+    // 카메라 화면으로 들어오면 바로 현재 화면 버튼 상태로, 떠나면 점으로 접는다.
+    // 접히는 중이었으면 여기서 끊고 되돌린다.
     if (oldWidget.alwaysShowIcon != widget.alwaysShowIcon && _pointer == null) {
       if (widget.alwaysShowIcon) {
         _toIcon();
@@ -301,7 +301,7 @@ class _BottomTabBarState extends State<BottomTabBar>
       _showIcon();
     } else if (_stage == _MenuStage.fan && _fan.value > .9) {
       // 펼친 배경은 화면 전체라 따로 "메뉴 바깥"이 없다. 버튼이 아닌 빈 곳을 누르면 이동 없이 접는다
-      // (번역 화면은 alwaysShowIcon이라 현재 화면 버튼 상태로 돌아온다).
+      // (카메라 화면은 alwaysShowIcon이라 현재 화면 버튼 상태로 돌아온다).
       _collapse();
     } else {
       _settle(!_short && _fan.value >= .35);
@@ -354,7 +354,7 @@ class _BottomTabBarState extends State<BottomTabBar>
         : widget.tabs[widget.selectedIndex];
     // 펼치면 배경이 화면 전체로 커지므로(bottom-nav.md 10-3절) 받은 높이를 모두 쓴다. 높이 제한이 없으면
     // (하단에만 붙여 둔 경우) 버튼이 들어가는 [_minHeight]를 쓴다.
-    return LayoutBuilder(
+    final menu = LayoutBuilder(
       builder: (context, outer) {
         _updateShort(outer);
         return SizedBox(
@@ -382,7 +382,7 @@ class _BottomTabBarState extends State<BottomTabBar>
                   tapGroup: _tapGroup,
                   onOutside: () {
                     if (_stage == _MenuStage.dot || _pointer != null) return;
-                    // 번역 화면(alwaysShowIcon)에서는 아이콘 상태면 그대로 두고, 부채꼴이면 아이콘으로 돌아온다.
+                    // 카메라 화면(alwaysShowIcon)에서는 아이콘 상태면 그대로 두고, 부채꼴이면 아이콘으로 돌아온다.
                     if (widget.alwaysShowIcon && _stage == _MenuStage.icon) {
                       return;
                     }
@@ -412,6 +412,18 @@ class _BottomTabBarState extends State<BottomTabBar>
           ),
         );
       },
+    );
+    // 메뉴가 펼쳐져 있으면 기기 뒤로 가기는 메뉴부터 접는다. 같은 뒤로 가기를 받은 화면이 메뉴가 펼쳐져 있었는지
+    // 볼 수 있게, 접기는 이번 알림이 모두 끝난 뒤 시작한다.
+    return PopScope(
+      canPop: _stage != _MenuStage.fan,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _stage != _MenuStage.fan) return;
+        scheduleMicrotask(() {
+          if (mounted && _stage == _MenuStage.fan) _collapse();
+        });
+      },
+      child: menu,
     );
   }
 }

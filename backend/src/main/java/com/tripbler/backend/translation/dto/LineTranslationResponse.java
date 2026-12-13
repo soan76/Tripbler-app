@@ -38,6 +38,9 @@ public record LineTranslationResponse(
      * @param krwRate       1 [currency] = krwRate 원. krwAmount가 null이면 null.
      * @param rateFetchedAt 환율을 가져온 시각. krwAmount가 null이면 null.
      * @param rateStale     일시적 장애로 마지막 성공 환율을 썼는지.
+     * @param currencyExplicit 가격 글자에 통화가 코드(USD 4.0)나 단위(500円, 5,000원)로 적혀 있는지.
+     *                         `$`·`¥`·`元`만 붙었으면 false다(통화 판정은 {@code PriceExtractor.explicitCurrency}).
+     *                         원화 환산 여부와는 상관없다.
      */
     public record Price(
         String text,
@@ -46,7 +49,8 @@ public record LineTranslationResponse(
         BigDecimal krwAmount,
         BigDecimal krwRate,
         LocalDateTime rateFetchedAt,
-        boolean rateStale
+        boolean rateStale,
+        boolean currencyExplicit
     ) {
     }
 }

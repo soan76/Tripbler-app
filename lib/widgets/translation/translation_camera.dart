@@ -4,6 +4,9 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/translation/capture_frame.dart';
+import 'translation_camera_zoom.dart';
+
+export 'translation_camera_zoom.dart' show TranslationCameraZoom;
 
 /// [TranslationCamera.initialize] 결과.
 enum TranslationCameraInitResult {
@@ -61,6 +64,8 @@ class TranslationCameraBusyException implements Exception {
 /// - 촬영: 시간 제한(10초)이 실제 촬영을 취소하지 않으므로, 같은 컨트롤러에서는 앞 촬영이 실제로 끝나기
 ///   전에 새 촬영을 시작하지 않는다. 촬영 중 상태는 컨트롤러·작업 번호별로 두어, 새 컨트롤러는 이전
 ///   컨트롤러의 끝나지 않은 촬영에 막히지 않는다. 늦게 끝난 이전 촬영 결과는 버린다.
+/// - 배율([zoom]): 컨트롤러마다 기본 배율(1×)로 시작한다. 떼어 낸 컨트롤러의 배율 요청은 새 컨트롤러에
+///   반영하지 않는다. 촬영 중에는 바꾸지 않고, 촬영은 보내던 배율이 기기에 반영된 뒤 찍는다.
 class TranslationCamera {
   TranslationCamera({Future<List<CameraDescription>> Function()? listCameras})
     : _listCameras = listCameras ?? availableCameras;
@@ -77,6 +82,7 @@ class TranslationCamera {
   Future<TranslationCameraInitResult>? _pendingInit;
   Future<void> _closing = Future<void>.value();
   final ValueNotifier<bool> _captureInFlight = ValueNotifier<bool>(false);
+  final TranslationCameraZoom _zoom = TranslationCameraZoom();
 
   /// 컨트롤러별로 기기에서 아직 끝나지 않은 촬영 작업 번호. 한 컨트롤러에는 촬영이 하나만 있다.
   /// 촬영이 끝나면 자기 작업 번호일 때만 지운다(다른 작업의 진행 상태를 지우지 않는다).
@@ -107,6 +113,23 @@ class TranslationCamera {
   /// [isCaptureInFlight]가 바뀔 때 알린다(촬영 시작·끝, 컨트롤러가 바뀔 때 다시 계산).
   /// 화면이 셔터를 다시 그릴 때 쓴다([dispose] 뒤에는 쓰지 않는다).
   ValueListenable<bool> get captureInFlight => _captureInFlight;
+
+  /// 배율 범위와 지금 배율(화면 표시용). [TranslationCameraZoom.level]로 바뀜을 알린다.
+  TranslationCameraZoom get zoom => _zoom;
+
+  /// 배율을 [level]로 바꾼다(지원 범위로 자른다). 준비되지 않았거나 촬영 중이면 무시한다.
+  void setZoom(double level) {
+    final controller = _controller;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _capturesInFlight.containsKey(controller)) {
+      return;
+    }
+    _zoom.set(level);
+  }
+
+  /// 기본 배율(1×, 지원 범위 안)로 되돌린다.
+  void resetZoom() => setZoom(_zoom.defaultInRange);
 
   /// 지금 컨트롤러에 진행 중인 촬영이 있는지 다시 계산해 알린다.
   void _updateCaptureInFlight() {
@@ -183,6 +206,14 @@ class TranslationCamera {
         return TranslationCameraInitResult.ignored;
       }
 
+      // 배율 범위는 기기마다 다르다. 읽지 못해도 카메라는 쓸 수 있다(1×만).
+      final zoomRange = await TranslationCameraZoom.readRange(controller);
+      if (_isStale(generation)) {
+        await _discard(controller);
+        return TranslationCameraInitResult.ignored;
+      }
+      _zoom.attach(controller, zoomRange);
+
       return TranslationCameraInitResult.ready;
     } catch (error, stackTrace) {
       debugPrint('카메라 초기화 실패: $error');
@@ -219,6 +250,7 @@ class TranslationCamera {
   Future<void> dispose() {
     if (!_isDisposed) {
       _captureInFlight.dispose();
+      _zoom.dispose();
     }
     _isDisposed = true;
     _generation++;
@@ -233,6 +265,7 @@ class TranslationCamera {
     final wasFlashOn = _isFlashOn;
     _controller = null;
     _isFlashOn = false;
+    _zoom.detach();
     _updateCaptureInFlight();
 
     final previous = _closing;
@@ -341,7 +374,10 @@ class TranslationCamera {
     final captureId = ++_lastCaptureId;
     _capturesInFlight[controller] = captureId;
     _updateCaptureInFlight();
-    final capture = controller.takePicture();
+    // 보내던 배율이 기기에 반영된 뒤 찍는다(사진에도 미리보기 배율이 들어가게).
+    final capture = _zoom
+        .settled(controller)
+        .then((_) => controller.takePicture());
     // 시간 제한으로 먼저 실패를 돌려줘도 실제 촬영이 끝날 때까지 이 컨트롤러의 다음 촬영을 막는다.
     // 끝나면 이 컨트롤러의 이 작업일 때만 지운다.
     unawaited(

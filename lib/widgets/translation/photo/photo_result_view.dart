@@ -7,8 +7,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/translation/photo_paragraphs.dart';
 import '../../../models/translation/photo_translation_result.dart';
 import '../../../providers/translation/photo_translation_state.dart';
+import '../../../services/offline_photo_translation.dart'
+    show OfflinePhotoTranslation;
 import '../../../services/photo_normalizer.dart';
 import '../translation_box_overlay.dart';
+import '../../navigation/bottom_menu_capture_marks.dart';
+import '../../navigation/navigation_capture_controller.dart';
 import 'fake_translation_banner.dart';
 import 'paragraph_detail_sheet.dart';
 
@@ -30,8 +34,10 @@ class PhotoResultView extends StatefulWidget {
     required this.onRetry,
     required this.onToggleOriginal,
     this.transformationController,
+    this.navigationCapture,
   });
 
+  final NavigationCaptureController? navigationCapture;
   final PhotoTranslationState state;
   final VoidCallback onRetake;
   final VoidCallback onRetry;
@@ -52,6 +58,35 @@ class PhotoResultView extends StatefulWidget {
 
   static String missingNotice(int count) => '번역하지 못한 문단 $count개';
 
+  static const String undetectedLanguageLabel = '감지 못함';
+
+  /// 결과 위에 보이는 원문 언어. [selected]는 사용자가 고른 언어(`auto`면 자동 감지),
+  /// [resolved]는 결과에 쓰인 언어(자동 감지에 실패하면 `auto`)다.
+  static String sourceLanguageLabel(String selected, String resolved) {
+    if (resolved == 'auto') {
+      return '원문 $undetectedLanguageLabel';
+    }
+    final base = resolved.split('-').first.toLowerCase();
+    final name =
+        OfflinePhotoTranslation.languages[base] ?? resolved.toUpperCase();
+    return selected == 'auto' ? '원문 $name (자동 감지)' : '원문 $name';
+  }
+
+  /// 번역문이 숫자·가격뿐인지(`1.0`, `$4.0`, `500円`, `4,000원`, `12 USD`). 이런 문단은 상자를 그리지 않고
+  /// 사진의 원래 가격을 보여 준다. OCR이 숫자를 잘못 읽어 틀린 가격(`4.0`→`1.0`)으로 덮는 일을 막는다.
+  /// 글자가 함께 있는 번역(`라떼 8온스`, `8온스`)은 상자를 그린다.
+  static bool isPriceOnlyTranslation(String text) {
+    final rest = text.replaceAll(_currencyWords, '');
+    return _digit.hasMatch(text) && !_letter.hasMatch(rest);
+  }
+
+  static final _digit = RegExp(r'[0-9０-９]');
+  static final _letter = RegExp(r'\p{L}', unicode: true);
+  static final _currencyWords = RegExp(
+    r'USD|JPY|CNY|KRW|EUR|GBP|THB|VND|TWD|[円元원엔]|달러|위안|유로|파운드|바트|동',
+    caseSensitive: false,
+  );
+
   @override
   State<PhotoResultView> createState() => _PhotoResultViewState();
 }
@@ -67,6 +102,12 @@ class _PhotoResultViewState extends State<PhotoResultView> {
   TransformationController? _ownController;
   _BoxesKey? _boxesKey;
   List<TranslationBox> _boxes = const [];
+
+  /// 상자가 가리면 안 되는 사진 영역: 서버에 보내지 않은 가격과, 번역문이 숫자·가격뿐이라 상자를 뺀 문단.
+  List<Rect> _priceRegions = const [];
+
+  /// 상자 배치가 피할 영역(그리는 영역 좌표): [_priceRegions]와 번역이 오지 않은 이웃 원문.
+  List<Rect> _obstacles = const [];
 
   TransformationController get _controller =>
       widget.transformationController ??
@@ -87,13 +128,23 @@ class _PhotoResultViewState extends State<PhotoResultView> {
     super.dispose();
   }
 
+  /// 결과에 쓰인 원문 언어. 사용자가 고른 언어를 우선하고, 자동 감지면 서버가 감지한 언어(실패하면 `auto`).
+  String get _sourceLanguageCode {
+    final selected = widget.state.sourceLanguageCode;
+    if (selected != 'auto') {
+      return selected;
+    }
+    return widget.state.result?.sourceLanguageCode ?? 'auto';
+  }
+
   Map<String, TranslatedParagraph> get _translatedById => {
     for (final paragraph
         in widget.state.result?.paragraphs ?? const <TranslatedParagraph>[])
       paragraph.id: paragraph,
   };
 
-  // 응답에 있는 문단만 상자로 만든다. 응답에 없는 문단은 그리지 않는다.
+  // 응답에 있는 문단만 상자로 만든다. 응답에 없는 문단과 번역문이 숫자·가격뿐인 문단은 그리지 않는다.
+  // [_priceRegions]와 [_obstacles]도 함께 계산한다.
   List<TranslationBox> _boxesFor(double fit) {
     final state = widget.state;
     final key = (result: state.result, paragraphs: state.paragraphs, fit: fit);
@@ -106,20 +157,22 @@ class _PhotoResultViewState extends State<PhotoResultView> {
     }
     final byId = _translatedById;
     final boxes = <TranslationBox>[];
+    final priceRegions = <Rect>[...state.protectedRegions];
+    final untranslated = <Rect>[];
     for (final paragraph in state.paragraphs) {
       final translated = byId[paragraph.id];
       if (translated == null) {
+        untranslated.add(paragraph.box);
+        continue;
+      }
+      if (PhotoResultView.isPriceOnlyTranslation(translated.translated)) {
+        priceRegions.add(paragraph.box);
         continue;
       }
       final box = paragraph.box;
       boxes.add(
         TranslationBox(
-          Rect.fromLTRB(
-            box.left * fit,
-            box.top * fit,
-            box.right * fit,
-            box.bottom * fit,
-          ),
+          _scale(box, fit),
           paragraph.lineCount,
           translated.translated,
           id: paragraph.id,
@@ -130,7 +183,25 @@ class _PhotoResultViewState extends State<PhotoResultView> {
     }
     _boxesKey = key;
     _boxes = List<TranslationBox>.unmodifiable(boxes);
+    _priceRegions = List<Rect>.unmodifiable(priceRegions);
+    _obstacles = List<Rect>.unmodifiable([
+      for (final box in [...priceRegions, ...untranslated]) _scale(box, fit),
+    ]);
     return _boxes;
+  }
+
+  // 배치가 가격·번역 없는 원문을 피하고, 가격 영역은 한 번 더 잘라 내 사진의 원래 가격이 늘 보이게 한다.
+  // 자리가 모자라 말줄임한 상자도 누르면 상세 시트에서 번역 전문을 본다.
+  Widget _buildBoxes(double fit) {
+    final boxes = _boxesFor(fit);
+    return ClipPath(
+      clipper: _ProtectedPriceClipper(_priceRegions, fit),
+      child: TranslationBoxOverlay(
+        boxes: boxes,
+        obstacles: _obstacles,
+        onBoxTap: _openDetail,
+      ),
+    );
   }
 
   void _openDetail(String id) {
@@ -140,6 +211,7 @@ class _PhotoResultViewState extends State<PhotoResultView> {
         context,
         paragraph,
         simulated: widget.state.result?.simulated ?? false,
+        sourceLanguageCode: _sourceLanguageCode,
       );
     }
   }
@@ -154,29 +226,71 @@ class _PhotoResultViewState extends State<PhotoResultView> {
       data: _photoViewTheme,
       child: Material(
         color: _photoViewTheme.colorScheme.surfaceContainerLowest,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            _TopBar(
-              onRetake: widget.onRetake,
-              showingOriginal: completed ? state.showOriginal : null,
-              onToggleOriginal: widget.onToggleOriginal,
-            ),
-            if (state.result?.simulated ?? false)
-              const FakeTranslationBanner(
-                message: FakeTranslationBanner.resultMessage,
+            Padding(
+              padding: const EdgeInsets.only(
+                bottom: BottomMenuMetrics.contentClearance,
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (state.photo != null) _buildPhoto(state.photo!),
-                    ..._buildStatus(constraints),
-                  ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (state.result?.simulated ?? false)
+                    const FakeTranslationBanner(
+                      message: FakeTranslationBanner.resultMessage,
+                    ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (state.photo != null) _buildPhoto(state.photo!),
+                          if (completed && state.result != null)
+                            _SourceLanguageLabel(
+                              label: PhotoResultView.sourceLanguageLabel(
+                                state.sourceLanguageCode,
+                                _sourceLanguageCode,
+                              ),
+                            ),
+                          ..._buildStatus(constraints),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 28,
+              bottom: BottomMenuMetrics.iconCenter.dy - 24,
+              child: NavigationCaptureControls(
+                controller: widget.navigationCapture,
+                child: _ResultButton(
+                  label: PhotoResultView.retakeLabel,
+                  icon: Icons.close,
+                  onPressed: widget.onRetake,
                 ),
               ),
             ),
+            if (completed)
+              Positioned(
+                right: 28,
+                bottom: BottomMenuMetrics.iconCenter.dy - 24,
+                child: NavigationCaptureControls(
+                  controller: widget.navigationCapture,
+                  child: _ResultButton(
+                    label: state.showOriginal
+                        ? PhotoResultView.showTranslationLabel
+                        : PhotoResultView.showOriginalLabel,
+                    icon: state.showOriginal
+                        ? Icons.translate
+                        : Icons.image_outlined,
+                    selected: state.showOriginal,
+                    onPressed: widget.onToggleOriginal,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -218,11 +332,7 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                       ).colorScheme.surfaceContainerHighest,
                     ),
                   ),
-                  if (showBoxes)
-                    TranslationBoxOverlay(
-                      boxes: _boxesFor(fit),
-                      onBoxTap: _openDetail,
-                    ),
+                  if (showBoxes) _buildBoxes(fit),
                 ],
               ),
             ),
@@ -282,6 +392,8 @@ class _PhotoResultViewState extends State<PhotoResultView> {
         .where((paragraph) => !byId.containsKey(paragraph.id))
         .length;
     return [
+      if (translated.any((p) => p.source == PhotoTranslationSource.offline))
+        '오프라인 번역',
       if (translated.any((p) => p.source == PhotoTranslationSource.ocrText))
         PhotoResultView.fallbackNotice,
       if (missing > 0) PhotoResultView.missingNotice(missing),
@@ -289,3 +401,36 @@ class _PhotoResultViewState extends State<PhotoResultView> {
     ];
   }
 }
+
+class _ProtectedPriceClipper extends CustomClipper<Path> {
+  const _ProtectedPriceClipper(this.regions, this.fit);
+
+  final List<Rect> regions;
+  final double fit;
+
+  @override
+  Path getClip(Size size) {
+    var visible = Path()..addRect(Offset.zero & size);
+    for (final rect in regions) {
+      final price = _scale(rect, fit);
+      visible = Path.combine(
+        PathOperation.difference,
+        visible,
+        Path()..addRect(price),
+      );
+    }
+    return visible;
+  }
+
+  @override
+  bool shouldReclip(_ProtectedPriceClipper oldClipper) =>
+      oldClipper.regions != regions || oldClipper.fit != fit;
+}
+
+// 기준 사진 좌표를 그리는 영역 좌표로 옮긴다.
+Rect _scale(Rect box, double fit) => Rect.fromLTRB(
+  box.left * fit,
+  box.top * fit,
+  box.right * fit,
+  box.bottom * fit,
+);

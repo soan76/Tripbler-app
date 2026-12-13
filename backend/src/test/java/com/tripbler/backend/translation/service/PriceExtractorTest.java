@@ -113,4 +113,78 @@ class PriceExtractorTest {
     void 가격이_아니면_찾지_않는다(String line) {
         assertEquals(Optional.empty(), extractor.find(line, "ja"));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'LATTE USD 4.0', 4.0, USD",
+        "'LATTE 4.0 USD', 4, USD",
+        "'ラーメン 500円', 500, JPY",
+        "'김밥 5,000원', 5000, KRW",
+        "'TEA EUR 3.50', 3.5, EUR",
+    })
+    void explicitCurrency_codeOrUnit(String line, String amount, String currency) {
+        assertEquals(Optional.of(currency), extractor.explicitCurrency(line, new BigDecimal(amount)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'Latte $4.0', 4.0",
+        "'ラーメン ¥500', 500",
+        "'ラーメン ￥500', 500",
+        "'LATTE 4.0', 4.0",
+        "'LATTE 8 OZ', 8",
+        "'OPEN 7:00-16:00', 7",
+        "'ラーメン 500円', 800",
+        "'TUSD 4.0', 4.0",
+    })
+    void explicitCurrency_emptyForSymbolOnlyNoCurrencyOrOtherAmount(String line, String amount) {
+        assertEquals(Optional.empty(), extractor.explicitCurrency(line, new BigDecimal(amount)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "LATTE USD 4.0|en|USD 4.0|4.0|USD",
+        "Ramen JPY500|en|JPY500|500|JPY",
+        "Menu: EUR 3.50 / 4 USD|en|EUR 3.50|3.50|EUR",
+        "Coffee 4 USD / USD 5|en|4 USD|4|USD"
+    })
+    void find_codePrefix_isCandidate_firstInLineWins(String line, String language, String text, String amount,
+                                                      String currency) {
+        PriceExtractor.Found found = extractor.find(line, language).orElseThrow();
+
+        assertEquals(text, found.text());
+        assertEquals(0, new BigDecimal(amount).compareTo(found.amount()));
+        assertEquals(currency, found.currency());
+    }
+
+    @Test
+    void find_codePrefix_needsWordBoundaryAndNoDiscountMinus() {
+        assertEquals(Optional.empty(), extractor.find("TUSD 4.0", "en"));
+        assertEquals(Optional.empty(), extractor.find("Coupon -USD 4", "en"));
+    }
+
+    @Test
+    void yuanUnit_isFoundAsCny_butNotExplicit() {
+        assertEquals("CNY", extractor.find("牛肉面 25元", "zh").orElseThrow().currency());
+        assertEquals(Optional.empty(), extractor.explicitCurrency("牛肉面 25元", new BigDecimal("25")));
+        assertEquals(Optional.of("CNY"), extractor.explicitCurrency("牛肉面 25 CNY", new BigDecimal("25")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'ラーメン 500円 / Pizza $500', 500",
+        "'Tea 500円 / 500 USD', 500",
+        "'Tea USD 4 / 4 EUR', 4",
+        "'Tea 25元 / 25 CNY', 25",
+    })
+    void explicitCurrency_sameAmountInDifferentCurrencies_isEmpty(String line, String amount) {
+        assertEquals(Optional.empty(), extractor.explicitCurrency(line, new BigDecimal(amount)));
+    }
+
+    @Test
+    void explicitCurrency_sameAmountSameCurrencyTwice_orSymbolWithUnit_isConfirmed() {
+        assertEquals(Optional.of("JPY"), extractor.explicitCurrency("昼 500円 夜 500円", new BigDecimal("500")));
+        assertEquals(Optional.of("USD"), extractor.explicitCurrency("USD 4.0 (4 USD)", new BigDecimal("4")));
+        assertEquals(Optional.of("JPY"), extractor.explicitCurrency("ラーメン ¥500円", new BigDecimal("500")));
+    }
 }

@@ -126,7 +126,29 @@ class LineTranslationServiceTest {
 
         assertEquals("KRW", price.currency());
         assertNull(price.krwAmount());
+        assertTrue(price.currencyExplicit());
         verifyNoInteractions(exchangeService);
+    }
+
+    @Test
+    void 통화가_글자로_적혔는지_알리고_기호만_있어도_원화_환산은_예전처럼_한다() {
+        when(exchangeService.getRates("USD", "KRW")).thenReturn(krw("USD", "1400", false));
+        when(exchangeService.getRates("JPY", "KRW")).thenReturn(krw("JPY", "9.245", false));
+
+        List<LineTranslationResponse.TranslatedLine> lines = service.translate("user-1", IP,
+            request("en", "LATTE USD 4.0", "Latte $4.0", "Ramen 980円")).lines();
+
+        LineTranslationResponse.Price code = lines.get(0).price();
+        assertEquals("USD 4.0", code.text());
+        assertTrue(code.currencyExplicit());
+        assertEquals(new BigDecimal("5600"), code.krwAmount());
+
+        LineTranslationResponse.Price symbol = lines.get(1).price();
+        assertFalse(symbol.currencyExplicit());
+        assertEquals("USD", symbol.currency());
+        assertEquals(new BigDecimal("5600"), symbol.krwAmount());
+
+        assertTrue(lines.get(2).price().currencyExplicit());
     }
 
     @Test
@@ -189,7 +211,7 @@ class LineTranslationServiceTest {
     }
 
     @Test
-    void Claude가_성공하면_대체_경로를_부르지_않는다() {
+    void Gemini가_성공하면_대체_경로를_부르지_않는다() {
         service.translate("user-1", IP, request("ja", "ラーメン"));
 
         assertEquals(1, client.calls.size());
@@ -219,7 +241,7 @@ class LineTranslationServiceTest {
     }
 
     @Test
-    void Claude가_이미_맞는_통화_단어로_옮기면_그대로_둔다() {
+    void Gemini가_이미_맞는_통화_단어로_옮기면_그대로_둔다() {
         when(exchangeService.getRates("CNY", "KRW")).thenReturn(krw("CNY", "200", false));
         LineTranslationClient rightYuan = (lines, source, target) -> new LineTranslationClient.Result("zh", List.of(
             new LineTranslationClient.Line("쿵파오 치킨 38위안 / 음료 38달러", "궁바오지딩")
@@ -241,7 +263,7 @@ class LineTranslationServiceTest {
     }
 
     @Test
-    void Claude가_실패하면_Google로_대체하고_발음은_비운다() {
+    void Gemini가_실패하면_Google로_대체하고_발음은_비운다() {
         when(exchangeService.getRates("JPY", "KRW")).thenReturn(krw("JPY", "9.245", false));
         client.failure = new TranslationProviderException();
         fallbackClient.detected = "ja";
@@ -258,7 +280,7 @@ class LineTranslationServiceTest {
     }
 
     @Test
-    void Claude와_Google이_모두_실패하면_503_예외를_던진다() {
+    void Gemini와_Google이_모두_실패하면_503_예외를_던진다() {
         client.failure = new TranslationProviderException();
         fallbackClient.failure = new TranslationProviderException();
 
@@ -348,7 +370,7 @@ class LineTranslationServiceTest {
     }
 
     @Test
-    void Claude와_Google이_모두_실패하면_환율은_묻지_않는다() {
+    void Gemini와_Google이_모두_실패하면_환율은_묻지_않는다() {
         client.failure = new TranslationProviderException();
         fallbackClient.failure = new TranslationProviderException();
 

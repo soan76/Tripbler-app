@@ -10,6 +10,7 @@ Future<void> showParagraphDetailSheet(
   BuildContext context,
   TranslatedParagraph paragraph, {
   bool simulated = false,
+  String sourceLanguageCode = 'auto',
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -20,8 +21,11 @@ Future<void> showParagraphDetailSheet(
         top: Radius.circular(AppTheme.cornerRadius),
       ),
     ),
-    builder: (_) =>
-        ParagraphDetailSheet(paragraph: paragraph, simulated: simulated),
+    builder: (_) => ParagraphDetailSheet(
+      paragraph: paragraph,
+      simulated: simulated,
+      sourceLanguageCode: sourceLanguageCode,
+    ),
   );
 }
 
@@ -33,9 +37,13 @@ class ParagraphDetailSheet extends StatelessWidget {
     super.key,
     required this.paragraph,
     this.simulated = false,
+    this.sourceLanguageCode = 'auto',
   });
 
   final TranslatedParagraph paragraph;
+
+  /// 원문 언어(선택했거나 감지한 언어). 통화가 적혀 있지 않은 가격의 통화를 짐작할 때 쓴다.
+  final String sourceLanguageCode;
 
   /// 개발용 가짜 번역 결과면 맨 위에 그 사실을 알린다.
   final bool simulated;
@@ -45,7 +53,38 @@ class ParagraphDetailSheet extends StatelessWidget {
   static const String unconfirmedPriceLabel = '확인되지 않은 가격';
   static const String staleRateLabel = '지난 환율 기준';
 
+  /// 짐작한 통화 뒤에 붙는 표시. 화면에서는 이 부분만 흐리게 그린다.
+  static const String _estimatedMarker = ' 추정';
+
   static final NumberFormat _krwFormat = NumberFormat('#,##0');
+  static final NumberFormat _amountFormat = NumberFormat('#,##0.##');
+
+  static const Map<String, String> _currencyNames = {
+    'USD': '달러',
+    'JPY': '엔',
+    'CNY': '위안',
+    'EUR': '유로',
+    'GBP': '파운드',
+    'KRW': '원',
+    'THB': '바트',
+    'VND': '동',
+  };
+
+  /// 가격 한 줄의 표시 글자. 통화를 알면 `4달러 (USD)`, 짐작한 통화면 `4달러 (USD 추정)`,
+  /// 모르면 원문 표기(`8 OZ`, `¥38` 등) 그대로다.
+  static String priceText(PhotoPrice price, String sourceLanguageCode) {
+    final amount = price.amount;
+    final currency = price.currencyFor(sourceLanguageCode);
+    if (amount == null || currency == null) {
+      return price.text;
+    }
+    final code = currency.estimated
+        ? '${currency.code}$_estimatedMarker'
+        : currency.code;
+    final name = _currencyNames[currency.code];
+    final value = _amountFormat.format(amount);
+    return name == null ? '$value ($code)' : '$value$name ($code)';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +115,7 @@ class ParagraphDetailSheet extends StatelessWidget {
                   style: theme.textTheme.titleLarge,
                 ),
               ),
-              // 상자의 표시 아이콘(⚠ 불확실, ⓘ 대체)과 같은 아이콘으로 이유를 붙인다.
+              // 이유마다 아이콘을 붙인다(⚠ 불확실, ⓘ 대체). 결과 화면 상자에는 대체 표시(ⓘ)만 그린다.
               if (paragraph.uncertain)
                 const _ReasonLine(
                   icon: Icons.warning_amber_rounded,
@@ -132,7 +171,7 @@ class ParagraphDetailSheet extends StatelessWidget {
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(price.text, style: theme.textTheme.bodyLarge),
+          _priceLabel(theme, price),
           if (!price.confirmed)
             DecoratedBox(
               decoration: BoxDecoration(
@@ -155,6 +194,34 @@ class ParagraphDetailSheet extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  // 짐작한 통화면 `추정`만 흐린 색으로 둬서 확인된 통화(`(USD)`)와 한눈에 구분한다.
+  // 글자 전체는 [priceText]와 같아 읽기 프로그램과 테스트가 한 문자열로 읽는다.
+  Widget _priceLabel(ThemeData theme, PhotoPrice price) {
+    final text = priceText(price, sourceLanguageCode);
+    final style = theme.textTheme.bodyLarge;
+    final estimated =
+        price.amount != null &&
+        (price.currencyFor(sourceLanguageCode)?.estimated ?? false);
+    final markerAt = estimated ? text.lastIndexOf(_estimatedMarker) : -1;
+    if (markerAt < 0) {
+      return Text(text, style: style);
+    }
+    final markerEnd = markerAt + _estimatedMarker.length;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text.substring(0, markerAt)),
+          TextSpan(
+            text: text.substring(markerAt, markerEnd),
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          TextSpan(text: text.substring(markerEnd)),
+        ],
+      ),
+      style: style,
     );
   }
 }

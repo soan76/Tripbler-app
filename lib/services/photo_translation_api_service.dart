@@ -7,6 +7,7 @@ import 'package:http_parser/http_parser.dart' show MediaType;
 
 import '../core/config/api_config.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/connection_failure.dart';
 import '../core/network/translation_api_errors.dart';
 import '../domain/translation/photo_paragraphs.dart';
 import '../models/translation/photo_translation_result.dart';
@@ -17,10 +18,10 @@ class PhotoTranslationApiService {
   PhotoTranslationApiService({
     http.Client? client,
     Duration timeout = defaultTimeout,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? createHttpClient(),
        _timeout = timeout;
 
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정. 줄별 번역과 같은 기준으로 둔다.
+  // 임시값: 실제 측정 뒤 확정. 줄별 번역과 같은 기준으로 둔다.
   static const Duration defaultTimeout = Duration(seconds: 120);
 
   final Duration _timeout;
@@ -84,11 +85,13 @@ class PhotoTranslationApiService {
     } on TimeoutException {
       throw const ApiException(
         message: '번역 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+        connectionFailure: ConnectionFailure.timedOut,
       );
-    } on Exception {
+    } on Exception catch (error) {
       // 연결 실패·TLS 오류·사진 파일 읽기 실패를 네트워크 오류로 바꾼다.
-      throw const ApiException(
+      throw ApiException(
         message: '번역 서버에 연결할 수 없습니다. 인터넷 연결 상태를 확인해 주세요.',
+        connectionFailure: connectionFailureOf(error),
       );
     }
 

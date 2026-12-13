@@ -5,9 +5,12 @@ import '../models/tab_item.dart';
 import '../providers/auth/auth_provider.dart';
 import '../providers/schedule/schedule_alarm_provider.dart';
 import '../providers/tab_provider.dart';
+import '../providers/translation/photo_translation_provider.dart';
+import '../providers/translation/translation_home_provider.dart';
 import '../widgets/auth/session_restore_banner.dart';
 import '../widgets/bottom_tab_bar.dart';
 import '../widgets/navigation/app_top_bar.dart';
+import '../widgets/navigation/keyboard_visibility.dart';
 import '../widgets/navigation/navigation_capture_controller.dart';
 import '../widgets/schedule/schedule_delete_all_action.dart';
 
@@ -16,9 +19,9 @@ import 'coming_soon_screen.dart';
 import 'duty_free_screen.dart';
 import 'exchange_screen.dart';
 import 'map_screen.dart';
-import 'photo_translation_screen.dart';
 import 'schedule_backup_screen.dart';
 import 'schedule_screen.dart';
+import 'translation_tab_screen.dart';
 import 'user/user_page.dart';
 
 // 메인 화면을 구성하는 StatelessWidget
@@ -120,99 +123,120 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
     final stackIndex = isValidTabIndex ? selectedIndex : MainScreen.tabs.length;
 
+    final showingPhotoResult = ref.watch(
+      photoTranslationProvider.select(
+        (state) => state.status != PhotoTranslationStatus.idle,
+      ),
+    );
+    final inTranslation = selectedIndex == TranslationTabScreen.tabIndex;
+    // 번역 탭에서 기본 화면이 아니라 카메라(결과 포함) 화면이 보이는지.
+    final inCamera = ref.watch(translationCameraOpenProvider) && inTranslation;
     final screenTitle = _getScreenTitle(selectedIndex);
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
+    return KeyboardVisibility(
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
 
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                // 번역 촬영 화면(기존·사진 번역 모두)은 카메라가 화면 전체를 채우고 위에 "Tripbler"를 두므로 상단 바를 숨긴다
-                // (목업 translation-camera.html). 내 정보는 다른 탭의 상단 메뉴 버튼으로 연다.
-                ValueListenableBuilder<bool>(
-                  valueListenable: _capture.cameraScreen,
-                  builder: (context, cameraScreen, child) =>
-                      selectedIndex == 2 && cameraScreen
-                      ? const SizedBox.shrink()
-                      : child!,
-                  child: AppTopBar(
-                    title: screenTitle,
-                    onMenuPressed: _openAccount,
-                    // 일정 탭: 전체 삭제·보관함(설계 5-3, docs/mockups/schedule.md 4-2).
-                    actions: selectedIndex == _scheduleTabIndex
-                        ? [
-                            const ScheduleDeleteAllAction(),
-                            IconButton(
-                              key: const ValueKey('schedule-open-backup'),
-                              tooltip: ScheduleBackupScreen.title,
-                              onPressed: () =>
-                                  ScheduleBackupScreen.open(context),
-                              icon: const Icon(Icons.inventory_2_outlined),
-                            ),
-                          ]
-                        : const [],
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  // 번역 촬영 화면(기존·사진 번역 모두)은 카메라가 화면 전체를 채우고 위에 "Tripbler"를 두므로 상단 바를 숨긴다
+                  // (목업 translation-camera.html). 내 정보는 다른 탭의 상단 메뉴 버튼으로 연다.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _capture.cameraScreen,
+                    builder: (context, cameraScreen, child) =>
+                        inCamera && (cameraScreen || showingPhotoResult)
+                        ? const SizedBox.shrink()
+                        : child!,
+                    // 번역할 글을 입력하다 상단 바의 빈 곳을 누르면 키보드를 닫는다.
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      excludeFromSemantics: true,
+                      onTap: () =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
+                      child: AppTopBar(
+                        title: screenTitle,
+                        onMenuPressed: _openAccount,
+                        // 일정 탭: 전체 삭제·보관함(설계 5-3, docs/mockups/schedule.md 4-2).
+                        actions: selectedIndex == _scheduleTabIndex
+                            ? [
+                                const ScheduleDeleteAllAction(),
+                                IconButton(
+                                  key: const ValueKey('schedule-open-backup'),
+                                  tooltip: ScheduleBackupScreen.title,
+                                  onPressed: () =>
+                                      ScheduleBackupScreen.open(context),
+                                  icon: const Icon(Icons.inventory_2_outlined),
+                                ),
+                              ]
+                            : const [],
+                      ),
+                    ),
                   ),
-                ),
 
-                // 세션 만료가 확인되지 않은 오류로 세션 복구에 실패하면 상단 바 아래에서 다시 시도를 안내한다.
-                if (restoreBanner.show)
-                  SessionRestoreBanner(
-                    isRetrying: restoreBanner.retrying,
-                    onRetry: ref
-                        .read(authProvider.notifier)
-                        .retryRestoreSession,
+                  // 세션 만료가 확인되지 않은 오류로 세션 복구에 실패하면 상단 바 아래에서 다시 시도를 안내한다.
+                  if (restoreBanner.show)
+                    SessionRestoreBanner(
+                      isRetrying: restoreBanner.retrying,
+                      onRetry: ref
+                          .read(authProvider.notifier)
+                          .retryRestoreSession,
+                    ),
+
+                  Expanded(
+                    child: IndexedStack(
+                      index: stackIndex,
+                      children: [
+                        const ExchangeScreen(),
+                        const MapScreen(),
+                        // 번역 탭은 기본 화면(글 입력)과 사진 번역 화면(찍은 사진 위 흰 상자 결과)이다. 사진 번역 방식(기기 읽기 + 글자 번역,
+                        // 사진 AI 번역, 개발용 가짜)은 photoAiTranslationProvider·photoFakeTranslationProvider가 정한다.
+                        TranslationTabScreen(navigationCapture: _capture),
+                        const ScheduleScreen(),
+                        const DutyFreeScreen(),
+                        // AI 버튼(홈)은 화면을 정하기 전까지 준비 중 화면을 보여 준다.
+                        const ComingSoonScreen(title: 'AI'),
+                      ],
+                    ),
                   ),
+                ],
+              ),
 
-                Expanded(
-                  child: IndexedStack(
-                    index: stackIndex,
-                    children: [
-                      const ExchangeScreen(),
-                      const MapScreen(),
-                      // 번역 탭은 늘 사진 번역 화면(찍은 사진 위 흰 상자 결과)이다. 번역 방식(기기 읽기 + 글자 번역,
-                      // 사진 AI 번역, 개발용 가짜)은 photoAiTranslationProvider·photoFakeTranslationProvider가 정한다.
-                      PhotoTranslationScreen(navigationCapture: _capture),
-                      const ScheduleScreen(),
-                      const DutyFreeScreen(),
-                      // AI 버튼(홈)은 화면을 정하기 전까지 준비 중 화면을 보여 준다.
-                      const ComingSoonScreen(title: 'AI'),
-                    ],
+              // 하단 메뉴는 펼치면 배경이 화면 전체로 커지므로 본문 전체 크기를 받는다(빈 곳은 아래 화면이 받는다).
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _capture.action,
+                    _capture.busy,
+                    _capture.cameraScreen,
+                  ]),
+                  // 번역할 글을 입력하는 동안에는 메뉴가 입력 카드를 가리지 않게 숨긴다.
+                  builder: (context, _) => Visibility(
+                    visible: !(inTranslation && KeyboardVisibility.of(context)),
+                    maintainState: true,
+                    child: BottomTabBar(
+                      tabs: MainScreen.tabs,
+                      selectedIndex: selectedIndex,
+                      isHomeSelected: tabState.isHomeSelected,
+                      onTabTap: ref.read(tabProvider.notifier).selectTab,
+                      onHomeTap: ref.read(tabProvider.notifier).selectHome,
+                      onCurrentScreenTap: inCamera
+                          ? _capture.action.value
+                          : null,
+                      isCapturing: inCamera && _capture.busy.value,
+                      isCaptureScreen: inCamera && _capture.cameraScreen.value,
+                      // 카메라 화면은 사진·미리보기를 만지는 일이 잦아 바깥 누르기로 메뉴를 접지 않는다.
+                      alwaysShowIcon: inCamera,
+                      onExpansionChanged: (value) =>
+                          _capture.expansion.value = value,
+                    ),
                   ),
-                ),
-              ],
-            ),
-
-            // 하단 메뉴는 펼치면 배경이 화면 전체로 커지므로 본문 전체 크기를 받는다(빈 곳은 아래 화면이 받는다).
-            Positioned.fill(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  _capture.action,
-                  _capture.busy,
-                  _capture.cameraScreen,
-                ]),
-                builder: (context, _) => BottomTabBar(
-                  tabs: MainScreen.tabs,
-                  selectedIndex: selectedIndex,
-                  isHomeSelected: tabState.isHomeSelected,
-                  onTabTap: ref.read(tabProvider.notifier).selectTab,
-                  onHomeTap: ref.read(tabProvider.notifier).selectHome,
-                  onCurrentScreenTap: selectedIndex == 2
-                      ? _capture.action.value
-                      : null,
-                  isCapturing: selectedIndex == 2 && _capture.busy.value,
-                  isCaptureScreen:
-                      selectedIndex == 2 && _capture.cameraScreen.value,
-                  // 번역 화면은 사진·미리보기를 만지는 일이 잦아 바깥 누르기로 메뉴를 접지 않는다.
-                  alwaysShowIcon: selectedIndex == 2,
-                  onExpansionChanged: (value) =>
-                      _capture.expansion.value = value,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

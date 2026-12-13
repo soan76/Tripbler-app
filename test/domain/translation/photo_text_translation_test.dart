@@ -62,6 +62,7 @@ void main() {
                   krwRate: 9.5,
                   rateFetchedAt: DateTime(2026, 11, 27),
                   rateStale: true,
+                  currencyExplicit: true,
                 ),
               ),
             ],
@@ -86,8 +87,122 @@ void main() {
       expect(price.krwAmount, 9310);
       expect(price.krwRate, 9.5);
       expect(price.rateStale, isTrue);
+      expect(price.currencyExplicit, isTrue);
+      // 원문 언어를 auto로 보냈으면 서버가 감지한 언어를 결과에 쓴다.
+      expect(result.sourceLanguageCode, 'ja');
     },
   );
+
+  test(
+    'signedIn_priceWithoutWrittenCurrency_isNotConfirmedOrConverted',
+    () async {
+      final result = await translateParagraphText(
+        paragraphs: [paragraph('p1', r'Latte $4.0')],
+        sourceLanguageCode: 'auto',
+        targetLanguageCode: 'ko',
+        signedIn: true,
+        translateLines: (lines) async => LineTranslationResult(
+          sourceLanguageCode: 'en',
+          targetLanguageCode: 'ko',
+          lines: [
+            TranslatedLine(
+              original: lines.single,
+              translated: r'라떼 $4.0',
+              // 줄별 번역 서버는 $만 보고도 USD로 원화 환산을 해 보낸다.
+              price: LinePrice(
+                text: r'$4.0',
+                amount: 4,
+                currency: 'USD',
+                krwAmount: 5600,
+                krwRate: 1400,
+                rateFetchedAt: DateTime(2026, 12, 9),
+                rateStale: true,
+              ),
+            ),
+          ],
+        ),
+        translateText: noText,
+      );
+
+      final price = result.paragraphs.single.prices.single;
+      expect(price.confirmed, isFalse);
+      expect(price.currencyExplicit, isFalse);
+      expect(price.krwAmount, isNull);
+      expect(price.krwRate, isNull);
+      expect(price.rateFetchedAt, isNull);
+      expect(price.rateStale, isFalse);
+      // 감지 언어(영어)로 USD를 추정 표시만 한다.
+      expect(result.sourceLanguageCode, 'en');
+      expect(price.currencyFor(result.sourceLanguageCode), (
+        code: 'USD',
+        estimated: true,
+      ));
+    },
+  );
+
+  test('signedIn_explicitYenInEnglishText_showsJpyNotUsd', () async {
+    final result = await translateParagraphText(
+      paragraphs: [paragraph('p1', 'Ramen 500円')],
+      sourceLanguageCode: 'en',
+      targetLanguageCode: 'ko',
+      signedIn: true,
+      translateLines: (lines) async => LineTranslationResult(
+        sourceLanguageCode: 'en',
+        targetLanguageCode: 'ko',
+        lines: [
+          TranslatedLine(
+            original: lines.single,
+            translated: '라멘 500엔',
+            price: const LinePrice(
+              text: '500円',
+              amount: 500,
+              currency: 'JPY',
+              krwAmount: 4645,
+              currencyExplicit: true,
+            ),
+          ),
+        ],
+      ),
+      translateText: noText,
+    );
+
+    final price = result.paragraphs.single.prices.single;
+    expect(price.confirmed, isTrue);
+    expect(price.krwAmount, 4645);
+    expect(price.currencyFor('en'), (code: 'JPY', estimated: false));
+  });
+
+  test('sourceLanguage_keepsRequestUnlessAutoAndDetected', () async {
+    Future<PhotoTranslationResult> run(
+      String source, {
+      required bool signedIn,
+      String detected = 'ja',
+    }) => translateParagraphText(
+      paragraphs: [paragraph('p1', 'a')],
+      sourceLanguageCode: source,
+      targetLanguageCode: 'ko',
+      signedIn: signedIn,
+      translateLines: (lines) async => LineTranslationResult(
+        sourceLanguageCode: detected,
+        targetLanguageCode: 'ko',
+        lines: [
+          for (final line in lines)
+            TranslatedLine(original: line, translated: line),
+        ],
+      ),
+      translateText: (text) async => text,
+    );
+
+    // 사용자가 고른 언어는 서버 응답과 상관없이 그대로 둔다.
+    expect((await run('en', signedIn: true)).sourceLanguageCode, 'en');
+    // 서버도 감지하지 못하면 auto 그대로다.
+    expect(
+      (await run('auto', signedIn: true, detected: 'auto')).sourceLanguageCode,
+      'auto',
+    );
+    // 통번역 분기는 감지 언어를 받지 못하므로 auto를 유지한다.
+    expect((await run('auto', signedIn: false)).sourceLanguageCode, 'auto');
+  });
 
   test('signedIn_overLineLimit_leavesLaterParagraphsUntranslated', () async {
     final paragraphs = [

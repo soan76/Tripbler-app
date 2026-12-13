@@ -56,6 +56,8 @@ dependencies:
   image: ^4.13.1
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
+  google_mlkit_translation: ^0.15.1
+  google_mlkit_language_id: 0.15.1
 
 dev_dependencies:
   flutter_test:
@@ -86,6 +88,7 @@ flutter:
       - assets/images/ETH_coin.png
       - assets/images/SOL_coin.png
       - assets/images/XRP_coin.png
+      - assets/images/ai/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

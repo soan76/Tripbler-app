@@ -32,10 +32,10 @@ import com.tripbler.backend.translation.dto.LineTranslationResponse.TranslatedLi
 /**
  * 찍기 모드의 줄별 번역. 사용자별·IP별·전체 호출 제한을 확인한 뒤 줄 목록을 번역하고, 줄에서 찾은 가격을
  * 오늘 환율로 원화로 바꿔 함께 돌려준다. 환율을 받지 못한 가격은 원화 없이 둔다(번역은 실패시키지 않음).
- * Claude를 쓸 수 없으면(키·크레딧 없음, 장애, 거절 등) Google 번역으로 대체한다. 이때 발음은 없다.
+ * Gemini를 쓸 수 없으면(키 없음, 한도 초과, 장애 등) Google 번역으로 대체한다. 이때 발음은 없다.
  *
- * <p>요청 하나의 최악 처리 시간(외부 호출 기준): Claude 최대 90초({@code ClaudeLineTranslationClient.MAX_TIMEOUT},
- * 재시도 없음) + Google 대체 연결 3초·읽기 5초 + 환율 조회 대기 최대 {@link KrwPriceConverter#RATE_LOOKUP_BUDGET}(5초) = 약 103초.
+ * <p>요청 하나의 최악 처리 시간(외부 호출 기준): Gemini 연결 5초·읽기 60초({@code GeminiLineTranslationClient.TIMEOUT},
+ * 재시도 없음) + Google 대체 연결 3초·읽기 5초 + 환율 조회 대기 최대 {@link KrwPriceConverter#RATE_LOOKUP_BUDGET}(5초) = 약 78초.
  * 앱의 요청 시간 제한({@code LineTranslationApiService.defaultTimeout}, 120초)은 이보다 길게 둔다.
  */
 @Service
@@ -73,7 +73,7 @@ public class LineTranslationService implements DisposableBean {
 
     @Autowired
     public LineTranslationService(
-        @Qualifier("claudeLineTranslationClient") LineTranslationClient client,
+        @Qualifier("geminiLineTranslationClient") LineTranslationClient client,
         @Qualifier("googleLineTranslationClient") LineTranslationClient fallbackClient,
         PriceExtractor priceExtractor,
         KrwPriceConverter priceConverter,
@@ -192,26 +192,30 @@ public class LineTranslationService implements DisposableBean {
         return new LineTranslationResponse(detectedSource, target, List.copyOf(translatedLines));
     }
 
-    /** Claude로 번역하고, 실패하면 Google로 한 번 더 시도한다. 둘 다 실패하면 503. */
+    /** Gemini로 번역하고, 실패하면 Google로 한 번 더 시도한다. 둘 다 실패하면 503. */
     private LineTranslationClient.Result translateLines(List<String> lines, String source, String target) {
         try {
             return client.translate(lines, source, target);
         } catch (TranslationProviderException exception) {
-            // 실패 원인은 Claude 클라이언트가 이미 남겼다. 여기서는 대체했다는 사실만 남긴다.
+            // 실패 원인은 Gemini 클라이언트가 이미 남겼다. 여기서는 대체했다는 사실만 남긴다.
             log.info("줄별 번역을 Google로 대체: lines={}", lines.size());
             return fallbackClient.translate(lines, source, target);
         }
     }
 
     private Price toPrice(PriceExtractor.Found found, Map<String, Optional<ExchangeRateResponse>> ratesByCurrency) {
+        // 원화 환산은 예전처럼 하고, 통화가 글자로 적혀 있는지만 따로 알린다(사진 번역 화면이 추정 통화 환산을 걸러 낸다).
+        boolean explicit = priceExtractor.explicitCurrency(found.text(), found.amount()).isPresent();
+
         if ("KRW".equals(found.currency())) {
-            return new Price(found.text(), found.amount(), "KRW", null, null, null, false);
+            return new Price(found.text(), found.amount(), "KRW", null, null, null, false, explicit);
         }
 
         return priceConverter.convert(found.amount(), found.currency(), ratesByCurrency)
             .map(krw -> new Price(found.text(), found.amount(), found.currency(),
-                krw.krwAmount(), krw.krwRate(), krw.fetchedAt(), krw.stale()))
-            .orElseGet(() -> new Price(found.text(), found.amount(), found.currency(), null, null, null, false));
+                krw.krwAmount(), krw.krwRate(), krw.fetchedAt(), krw.stale(), explicit))
+            .orElseGet(() -> new Price(found.text(), found.amount(), found.currency(), null, null, null, false,
+                explicit));
     }
 
     private static List<AuthRateLimiter.Key> limitsFor(String userId, String clientIp) {

@@ -10,6 +10,7 @@ void main() {
     List<TranslationBox> boxes, {
     double textScale = 1,
     ValueChanged<String>? onBoxTap,
+    List<Rect> obstacles = const [],
   }) async {
     tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -29,7 +30,11 @@ void main() {
               child: SizedBox(
                 width: 300,
                 height: 400,
-                child: TranslationBoxOverlay(boxes: boxes, onBoxTap: onBoxTap),
+                child: TranslationBoxOverlay(
+                  boxes: boxes,
+                  obstacles: obstacles,
+                  onBoxTap: onBoxTap,
+                ),
               ),
             ),
           ),
@@ -196,6 +201,24 @@ void main() {
   });
 
   group('불확실·대체 표시', () {
+    testWidgets('불확실한 번역에는 경고 표시를 그리지 않는다', (tester) async {
+      await pumpOverlay(tester, [
+        const TranslationBox(
+          Rect.fromLTWH(20, 40, 240, 30),
+          1,
+          '라떼 8온스',
+          uncertain: true,
+        ),
+      ]);
+
+      expect(tester.takeException(), isNull);
+      expect(debugTranslationBoxMarkers, isEmpty);
+      expect(
+        find.bySemanticsLabel(RegExp(TranslationBoxOverlay.uncertainLabel)),
+        findsOneWidget,
+      );
+    });
+
     String glyph(IconData icon) => String.fromCharCode(icon.codePoint);
 
     void expectMarkers(Rect box, {required List<IconData> icons}) {
@@ -210,7 +233,7 @@ void main() {
       expect(box.inflate(0.01).contains(marker.rect.bottomRight), isTrue);
     }
 
-    testWidgets('불확실이면서 대체 번역이면 두 표시를 모두 그리고 낭독기에도 알린다', (tester) async {
+    testWidgets('불확실이면서 대체 번역이면 대체 표시만 그리고 낭독기에는 둘 다 알린다', (tester) async {
       await pumpOverlay(tester, [
         const TranslationBox(
           Rect.fromLTWH(20, 40, 240, 30),
@@ -222,9 +245,10 @@ void main() {
       ]);
 
       expect(tester.takeException(), isNull);
-      expectMarkers(
-        debugTranslationBoxes.single,
-        icons: [Icons.warning_amber_rounded, Icons.info_outline],
+      expectMarkers(debugTranslationBoxes.single, icons: [Icons.info_outline]);
+      expect(
+        debugTranslationBoxMarkers.single.glyphs,
+        isNot(contains(glyph(Icons.warning_amber_rounded))),
       );
       expect(
         find.bySemanticsLabel(
@@ -254,10 +278,7 @@ void main() {
       expect(tester.takeException(), isNull);
       final boxes = debugTranslationBoxes;
       expect(boxes[0].bottom, lessThanOrEqualTo(lower.top));
-      expectMarkers(
-        boxes[0],
-        icons: [Icons.warning_amber_rounded, Icons.info_outline],
-      );
+      expectMarkers(boxes[0], icons: [Icons.info_outline]);
       expect(debugTranslationBoxMarkers, hasLength(1));
     });
   });

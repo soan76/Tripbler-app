@@ -31,7 +31,7 @@ void main() {
   setUp(() {
     normalizer = FakeNormalizer();
     ocr = FakeOcr()
-      ..lines = [fakeLine('醤油ラーメン', 0, 10), fakeLine('980円', 1, 100)];
+      ..lines = [fakeLine('醤油ラーメン', 0, 10), fakeLine('餃子', 1, 100)];
     lineApi = FakeLineApi()..hold = true;
     textService = FakeTextService()..hold = true;
   });
@@ -147,7 +147,7 @@ void main() {
   test('retryAfterFailure_isNotOverwrittenByPreviousLateResponse', () async {
     container = build(signedIn: false);
     await startUpload();
-    final stale = textService.pending['980円']!;
+    final stale = textService.pending['餃子']!;
     textService.pending['醤油ラーメン']!.completeError(
       const TranslationApiException(message: '실패'),
     );
@@ -157,13 +157,13 @@ void main() {
     textService.hold = false;
     await notifier().retry();
     await pumpEventQueue();
-    stale.complete('늦음:980円');
+    stale.complete('늦음:餃子');
     await pumpEventQueue();
 
     expect(state().status, PhotoTranslationStatus.completed);
     expect(state().result!.paragraphs.map((p) => p.translated), [
       '통:醤油ラーメン',
-      '통:980円',
+      '통:餃子',
     ]);
   });
 }

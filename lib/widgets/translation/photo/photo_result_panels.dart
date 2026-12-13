@@ -1,64 +1,42 @@
 part of 'photo_result_view.dart';
 
-// 결과 화면 위에 얹는 조각: 위 막대, 진행 표시, 실패 안내, 결과 안내 묶음.
+// 결과 화면 위에 얹는 조각: 하단 버튼, 진행 표시, 실패 안내, 결과 안내 묶음.
 // 상태마다 모양을 달리한다. 진행은 사진을 살짝 덮고 가운데에, 실패는 사진이 보이게 아래에(엄지가 닿는 곳)
 // 다음 행동과 함께, 결과 안내는 아래에 작은 묶음 하나로 보인다.
 
 /// 안내 묶음이 넓은 화면에서 지나치게 늘어나지 않게 하는 최대 폭.
 const double _panelMaxWidth = 480;
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.onRetake,
-    required this.showingOriginal,
-    required this.onToggleOriginal,
+/// 하단 메뉴 양옆의 결과 조작. 툴팁은 접근성 이름으로도 사용한다.
+class _ResultButton extends StatelessWidget {
+  const _ResultButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.selected = false,
   });
 
-  final VoidCallback onRetake;
-
-  /// 원문을 보고 있는지. 결과가 없으면(진행·실패) null이고 원문 보기 버튼을 숨긴다.
-  final bool? showingOriginal;
-  final VoidCallback onToggleOriginal;
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final plain = TextButton.styleFrom(
-      foregroundColor: colorScheme.onSurface,
-      minimumSize: const Size(48, 48),
-    );
-    final showingOriginal = this.showingOriginal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        children: [
-          Flexible(
-            child: TextButton.icon(
-              style: plain,
-              onPressed: onRetake,
-              icon: const Icon(Icons.arrow_back),
-              label: const Text(PhotoResultView.retakeLabel),
-            ),
-          ),
-          const Spacer(),
-          if (showingOriginal != null)
-            Flexible(
-              // 원문을 보는 중(상자를 숨김)이면 눌린 상태로 보여 지금 상태를 알 수 있게 한다.
-              child: showingOriginal
-                  ? FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      onPressed: onToggleOriginal,
-                      child: const Text(PhotoResultView.showTranslationLabel),
-                    )
-                  : TextButton(
-                      style: plain,
-                      onPressed: onToggleOriginal,
-                      child: const Text(PhotoResultView.showOriginalLabel),
-                    ),
-            ),
-        ],
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: label,
+      isSelected: selected,
+      onPressed: onPressed,
+      icon: Icon(icon),
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(48),
+        backgroundColor: selected
+            ? colors.secondaryContainer
+            : colors.surfaceContainerHigh,
+        foregroundColor: selected
+            ? colors.onSecondaryContainer
+            : colors.onSurface,
       ),
     );
   }
@@ -251,6 +229,48 @@ class _NoticePanel extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 원문 언어 표시가 차지할 수 있는 최대 폭(사진 영역 폭 대비). 넘으면 잘리지 않고 줄을 바꾼다.
+const double _sourceLanguageMaxWidthFactor = 0.6;
+
+/// 결과 사진 왼쪽 위의 원문 언어 표시. 사진 위 가격·번역 상자를 가리지 않게 작게 둔다.
+/// 작은 화면·긴 문구·큰 글자에서도 폭이 사진의 일부로 묶여 오른쪽 상자를 덮지 않는다.
+class _SourceLanguageLabel extends StatelessWidget {
+  const _SourceLanguageLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Positioned(
+      left: 8,
+      top: 8,
+      right: 8,
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * _sourceLanguageMaxWidthFactor,
+              ),
+              child: _Panel(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
               ),
             ),
           ),

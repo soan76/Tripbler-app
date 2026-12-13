@@ -12,7 +12,10 @@ enum PhotoTranslationSource {
   original,
 
   /// 사진은 보내지 않고 기기에서 읽은 글자만 번역했다(기본 방식). 앱에서만 쓰며 서버 값이 아니다.
-  deviceText;
+  deviceText,
+
+  /// 기기에 설치된 번역 모델을 사용했다.
+  offline;
 
   /// 서버 값(`AI`·`OCR_TEXT`)만 받는다. 그 밖의 값은 [FormatException]이다.
   static PhotoTranslationSource fromServer(Object? value) {
@@ -23,6 +26,16 @@ enum PhotoTranslationSource {
     };
   }
 }
+
+/// 가격에 붙여 보여 줄 통화. [estimated]면 원문에 통화가 적혀 있지 않아 원문 언어로 짐작한 통화다.
+typedef PhotoPriceCurrency = ({String code, bool estimated});
+
+// 통화를 짐작해도 되는 가격 글자: 앞에 `$`·`¥`·`￥`(선택)와 숫자만(천 단위 쉼표, 소수 1~2자리).
+// `%`, 앞 부호·괄호, `:`(시각), 단위 글자(OZ, ml 등)가 붙으면 가격으로 보지 않는다.
+// 문단 분리용 `isStandalonePrice`보다 좁다.
+final _estimablePrice = RegExp(
+  r'^\s*([$¥￥]?)\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?\s*$',
+);
 
 @immutable
 class PhotoPrice {
@@ -35,6 +48,7 @@ class PhotoPrice {
     this.krwRate,
     this.rateFetchedAt,
     this.rateStale = false,
+    this.currencyExplicit = false,
   });
 
   /// 원문에 적힌 가격 그대로(예: `980円`).
@@ -60,21 +74,65 @@ class PhotoPrice {
   /// 환율 제공자 장애로 마지막 성공 환율을 썼으면 true.
   final bool rateStale;
 
+  /// 원문에 이 금액의 통화가 코드(`USD`)나 단위(`円`·`원`)로 적혀 있는지(서버 판정).
+  /// `$`·`¥` 기호만 있거나 AI가 짐작한 통화면 false다.
+  final bool currencyExplicit;
+
+  /// 표시할 통화. 원문에 적힌 통화가 있으면 그 통화를 확인된 통화로 쓴다.
+  ///
+  /// 없으면 가격으로만 이뤄진 조각(`4.0`, `$4.0`, `¥500`)일 때에 한해 원문 언어로 짐작한다(영어 → USD,
+  /// 일본어 → JPY). `8 OZ` 같은 용량·시간, `50%`·`-100`, 그 밖의 언어는 짐작하지 않고 null(원문 표기 그대로)이다.
+  /// 기호가 짐작과 어긋나면(영어 원문의 `¥500`, 일본어 원문의 `$4.0`) 짐작하지 않는다.
+  PhotoPriceCurrency? currencyFor(String sourceLanguageCode) {
+    final code = currency;
+    if (currencyExplicit && code != null) {
+      return (code: code, estimated: false);
+    }
+    final match = _estimablePrice.firstMatch(text);
+    if (amount == null || match == null) {
+      return null;
+    }
+    final estimated = switch (sourceLanguageCode
+        .split('-')
+        .first
+        .toLowerCase()) {
+      'en' => 'USD',
+      'ja' => 'JPY',
+      _ => null,
+    };
+    final symbolCurrency = switch (match.group(1)) {
+      r'$' => 'USD',
+      '¥' || '￥' => 'JPY',
+      _ => null,
+    };
+    if (estimated == null ||
+        (symbolCurrency != null && symbolCurrency != estimated)) {
+      return null;
+    }
+    return (code: estimated, estimated: true);
+  }
+
   factory PhotoPrice.fromJson(Map<String, dynamic> json) {
     final fetchedAt = json['rateFetchedAt'];
-    final currency = json['currency'];
+    final rawCurrency = json['currency'];
+    final currency = rawCurrency is String ? rawCurrency : null;
+    final confirmed = json['confirmed'] == true;
 
     return PhotoPrice(
       text: _requiredString(json, 'text'),
       amount: _optionalDouble(json['amount']),
-      currency: currency is String ? currency : null,
-      confirmed: json['confirmed'] == true,
+      currency: currency,
+      confirmed: confirmed,
       krwAmount: _optionalDouble(json['krwAmount']),
       krwRate: _optionalDouble(json['krwRate']),
       rateFetchedAt: fetchedAt is String
           ? DateTime.tryParse(fetchedAt.trim())
           : null,
       rateStale: json['rateStale'] == true,
+      // 예전 서버는 이 필드가 없고, 통화가 확실할 때만 confirmed=true로 보냈다.
+      currencyExplicit: json.containsKey('currencyExplicit')
+          ? json['currencyExplicit'] == true
+          : confirmed && currency != null,
     );
   }
 }

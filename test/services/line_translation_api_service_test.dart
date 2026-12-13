@@ -158,8 +158,8 @@ void main() {
     expect(offline.isNetworkError, isTrue);
   });
 
-  test('서버 최악 처리 시간(Claude 90초 + Google 8초 + 환율 5초)보다 여유 있게 기다린다', () {
-    const serverWorstCase = Duration(seconds: 90 + 8 + 5);
+  test('서버 최악 처리 시간(Gemini 65초 + Google 8초 + 환율 5초)보다 여유 있게 기다린다', () {
+    const serverWorstCase = Duration(seconds: 65 + 8 + 5);
 
     expect(
       LineTranslationApiService.defaultTimeout,

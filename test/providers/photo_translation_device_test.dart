@@ -74,7 +74,7 @@ void main() {
     expect(api.calls, isEmpty);
     expect(textService.calls, isEmpty);
     expect(lineApi.calls.single.header, 'Bearer t');
-    expect(lineApi.calls.single.lines, ['醤油ラーメン', '980円']);
+    expect(lineApi.calls.single.lines, ['醤油ラーメン']);
     final result = state().result!;
     expect(result.simulated, isFalse);
     expect(attached(), expectedWith('ko:'));
@@ -94,7 +94,7 @@ void main() {
     expect(state().status, PhotoTranslationStatus.completed);
     expect(lineApi.calls, isEmpty);
     expect(api.calls, isEmpty);
-    expect(textService.calls, ['醤油ラーメン', '980円']);
+    expect(textService.calls, ['醤油ラーメン']);
     expect(attached(), expectedWith('통:'));
   });
 
@@ -136,7 +136,7 @@ void main() {
 
     test('retry_resendsSameParagraphs_andCompletes', () async {
       container = build(signedIn: false);
-      textService.errors['980円'] = const TranslationApiException(
+      textService.errors['醤油ラーメン'] = const TranslationApiException(
         message: '번역 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
       );
       await capture();
@@ -149,7 +149,7 @@ void main() {
 
       expect(state().status, PhotoTranslationStatus.completed);
       expect(state().errorMessage, isNull);
-      expect(textService.calls, ['醤油ラーメン', '980円']);
+      expect(textService.calls, ['醤油ラーメン']);
       expect(attached(), expectedWith('통:'));
     });
   });

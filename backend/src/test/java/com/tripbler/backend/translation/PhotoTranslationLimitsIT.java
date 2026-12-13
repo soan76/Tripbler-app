@@ -49,7 +49,6 @@ import com.tripbler.backend.common.ratelimit.RateLimitBucket;
 import com.tripbler.backend.common.security.CustomAccessDeniedHandler;
 import com.tripbler.backend.common.security.CustomAuthenticationEntryPoint;
 import com.tripbler.backend.exchange.service.ExchangeService;
-import com.tripbler.backend.translation.client.LineTranslationClient;
 import com.tripbler.backend.translation.client.PhotoTranslationClient;
 import com.tripbler.backend.translation.controller.TranslationController;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest;
@@ -65,7 +64,7 @@ import com.tripbler.backend.translation.service.TranslationService;
 /**
  * 사진 번역의 호출 제한·동시 처리 상한이 실제 요청 경로(내장 Tomcat → 보안 → 인터셉터 →
  * 인자 해석(지연 multipart 해석)·@Valid → 서비스)의 어디에서 적용되는지 확인한다. 서비스·검증·제한기·WebConfig는 실제 것이고,
- * AI·Google·환율만 대역이다. DB 없이 띄운다.
+ * AI·환율만 대역이다. DB 없이 띄운다.
  *
  * <p>접속 주소가 모두 127.0.0.1이라 IP 1분 한도(20회)를 이 클래스 전체가 함께 쓴다. 요청 수를 그 아래로 둔다.
  */
@@ -316,14 +315,8 @@ class PhotoTranslationLimitsIT {
     static class App {
 
         @Bean
-        BlockingAi claudePhotoTranslationClient() {
+        BlockingAi photoTranslationClient() {
             return new BlockingAi();
-        }
-
-        @Bean
-        LineTranslationClient googleLineTranslationClient() {
-            return (lines, source, target) -> new LineTranslationClient.Result("ja",
-                lines.stream().map(line -> new LineTranslationClient.Line("구글", null)).toList());
         }
 
         @Bean

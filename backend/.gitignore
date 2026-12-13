@@ -38,3 +38,5 @@ out/
 
 ### Profile image uploads ###
 /uploads/
+
+.env

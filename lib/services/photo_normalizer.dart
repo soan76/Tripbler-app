@@ -29,9 +29,9 @@ class UnsupportedPhotoException implements Exception {
 /// 선택한 사진을 기준 사진 하나로 만든다. EXIF 방향을 픽셀에 반영하고(결과에는 EXIF가 하나도 남지 않는다),
 /// 긴 변을 [maxLongSide] 이하로 줄이고, JPEG로 저장한다. 무거운 처리는 별도 Isolate에서 한다.
 class PhotoNormalizer {
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+  // 임시값: 실제 측정 뒤 확정
   static const int maxLongSide = 2048;
-  // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+  // 임시값: 실제 측정 뒤 확정
   static const int jpegQuality = 85;
 
   Future<NormalizedPhoto> normalize({

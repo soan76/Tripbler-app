@@ -41,7 +41,7 @@ public enum RateLimitBucket {
     PLACE_TIMEZONE_GLOBAL_HOUR(2000, Duration.ofMinutes(60), Duration.ZERO, true),
     PLACE_TIMEZONE_GLOBAL_DAY(20000, Duration.ofHours(24), Duration.ZERO, true),
 
-    // 번역 찍기 모드의 줄별 번역(유료 Claude 호출). 키는 JWT sub와 서버 전체. 한 번 찍을 때 1회이고,
+    // 번역 찍기 모드의 줄별 번역(유료 AI 호출). 키는 JWT sub와 서버 전체. 한 번 찍을 때 1회이고,
     // 언어를 바꾸면 다시 부른다. 숫자는 개발 초기 설정값이다.
     TRANSLATION_LINES_USER_MINUTE(10, Duration.ofMinutes(1), Duration.ZERO),
     TRANSLATION_LINES_USER_DAY(100, Duration.ofHours(24), Duration.ZERO),
@@ -54,14 +54,22 @@ public enum RateLimitBucket {
     TRANSLATION_LINES_GLOBAL_HOUR(300, Duration.ofMinutes(60), Duration.ZERO, true),
     TRANSLATION_LINES_GLOBAL_DAY(2000, Duration.ofHours(24), Duration.ZERO, true),
 
-    // 사진 번역(유료 Claude 호출). /lines와 같은 값이다.
-    // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+    // 사진 번역(유료 AI 호출). /lines와 같은 값이다.
+    // 임시값: 실제 측정 뒤 확정
     TRANSLATION_PHOTO_USER_MINUTE(10, Duration.ofMinutes(1), Duration.ZERO),
     TRANSLATION_PHOTO_USER_DAY(100, Duration.ofHours(24), Duration.ZERO),
     TRANSLATION_PHOTO_IP_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO),
     TRANSLATION_PHOTO_IP_DAY(300, Duration.ofHours(24), Duration.ZERO),
     TRANSLATION_PHOTO_GLOBAL_HOUR(300, Duration.ofMinutes(60), Duration.ZERO, true),
     TRANSLATION_PHOTO_GLOBAL_DAY(2000, Duration.ofHours(24), Duration.ZERO, true),
+
+    // 글 번역의 AI 모델 호출(유료). 입력을 멈출 때마다 부르므로 찍기 모드보다 넉넉히 둔다. 개발 초기 설정값이다.
+    TRANSLATION_TEXT_AI_USER_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO),
+    TRANSLATION_TEXT_AI_USER_DAY(300, Duration.ofHours(24), Duration.ZERO),
+    TRANSLATION_TEXT_AI_IP_MINUTE(40, Duration.ofMinutes(1), Duration.ZERO),
+    TRANSLATION_TEXT_AI_IP_DAY(900, Duration.ofHours(24), Duration.ZERO),
+    TRANSLATION_TEXT_AI_GLOBAL_HOUR(600, Duration.ofMinutes(60), Duration.ZERO, true),
+    TRANSLATION_TEXT_AI_GLOBAL_DAY(4000, Duration.ofHours(24), Duration.ZERO, true),
 
     // 일정 서버 백업(외부 호출 없음, DB·암호화). 키는 JWT sub. 계정당 보관은 3개라 저장 용량은 늘지 않고,
     // 반복 쓰기·읽기만 막는다. 계약: docs/schedule-backup-api.md 3절.

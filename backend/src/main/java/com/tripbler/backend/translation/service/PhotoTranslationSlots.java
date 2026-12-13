@@ -31,9 +31,9 @@ public class PhotoTranslationSlots {
     private final ConcurrentHashMap<String, Integer> inFlightByUser = new ConcurrentHashMap<>();
 
     public PhotoTranslationSlots(
-        // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+        // 임시값: 실제 측정 뒤 확정
         @Value("${translation.photo.max-concurrent:4}") int maxConcurrent,
-        // 임시값: 실제 Claude 측정(작업 14) 뒤 확정
+        // 임시값: 실제 측정 뒤 확정
         @Value("${translation.photo.max-concurrent-per-user:1}") int maxConcurrentPerUser
     ) {
         this.capacity = Math.max(1, maxConcurrent);

@@ -44,6 +44,7 @@
 ```
 - 실제 외부 API를 부르는 측정 테스트(`@Tag("live")`)는 `./gradlew test`에서 빠지고 `./gradlew liveTest`로만 돈다(유료 호출, 사용자 승인 뒤에만 실행).
 - `src/main/resources/application.properties`에는 DB, JWT, 메일, CoinGecko 설정이 있다. 실행에는 PostgreSQL이 필요하다.
+- `bootRun`은 `backend/.env`(Git 제외)의 값을 환경 변수로 읽는다(터미널 값 우선, 테스트·배포 jar 제외).
 - Google 키는 이 파일에 없고 **환경 변수로 넣는다**. Spring 규칙에 따라 속성 이름이 다음 환경 변수에 대응한다.
 
   | 속성 | 환경 변수 |
@@ -51,7 +52,8 @@
   | `google.places.api-key` | `GOOGLE_PLACES_APIKEY` |
   | `google.translation.api-key` | `GOOGLE_TRANSLATION_APIKEY` |
   | `google.oauth.client-id` | `GOOGLE_OAUTH_CLIENTID` |
-  | `anthropic.api-key` (Claude, 줄별 번역) | `ANTHROPIC_API_KEY` |
+  | (글·줄별·사진 번역, Gemini) | `GEMINI_API_KEY` |
+  | (글·사진 번역, GPT) | `OPENAI_API_KEY` |
   | `schedule-backup.encryption.keys` / `.active-key-version` (일정 서버 백업 키) | `SCHEDULE_BACKUP_ENCRYPTION_KEYS` / `SCHEDULE_BACKUP_ACTIVE_KEY_VERSION` |
 
 ## 아키텍처
@@ -62,8 +64,8 @@
 | 암호화폐 시세 + 기간별 시세 | `crypto` | CoinGecko |
 | 장소 검색·상세(로그인 필요, 사용자별 호출 제한) / 주변 장소(외부 접근 차단) | `place` | Google Places |
 | 좌표 → 시간대 ID(로그인 필요, 호출 제한) | `place` | 없음(서버 안 경계 데이터, Timeshape·ODbL) |
-| 텍스트 번역 / 찍기 모드 줄별 번역·한글 발음(로그인 필요, 사용자·IP별 호출 제한) | `translation` | Google Translation / Claude API |
-| 사진 번역: 사진+문단 multipart, 문단별 대체 번역, 가격 확정(로그인 필요, 호출 제한, 임시 파일·로그 비저장) | `translation` | Claude API / Google Translation |
+| 텍스트 번역(모델 선택·자동, 계약은 `docs/translation-text-api.md`) / 찍기 모드 줄별 번역·한글 발음(로그인 필요, 사용자·IP별 호출 제한) | `translation` | Gemini·GPT / Google Translation(줄별은 Gemini, 실패하면 Google) |
+| 사진 번역: 사진+문단 multipart, 가격 확정(로그인 필요, 호출 제한, 임시 파일·로그 비저장) | `translation` | Gemini, 빠진 문단은 GPT |
 | 인증, 회원, 구글 계정 연동, 프로필 이미지 | `auth`, `user` | 인증 코드 메일은 Gmail SMTP |
 | 일정 서버 백업: 동의·목록·만들기(최근 3개)·내려받기·삭제(로그인 필요, 사용자별 호출 제한, 원문 AES-256-GCM 암호화, 탈퇴 시 삭제) | `schedule` | 없음 |
 | 입국 면세 규칙(공개, 값은 `resources/duty-free/*.json`, 환율 없음) | `dutyfree` | 없음(법령 원문을 사람이 확인) |
@@ -73,4 +75,4 @@
 - `common/chart/HistoryDownsampler`: 기간별 시세 엔드포인트는 `maxPoints`(기본 300, 16~1000)를 받는다. 응답할 때만 샘플링하며 첫·마지막 점과 구간별 최저·최고점을 보존한다.
 - `common/exception`: `BusinessException` + `ErrorCode` → `GlobalExceptionHandler` → `ErrorResponse`. 외부 서비스 실패는 전용 예외(`ExchangeProviderException`, `PlacesProviderException`, `TranslationProviderException`)를 쓴다. 실패 뒤 재시도를 멈춘 동안의 응답은 `RetrySuppressedException`으로 던져 요청마다 ERROR를 남기지 않는다.
 - `common/config/SecurityConfig`: JWT 액세스 토큰을 쓰는 OAuth2 리소스 서버. 리프레시 토큰은 DB(`auth/RefreshToken`)에 저장하고, 인증 없이 열리는 엔드포인트는 여기서 지정한다.
-- 추가 API 설명: `docs/crypto-history-api.md`, `docs/places-api.md`(장소 API 계약, 호출 제한, 필드 마스크 비용 등급, 오류 기준), `docs/places-timezone-api.md`(시간대 조회 계약, 바다 처리, 메모리 실측, ODbL 출처 표시, 데이터 갱신 절차), `docs/auth-logout-api.md`(로그아웃 계약: Refresh Token 본문, 일치하는 토큰만 폐기), `docs/auth-rate-limit-api.md`(공개 인증 API 요청 제한 429·`Retry-After`, 인증코드 5회 오답 폐기), `docs/translation-lines-api.md`(찍기 모드 줄별 번역·발음·가격 원화 계약, 호출 제한, Claude 연동), `docs/translation-photo-api.md`(사진 번역 계약, 한도·오류, 대체·가격 확정 규칙, Tripbler 쪽 비저장 범위와 제공업체 보관 구분), `docs/translation-photo-measurements.md`(사진 번역 실제 Claude 측정 실행 방법·결과 폴더 규칙·기록 양식), `docs/schedule-backup-api.md`(일정 서버 백업 계약, 한도·오류, 암호화, 키 만들기·등록·보관·교체 절차), `docs/duty-free-rules-api.md`(면세 규칙 계약, 값별 법령 출처·확인 못 한 값, 값 갱신 절차), `docs/deployment-proxy.md`(리버스 프록시를 둘 때 본문 버퍼링·`client_body_timeout`·`client_max_body_size`·`Content-Length` 유지, Tomcat swallow를 프록시에서 막는 이유, 미적용).
+- 추가 API 설명: `docs/crypto-history-api.md`, `docs/places-api.md`(장소 API 계약, 호출 제한, 필드 마스크 비용 등급, 오류 기준), `docs/places-timezone-api.md`(시간대 조회 계약, 바다 처리, 메모리 실측, ODbL 출처 표시, 데이터 갱신 절차), `docs/auth-logout-api.md`(로그아웃 계약: Refresh Token 본문, 일치하는 토큰만 폐기), `docs/auth-rate-limit-api.md`(공개 인증 API 요청 제한 429·`Retry-After`, 인증코드 5회 오답 폐기), `docs/translation-lines-api.md`(찍기 모드 줄별 번역·발음·가격 원화 계약, 호출 제한, Gemini 연동), `docs/translation-photo-api.md`(사진 번역 계약, 한도·오류, Gemini·GPT 번역·가격 확정 규칙, Tripbler 쪽 비저장 범위와 제공업체 보관 구분), `docs/schedule-backup-api.md`(일정 서버 백업 계약, 한도·오류, 암호화, 키 만들기·등록·보관·교체 절차), `docs/duty-free-rules-api.md`(면세 규칙 계약, 값별 법령 출처·확인 못 한 값, 값 갱신 절차), `docs/deployment-proxy.md`(리버스 프록시를 둘 때 본문 버퍼링·`client_body_timeout`·`client_max_body_size`·`Content-Length` 유지, Tomcat swallow를 프록시에서 막는 이유, 미적용).

@@ -37,7 +37,6 @@ import com.tripbler.backend.common.exception.TranslationProviderException;
 import com.tripbler.backend.common.ratelimit.AuthRateLimiter;
 import com.tripbler.backend.common.ratelimit.RateLimitBucket;
 import com.tripbler.backend.exchange.service.ExchangeService;
-import com.tripbler.backend.translation.client.LineTranslationClient;
 import com.tripbler.backend.translation.client.PhotoTranslationClient;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest;
 import com.tripbler.backend.translation.dto.PhotoTranslationRequest.Box;
@@ -45,7 +44,7 @@ import com.tripbler.backend.translation.dto.PhotoTranslationRequest.Paragraph;
 
 /**
  * 동시 처리 자리(사용자별·전체)와 서비스의 전체 한도 차감 순서. 사용자·IP 한도는 인터셉터 몫이라 여기서는 쓰지 않는다
- * (실제 요청 경로는 PhotoTranslationLimitsIT). AI·Google·한도 판정은 대역이다.
+ * (실제 요청 경로는 PhotoTranslationLimitsIT). AI·한도 판정은 대역이다.
  */
 class PhotoTranslationLimitsTest {
 
@@ -92,7 +91,7 @@ class PhotoTranslationLimitsTest {
         inspector = mock(PhotoImageInspector.class);
         when(inspector.inspect(any())).thenReturn(new PhotoImageInspector.Dimensions(1000, 800));
         converter = new KrwPriceConverter(mock(ExchangeService.class), Duration.ofSeconds(1));
-        service = serviceWith(googleOk(), new PhotoTranslationSlots(1, 1));
+        service = serviceWith(new PhotoTranslationSlots(1, 1));
         executor = Executors.newCachedThreadPool();
     }
 
@@ -103,15 +102,10 @@ class PhotoTranslationLimitsTest {
         converter.destroy();
     }
 
-    private PhotoTranslationService serviceWith(LineTranslationClient google, PhotoTranslationSlots slots) {
+    private PhotoTranslationService serviceWith(PhotoTranslationSlots slots) {
         this.slots = slots;
-        return new PhotoTranslationService(inspector, validator, ai, google, new PriceExtractor(), converter,
+        return new PhotoTranslationService(inspector, validator, ai, new PriceExtractor(), converter,
             rateLimiter, slots);
-    }
-
-    private static LineTranslationClient googleOk() {
-        return (lines, source, target) -> new LineTranslationClient.Result("ja",
-            lines.stream().map(line -> new LineTranslationClient.Line("구글", null)).toList());
     }
 
     private static PhotoTranslationRequest request() {
@@ -149,7 +143,7 @@ class PhotoTranslationLimitsTest {
 
     @Test
     void sameUserSecondConcurrentRequest_rejected_otherUserAccepted() throws Exception {
-        service = serviceWith(googleOk(), new PhotoTranslationSlots(2, 1));
+        service = serviceWith(new PhotoTranslationSlots(2, 1));
 
         CompletableFuture<Void> first = runInBackground("user-1");
         assertTrue(ai.entered.tryAcquire(5, TimeUnit.SECONDS));
@@ -191,7 +185,7 @@ class PhotoTranslationLimitsTest {
         ai.block = false;
         PhotoTranslationSlots spySlots = spy(new PhotoTranslationSlots(1, 1));
         PhotoTranslationClient spyAi = spy(ai);
-        service = new PhotoTranslationService(inspector, validator, spyAi, googleOk(), new PriceExtractor(),
+        service = new PhotoTranslationService(inspector, validator, spyAi, new PriceExtractor(),
             converter, rateLimiter, spySlots);
 
         run();
@@ -217,18 +211,15 @@ class PhotoTranslationLimitsTest {
     }
 
     @Test
-    void fallbackFails_permitReturned() {
+    void aiFails_permitReturned() {
         ai.block = false;
         ai.failure = new TranslationProviderException();
-        service = serviceWith((lines, source, target) -> {
-            throw new TranslationProviderException();
-        }, new PhotoTranslationSlots(1, 1));
 
         // 두 번 모두 자리 부족(429)이 아니라 번역 실패(503)여야 자리가 돌아온 것이다.
         for (int i = 0; i < 2; i++) {
-            BusinessException exception = assertThrows(BusinessException.class, this::run);
-            assertEquals(ErrorCode.TRANSLATION_PROVIDER_UNAVAILABLE, exception.getErrorCode());
+            assertThrows(TranslationProviderException.class, this::run);
         }
+        assertEquals(0, slots.trackedUsers());
     }
 
     @Test

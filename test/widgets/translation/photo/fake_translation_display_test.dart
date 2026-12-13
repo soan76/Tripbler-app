@@ -101,7 +101,10 @@ void main() {
     // 원문 보기로 상자를 숨겨도 가짜 결과라는 띠는 남는다.
     expect(find.byType(TranslationBoxOverlay), findsNothing);
     expect(find.text(FakeTranslationBanner.resultMessage), findsOneWidget);
-    expect(find.text(PhotoResultView.showTranslationLabel), findsOneWidget);
+    expect(
+      find.byTooltip(PhotoResultView.showTranslationLabel),
+      findsOneWidget,
+    );
   });
 
   testWidgets('serverResult_hasNoFakeBanner', (tester) async {

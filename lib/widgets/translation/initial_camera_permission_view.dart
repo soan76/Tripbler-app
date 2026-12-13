@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 // 처음 권한 요청 화면
 // 번역 화면에서 카메라 권한이 필요한 경우 표시되는 초기 권한 요청 뷰
 class InitialCameraPermissionView extends StatelessWidget {
@@ -12,7 +13,7 @@ class InitialCameraPermissionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    
+
     return Container(
       width: double.infinity,
       height: double.infinity,
