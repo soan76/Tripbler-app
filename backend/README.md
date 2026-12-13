@@ -120,7 +120,7 @@ Google 관련 속성은 `application.properties`에 없고, Spring 규칙에 따
 | `PROFILE_IMAGE_STORAGE_TYPE` | `local` |
 | `PROFILE_IMAGE_LOCAL_ROOT` | `./uploads` |
 | `PROFILE_IMAGE_PUBLIC_BASE_URL` | `http://localhost:8080/uploads` |
-| `ANTHROPIC_API_KEY` | 없음. 없으면 서버는 정상으로 뜨고, 번역 찍기 모드의 줄별 번역(`POST /api/v1/translation/lines`)은 Google 번역으로 대체합니다(한글 발음 없음) |
+| `GEMINI_API_KEY` | 없음. 없으면 서버는 정상으로 뜨고, 줄별 번역(`POST /api/v1/translation/lines`)은 Google 번역으로 대체합니다(한글 발음 없음). 글 번역에서는 Gemini를 고를 수 없습니다 |
 
 DB 주소와 사용자 이름은 `application.properties`의 `spring.datasource.url`, `spring.datasource.username` 값을 씁니다.
 
@@ -142,6 +142,7 @@ Windows (PowerShell)
 .\gradlew.bat test
 ```
 
+- `bootRun`은 `backend/.env`(Git 제외)의 `이름=값`을 환경 변수로 읽습니다. 터미널에 넣은 값이 우선하고, 테스트와 배포 jar에는 적용되지 않습니다.
 - 외부 API는 테스트에서 실제로 호출하지 않고 대역으로 대체합니다.
 - DB를 쓰는 테스트(`TripblerBackendApplicationTests`, 저장소 테스트)는 로컬 PostgreSQL이 필요합니다.
 

@@ -1,120 +1,132 @@
 # Tripbler
 
-여행할 때 자주 쓰는 도구인 **환율, 지도, 번역**을 한 앱에 모으고, 이 도구들을 **AI 여행 에이전트**로 연결해 가는 Flutter 앱입니다. AI 에이전트는 개발 예정입니다([앞으로의 계획](#앞으로의-계획) 참고).
+**여행에 필요한 도구를 한 앱에**
 
-환율, 암호화폐 시세, 장소 검색, 번역 요청은 Tripbler 서버의 `/api/v1/...`를 거치며, 이 외부 서비스의 API 키는 서버에만 있습니다. 지도 표시용 Google Maps SDK 키만 앱에서 별도로 설정합니다(아래 실행 방법 참고).
+환율 계산부터 길 위의 번역, 귀국길 면세 한도까지 챙겨 드려요.
 
-- 백엔드(Spring Boot): 이 저장소의 [`backend/`](backend/) 폴더. 실행 방법은 [backend/README.md](backend/README.md)를 참고하세요.
+하단 메뉴에서 원하는 화면으로 바로 이동할 수 있어요.
 
-## 주요 기능
+<p align="center">
+  <img src="docs/images/readme/bottom-menu.png" width="360" alt="환율·지도·번역·일정·면세와 AI 버튼이 부채꼴로 펼쳐진 하단 메뉴">
+</p>
 
-### 환율
-- 국가 통화와 암호화폐(비트코인, 이더리움 등)를 한 목록에서 보여주고, 금액을 입력하면 바로 환산합니다.
-- 표시할 통화를 고르고 순서를 바꿀 수 있습니다. 지원 코인 목록은 서버에서 받습니다.
-- 기간별 시세 차트(7일~1년), 두 통화 바꾸기, 차트에서 고른 날의 환율과 증감, 금액 환산.
-- 저장해 둔 값을 먼저 보여주고 다시 조회합니다(stale-while-revalidate). 갱신에 실패하면 마지막 성공값과 원래 갱신 시각을 유지하고 오래된 값임을 알립니다.
-
-### 지도
-- Google 지도, 현재 위치와 나침반 방향, 축척 표시.
-- 장소 검색(로그인 필요): 검색 버튼을 누른 순간의 지도 중심을 기준으로 검색하고, 결과를 목록과 마커로 보여줍니다. 결과를 고르면 그 장소로 이동하고 상세 카드가 열립니다.
-
-### 번역
-- 카메라로 찍거나 갤러리에서 고른 사진의 글자를 기기에서 인식(OCR)하고, 인식한 텍스트만 서버로 보내 번역합니다.
-- 원본 언어와 대상 언어를 고르고 서로 바꿀 수 있습니다.
-
-### 계정
-- 아이디·비밀번호 회원가입과 로그인, Google 계정 연동·해제.
-- 이메일 인증 코드로 아이디 찾기와 비밀번호 재설정.
-- 닉네임·비밀번호 변경, 프로필 이미지 변경, 회원 탈퇴.
-- 로그인 없이도 환율과 번역은 쓸 수 있습니다. 장소 검색처럼 로그인이 필요한 기능은 그 자리에서 로그인을 안내합니다.
+<table align="center">
+  <tr>
+    <td><img src="docs/images/readme/exchange.jpg" width="240" alt="환율 화면"></td>
+    <td><img src="docs/images/readme/map-search.png" width="240" alt="지도 화면"></td>
+    <td><img src="docs/images/readme/translation-photo.png" width="240" alt="사진 번역 화면"></td>
+  </tr>
+</table>
 
 ## 기술 스택
 
 | 구분 | 사용 기술 |
 | --- | --- |
-| 프레임워크 | Flutter (Dart SDK ^3.9.2) |
-| 상태 관리 | Provider |
-| 네트워크 | `http` |
-| 지도 / 위치 | `google_maps_flutter`, `geolocator`, `flutter_compass` |
-| 번역 입력 | `camera`, `image_picker`, `google_mlkit_text_recognition`(기기 내 OCR) |
-| 차트 | `fl_chart` |
-| 인증 / 저장 | `google_sign_in`, `flutter_secure_storage`(토큰), `shared_preferences` |
+| 앱 | Flutter, Dart |
+| 상태 관리 | Riverpod |
+| 서버 | Java 17, Spring Boot 4.1 |
+| 데이터베이스 | PostgreSQL, Spring Data JPA |
+| 인증 | Spring Security, JWT, Google 계정 연동 |
+| 기기 내 글자 인식·번역 | Google ML Kit |
+| 차트 | fl_chart (변경 예정) |
 
-## 프로젝트 구조
+## 환율
 
-```
-lib
-├── main.dart          # MultiProvider로 Provider 연결, AuthGate
-├── core               # API 설정(api_config.dart), 네트워크, 테마
-├── screens            # 환율, 지도, 번역, 설정, 인증, 사용자 화면
-├── widgets            # 화면별 위젯
-├── providers          # 상태 관리 (Auth, Exchange, Map, Translation, Tab 등)
-├── repositories       # 인증 (토큰 재발급, 세션 관리)
-├── services           # HTTP, 캐시, 위치, OCR 등
-├── domain/exchange    # 환율 계산
-├── presentation       # 차트 데이터 변환
-├── crypto             # 암호화폐 기능 모듈 (models / providers / services)
-├── models
-└── utils
-```
+**지금 이 금액, 우리 돈으로 얼마일까?**
 
-- 계층: 화면 → Provider(상태) → Repository / Service(HTTP, 저장소, OCR).
-- 하단 탭 3개(환율 / 지도 / 번역)는 `TabProvider`가 관리합니다.
-- 서버 API 경로: 환율·인증·회원·장소는 `lib/core/config/api_config.dart`, 번역은 `lib/services/translation_service.dart`, 암호화폐는 `lib/crypto/services/crypto_api_service.dart`에서 확인할 수 있습니다.
-- 인증 요청은 `Authorization` 헤더를 붙여 보내고, 액세스 토큰이 만료되면 Refresh Token으로 재발급을 시도합니다. 요청 도중 다른 계정으로 바뀌면 이전 요청의 결과는 버립니다.
-- 암호화폐 서버 계약과 저장 키는 [docs/crypto-ui.md](docs/crypto-ui.md)에 있습니다.
+여러 나라 통화와 암호화폐를 한 번에 환산하고 시세 흐름도 확인하세요.
 
-## 실행 방법
+<table>
+  <tr>
+    <td><img src="docs/images/readme/exchange.jpg" width="240" alt="금액을 환산한 환율 목록"></td>
+    <td><img src="docs/images/readme/exchange-chart.jpg" width="240" alt="기간별 시세 차트"></td>
+    <td><img src="docs/images/readme/exchange-chart-add.jpg" width="240" alt="다른 통화 차트 추가"></td>
+  </tr>
+</table>
 
-### 준비물
+사용한 API: Frankfurter(변경 예정), CoinGecko
 
-- Flutter SDK
-- 실행 중인 Tripbler 백엔드 서버([backend/](backend/))
-- Google Maps API 키, Google OAuth 서버 클라이언트 ID
+## 지도
 
-### 설정
+**가고 싶은 곳을 바로 찾아요**
 
-**Google Maps 키** (저장소에 포함되지 않음, `.gitignore` 대상)
+보고 있는 지도 주변에서 장소를 검색하고 정보를 확인하세요.
 
-- Android: `android/local.properties`
+<p>
+  <img src="docs/images/readme/map-search.png" width="240" alt="장소 검색 결과를 지도와 목록으로 보여 주는 화면">
+</p>
 
-  ```properties
-  GOOGLE_MAPS_ANDROID_API_KEY=<your-key>
-  ```
+사용한 API: Google Maps, Google Places
 
-- iOS: `ios/Flutter/Secrets.xcconfig`
+## 번역
 
-  ```properties
-  GOOGLE_MAPS_IOS_API_KEY=<your-key>
-  ```
+**메뉴판도 안내판도 찍으면 끝**
 
-**서버 주소**: `--dart-define=TRIPBLER_API_BASE_URL`로 넘깁니다. 넘기지 않으면 다음 기본값을 씁니다.
+글과 사진을 번역하고, 인터넷이 끊기면 내려받은 언어로 기기에서 번역해요.
 
-- Android: `http://10.0.2.2:8080`. 에뮬레이터에서 개발 PC에 접속할 때 쓰는 주소입니다. 실기기에서는 `TRIPBLER_API_BASE_URL`에 기기에서 접근할 수 있는 서버 주소를 지정하세요.
-- iOS, 웹, 데스크톱: `http://localhost:8080`
+<table>
+  <tr>
+    <td><img src="docs/images/readme/translation-text.png" width="240" alt="한국어 글을 영어로 번역한 결과"></td>
+    <td><img src="docs/images/readme/translation-photo.png" width="240" alt="영어 메뉴판 사진을 한국어로 번역한 결과"></td>
+  </tr>
+</table>
 
-### 명령어
+사용한 API: Google Translation, Gemini, GPT
 
-```bash
-flutter pub get
-```
+## 일정
 
-```bash
-flutter run --dart-define=TRIPBLER_API_BASE_URL=http://<host>:8080 --dart-define=GOOGLE_OAUTH_SERVER_CLIENT_ID=<client-id>
-```
+**여행 하루를 한눈에**
 
-```bash
-flutter test
-```
+일정을 끌어서 순서를 바꾸고, 알림과 백업까지 한 번에 관리하세요.
 
-- 실기기에서 실행할 때는 `<host>`에 서버가 돌아가는 PC의 IP를 넣습니다.
-- `google_maps_flutter` 계열 패키지는 `dependency_overrides`로 `packages/`에 내려받아 수정해 씁니다.
+<table>
+  <tr>
+    <td><img src="docs/images/readme/schedule-empty.jpg" width="240" alt="첫 일정 추가 안내"></td>
+    <td><img src="docs/images/readme/schedule-add.jpg" width="240" alt="일정 입력"></td>
+    <td><img src="docs/images/readme/schedule.jpg" width="240" alt="일정 목록"></td>
+  </tr>
+</table>
 
-## 앞으로의 계획
+사용한 API: Google Maps, Google Places (장소 선택)
 
-현재 홈은 안내 문구만 표시하는 임시 화면입니다. 아래 항목은 향후 개발 계획입니다.
+## 면세
 
-- 장소 상세 패널과 길찾기 연결
-- 별도 AI 채팅 화면 대신, 어느 화면에서든 음성·텍스트로 요청하면 결과가 지도·번역·환율·일정 화면에 바로 반영되는 여행 에이전트
-- 사용자의 여행 취향을 분석해 개인화된 추천을 제공하는 기능
-- 여행 일정 기능
+**면세 한도, 얼마나 남았을까?**
+
+영수증을 찍으면 산 물건을 정리하고 남은 한도를 계산해요.
+
+<table>
+  <tr>
+    <td><img src="docs/images/readme/duty-free-start.jpg" width="240" alt="여행 정보 입력"></td>
+    <td><img src="docs/images/readme/duty-free.jpg" width="240" alt="남은 면세 한도"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/readme/duty-free-receipt.png" width="240" alt="찍은 영수증 확인"></td>
+    <td><img src="docs/images/readme/duty-free-added.png" width="240" alt="영수증을 추가한 뒤 남은 면세 한도"></td>
+  </tr>
+</table>
+
+사용한 API: Frankfurter (환율 계산)
+
+## 향후 구현: AI 여행 집사
+
+**"무엇을 도와드릴까요?"**
+
+도트 캐릭터에게 글이나 음성으로 부탁하면 흩어진 여행 도구를 대신 연결해 줍니다.
+
+| 부탁을 들어요 | 대신 찾아 줘요 | 여행을 함께 고민해요 |
+| :---: | :---: | :---: |
+| <img src="docs/images/readme/ai-1.png" width="240" alt="인사하는 AI 여행 집사 목업"> | <img src="docs/images/readme/ai-2.png" width="240" alt="지도에서 검색 결과를 안내하는 AI 여행 집사 목업"> | <img src="docs/images/readme/ai-3.png" width="240" alt="여행 질문에 답하는 AI 여행 집사 목업"> |
+| 글이나 음성으로 편하게 말해 주세요. 정보가 부족하면 집사가 다시 물어봐요. | 필요한 화면을 열고 결과를 바로 보여 줘요. | 궁금한 점에 손짓을 곁들여 답해 줘요. |
+
+**이렇게 부탁할 수 있어요**
+
+- "근처 카페를 찾아줘." → 지도를 열어 주변 카페를 표시해요.
+- "카페를 찾아줘." → 어느 지역에서 찾을지 먼저 물어봐요.
+- "오사카 여행은 몇 박이 좋아?" → 집사가 바로 답해 드려요.
+
+*개발 예정인 기능입니다. 화면은 목업이며 실제와 다를 수 있습니다.*
+
+---
+
+실행 방법과 코드 구조는 [개발 안내](docs/development.md)에 있습니다.
