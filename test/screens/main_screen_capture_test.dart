@@ -8,10 +8,12 @@ import 'package:tripbler/main.dart' show TripblerApp;
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/tab_provider.dart';
+import 'package:tripbler/providers/translation/photo_translation_provider.dart';
 import 'package:tripbler/providers/translation/translation_home_provider.dart';
 import 'package:tripbler/screens/main_screen.dart';
 import 'package:tripbler/services/local_storage_service.dart';
 import 'package:tripbler/widgets/bottom_tab_bar.dart';
+import 'package:tripbler/widgets/navigation/app_top_bar.dart';
 import 'package:tripbler/widgets/navigation/navigation_capture_controller.dart';
 
 import '../crypto/crypto_test.dart' show makeApi, FiatApi;
@@ -109,9 +111,10 @@ void main() {
 
     // 번역 화면의 촬영 가능 여부와 상관없이 메인 화면의 탭 조건만 보려고, 화면과 같은 컨트롤러에
     // 촬영 동작과 촬영 중 상태를 직접 등록한다.
+    // 음성 번역 화면도 연결 위젯을 두지만, 보이지 않는 동안에는 컨트롤러를 받지 않는다.
     final controller = tester
         .widget<NavigationCaptureBinding>(
-          find.byType(NavigationCaptureBinding, skipOffstage: false),
+          find.byType(NavigationCaptureBinding, skipOffstage: false).first,
         )
         .controller!;
     controller.register(Object(), _capture, busy: true);
@@ -132,7 +135,7 @@ void main() {
     expect(bar().isCapturing, isFalse);
     expect(bar().alwaysShowIcon, isFalse);
 
-    container.read(translationCameraOpenProvider.notifier).open();
+    container.read(translationTabViewProvider.notifier).openCamera();
     await tester.pump(const Duration(milliseconds: 500));
     controller.register(Object(), _capture, busy: true);
     await tester.pump();
@@ -163,7 +166,7 @@ void main() {
     container.read(tabProvider.notifier).selectTab(_translationTab);
     await tester.pump();
     expect(_bar(tester).isCaptureScreen, isFalse);
-    container.read(translationCameraOpenProvider.notifier).open();
+    container.read(translationTabViewProvider.notifier).openCamera();
     await tester.pump();
     expect(_bar(tester).isCaptureScreen, isTrue);
     expect(await _menuIcon(tester), Icons.photo_camera);
@@ -185,13 +188,40 @@ void main() {
   testWidgets('카메라 권한이 없으면 번역 탭에서도 번역 탭 아이콘을 보인다', (tester) async {
     final container = await _pumpMain(tester, tab: _exchangeTab);
     container.read(tabProvider.notifier).selectTab(_translationTab);
-    container.read(translationCameraOpenProvider.notifier).open();
+    container.read(translationTabViewProvider.notifier).openCamera();
     for (var i = 0; i < 10; i++) {
       await tester.pump();
     }
     expect(_bar(tester).isCaptureScreen, isFalse);
     expect(await _menuIcon(tester), Icons.translate);
     expect(find.text('눌러서 촬영'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('음성 번역 화면에서는 메뉴 버튼이 고정된 마이크가 되고, 뒤로 가면 기본 화면으로 돌아간다', (
+    tester,
+  ) async {
+    final container = await _pumpMain(tester, tab: _translationTab);
+    container
+        .read(photoTranslationProvider.notifier)
+        .changeLanguages(source: 'ko', target: 'en');
+    container.read(translationTabViewProvider.notifier).openVoice();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+
+    expect(_bar(tester).captureKind, CaptureKind.mic);
+    expect(_bar(tester).isCaptureScreen, isTrue);
+    expect(_bar(tester).alwaysShowIcon, isTrue);
+    expect(_bar(tester).onCurrentScreenTap, isNotNull);
+    expect(await _menuIcon(tester), Icons.mic);
+    // 카메라와 달리 상단 바는 그대로 보인다.
+    expect(find.byType(AppTopBar), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(container.read(translationTabViewProvider), TranslationTabView.home);
+    expect(_bar(tester).onCurrentScreenTap, isNull);
+    expect(_bar(tester).alwaysShowIcon, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 }

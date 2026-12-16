@@ -169,7 +169,7 @@ void main() {
     container.read(tabProvider.notifier).selectTab(2);
     await flush(tester);
     expect(find.byType(TranslationHomeScreen), findsOneWidget);
-    expect(container.read(translationCameraOpenProvider), isFalse);
+    expect(container.read(translationTabViewProvider), TranslationTabView.home);
     expect(_camera.initializedCameraIds, hasLength(starts));
     await unmount(tester);
   });
@@ -222,11 +222,14 @@ void main() {
     await flush(tester);
     await flush(tester);
     expect(expansion.value, 0);
-    expect(container.read(translationCameraOpenProvider), isTrue);
+    expect(
+      container.read(translationTabViewProvider),
+      TranslationTabView.camera,
+    );
 
     await tester.binding.handlePopRoute();
     await flush(tester);
-    expect(container.read(translationCameraOpenProvider), isFalse);
+    expect(container.read(translationTabViewProvider), TranslationTabView.home);
     await unmount(tester);
   });
 }

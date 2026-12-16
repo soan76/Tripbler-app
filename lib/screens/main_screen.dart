@@ -129,8 +129,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       ),
     );
     final inTranslation = selectedIndex == TranslationTabScreen.tabIndex;
-    // 번역 탭에서 기본 화면이 아니라 카메라(결과 포함) 화면이 보이는지.
-    final inCamera = ref.watch(translationCameraOpenProvider) && inTranslation;
+    final translationView = ref.watch(translationTabViewProvider);
+    // 번역 탭에서 카메라(결과 포함) 화면이 보이는지.
+    final inCamera =
+        inTranslation && translationView == TranslationTabView.camera;
+    // 번역 탭에서 현재 화면 버튼이 촬영·음성 듣기 버튼인 화면(카메라·음성 번역)이 보이는지.
+    final inCapture =
+        inTranslation && translationView != TranslationTabView.home;
     final screenTitle = _getScreenTitle(selectedIndex);
 
     return KeyboardVisibility(
@@ -211,6 +216,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                     _capture.action,
                     _capture.busy,
                     _capture.cameraScreen,
+                    _capture.kind,
                   ]),
                   // 번역할 글을 입력하는 동안에는 메뉴가 입력 카드를 가리지 않게 숨긴다.
                   builder: (context, _) => Visibility(
@@ -222,13 +228,15 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                       isHomeSelected: tabState.isHomeSelected,
                       onTabTap: ref.read(tabProvider.notifier).selectTab,
                       onHomeTap: ref.read(tabProvider.notifier).selectHome,
-                      onCurrentScreenTap: inCamera
+                      onCurrentScreenTap: inCapture
                           ? _capture.action.value
                           : null,
-                      isCapturing: inCamera && _capture.busy.value,
-                      isCaptureScreen: inCamera && _capture.cameraScreen.value,
+                      isCapturing: inCapture && _capture.busy.value,
+                      isCaptureScreen: inCapture && _capture.cameraScreen.value,
+                      captureKind: _capture.kind.value,
                       // 카메라 화면은 사진·미리보기를 만지는 일이 잦아 바깥 누르기로 메뉴를 접지 않는다.
-                      alwaysShowIcon: inCamera,
+                      // 음성 번역 화면은 마이크를 늘 보인다.
+                      alwaysShowIcon: inCapture,
                       onExpansionChanged: (value) =>
                           _capture.expansion.value = value,
                     ),

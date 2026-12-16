@@ -21,6 +21,7 @@ class BottomMenuSurface extends StatelessWidget {
     required this.canCapture,
     this.capturing = false,
     this.captureScreen = false,
+    this.captureKind = CaptureKind.camera,
     this.canExpand = true,
     this.pressed = false,
     required this.tapGroup,
@@ -43,6 +44,9 @@ class BottomMenuSurface extends StatelessWidget {
   /// 누르면 촬영하는 화면(번역 촬영 화면)인지. 카메라가 준비되기 전에도 true다.
   /// false면 [canCapture]·[capturing]이 있어도 촬영 표시(카메라 아이콘·고리·꼬리표·낭독 문구)를 하지 않는다.
   final bool captureScreen;
+
+  /// 현재 화면 버튼이 하는 일. 아이콘과 낭독 문구를 정한다.
+  final CaptureKind captureKind;
 
   /// 펼칠 수 있는지. 받은 높이가 확장 버튼이 들어가기에 작으면(키보드·가로 화면) false로,
   /// 끌어 펼치기 안내와 "메뉴 펼치기" 접근성 동작을 주지 않는다.
@@ -173,7 +177,7 @@ class BottomMenuSurface extends StatelessWidget {
                         button: true,
                         label: dot
                             ? '메뉴 열기'
-                            : '현재 화면: ${current.label}${_capturing ? ', 사진 찍는 중' : ''}',
+                            : '현재 화면: ${current.label}${_capturing ? ', ${captureKind.busyLabel}' : ''}',
                         hint: dot ? null : _hint,
                         onTap: onActivate,
                         customSemanticsActions: dot || !canExpand
@@ -195,7 +199,11 @@ class BottomMenuSurface extends StatelessWidget {
   }
 
   String? get _hint {
-    final capture = _canCapture && !_capturing ? '두 번 눌러 촬영' : null;
+    final capture = !_canCapture
+        ? null
+        : _capturing
+        ? captureKind.busyHint
+        : captureKind.hint;
     if (!canExpand) return capture;
     return '위로 끌어 메뉴 열기${capture == null ? '' : ', $capture'}';
   }
@@ -294,7 +302,7 @@ class BottomMenuSurface extends StatelessWidget {
     final Widget icon;
     if (_capturing && reduced) {
       icon = Icon(
-        Icons.photo_camera,
+        captureKind.icon,
         key: const ValueKey('bottom-menu-capturing'),
         size: _glyphSize,
         color: colors.onPrimary,
@@ -307,14 +315,14 @@ class BottomMenuSurface extends StatelessWidget {
           : Opacity(
               opacity: handoff,
               child: Icon(
-                Icons.photo_camera,
+                captureKind.icon,
                 size: _glyphSize,
                 color: colors.onPrimary,
               ),
             );
     } else {
       icon = Icon(
-        captureScreen ? Icons.photo_camera : current.icon,
+        captureScreen ? captureKind.icon : current.icon,
         size: _glyphSize,
         color: colors.onPrimary,
       );

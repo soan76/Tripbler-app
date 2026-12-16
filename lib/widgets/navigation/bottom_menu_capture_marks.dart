@@ -25,6 +25,35 @@ abstract final class BottomMenuMetrics {
   static const double contentClearance = outerBottom + outerSize + 8;
 }
 
+/// 현재 화면 버튼이 하는 일: 사진 촬영(번역 카메라) 또는 음성 듣기(음성 번역).
+enum CaptureKind {
+  camera(icon: Icons.photo_camera, hint: '두 번 눌러 촬영', busyLabel: '사진 찍는 중'),
+  mic(
+    icon: Icons.mic,
+    hint: '두 번 눌러 말하기',
+    busyLabel: '듣는 중',
+    busyHint: '두 번 눌러 멈추기',
+  );
+
+  const CaptureKind({
+    required this.icon,
+    required this.hint,
+    required this.busyLabel,
+    this.busyHint,
+  });
+
+  final IconData icon;
+
+  /// 누를 수 있을 때의 낭독 힌트.
+  final String hint;
+
+  /// 진행 중일 때 현재 화면 이름 뒤에 붙이는 낭독 문구.
+  final String busyLabel;
+
+  /// 진행 중에도 누를 수 있을 때(음성 멈추기)의 낭독 힌트. null이면 진행 중에는 힌트가 없다.
+  final String? busyHint;
+}
+
 /// 촬영 중 안쪽 버튼 둘레에 도는 고리. 끌기 시작해 사라지는 동안에도 안쪽 버튼을 따라간다.
 class BottomMenuCaptureRing extends StatelessWidget {
   const BottomMenuCaptureRing({

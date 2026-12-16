@@ -4,15 +4,14 @@ import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
-import '../../core/network/connection_failure.dart';
 import '../../models/translation/translation_model.dart';
-import '../../repositories/auth/auth_exceptions.dart';
 import '../../services/offline_photo_translation.dart'
     show OfflineTranslationException;
 import '../../services/text_translation_api_service.dart';
 import '../auth/auth_provider.dart';
 import 'photo_translation_provider.dart';
 import 'translation_home_provider.dart';
+import 'translation_runner.dart';
 
 enum TextTranslationStatus { idle, translating, completed, failed }
 
@@ -67,14 +66,17 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
 
   /// 마지막으로 성공한 온라인 번역의 조건. 같은 조건이면 다시 요청하지 않는다.
   /// 기기 번역이었으면 비워 두어 다음에 온라인을 다시 시도한다.
-  _Request? _completed;
+  TranslationRequest? _completed;
   TranslationModel? _completedModel;
+
+  /// 마지막으로 번역할 때 쓴 모델. null이면 서버가 정한다.
+  String? _lastModelId;
+
+  String? get _requestModelId =>
+      ref.read(translationModelProvider.notifier).requestModelId;
 
   /// 연결할 수 없어 모델 목록을 받지 못했는지.
   bool _modelListUnreachable = false;
-
-  /// 기기 번역은 한 번에 하나만 되므로 앞 번역이 끝난 뒤 시작한다.
-  Future<void> _offlineQueue = Future.value();
 
   @override
   TextTranslationState build() {
@@ -84,16 +86,9 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
       ),
       (_, _) => _schedule(Duration.zero),
     );
-    ref.listen(translationModelProvider, (previous, next) {
-      final notifier = ref.read(translationModelProvider.notifier);
-      if (previous == null &&
-          notifier.isDefault &&
-          state.status == TextTranslationStatus.completed) {
-        // 늦게 받은 목록으로 기본 모델이 정해졌을 뿐이므로 끝난 번역을 다시 하지 않는다.
-        _completed = _completed?.withModel(next);
-        return;
-      }
-      _schedule(Duration.zero);
+    ref.listen(translationModelProvider, (_, _) {
+      // 늦게 받은 목록으로 기본 모델이 보이게 됐을 뿐이면 요청할 모델은 그대로라 다시 번역하지 않는다.
+      if (_requestModelId != _lastModelId) _schedule(Duration.zero);
     });
     // 목록을 요청하지 않고 결과만 듣는다(weak).
     ref.listen(translationModelListProvider, weak: true, (_, next) {
@@ -142,12 +137,13 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
 
   Future<void> _translate(int requestId) async {
     final languages = ref.read(photoTranslationProvider);
-    final request = _Request(
+    final request = TranslationRequest(
       text: _text,
       source: languages.sourceLanguageCode,
       target: languages.targetLanguageCode,
-      modelId: ref.read(translationModelProvider),
+      modelId: _requestModelId,
     );
+    _lastModelId = request.modelId;
     if (request == _completed) {
       // 바꿨다가 되돌린 경우: 이미 가진 결과를 그대로 쓴다.
       state = TextTranslationState(
@@ -168,7 +164,17 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
       onDevice: state.onDevice,
     );
     try {
-      final (result, :onDevice) = await _run(request, requestId);
+      final (result, :onDevice) = await ref
+          .read(translationRunnerProvider)
+          .run(
+            request,
+            isNeeded: () => _isCurrent(requestId),
+            onDeviceStart: () => state = TextTranslationState(
+              status: TextTranslationStatus.translating,
+              result: state.result,
+              onDevice: true,
+            ),
+          );
       if (!_isCurrent(requestId)) return;
       _completed = onDevice ? null : request;
       _completedModel = result.usedModel;
@@ -189,7 +195,7 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
       if (request.modelId != null &&
           error is ApiException &&
           error.code == TextTranslationApiService.modelNotAvailableCode) {
-        // 고른 모델이 서버에서 사라졌다. 목록을 다시 받으면 첫 모델로 바꿔 다시 번역한다.
+        // 고른 모델이 서버에서 사라졌다. 목록을 다시 받으면 기본값으로 돌아가 다시 번역한다.
         ref.invalidate(translationModelListProvider);
       }
       _fail(
@@ -213,120 +219,6 @@ class TextTranslationNotifier extends Notifier<TextTranslationState> {
       needsLanguagePack: needsLanguagePack,
     );
   }
-
-  Future<(TextTranslationResult, {bool onDevice})> _run(
-    _Request request,
-    int requestId,
-  ) async {
-    if (request.source == request.target) {
-      return (TextTranslationResult(text: request.text), onDevice: false);
-    }
-    return ref
-        .read(onlineFirstProvider)
-        .run(
-          online: () async => (await _runOnServer(request), onDevice: false),
-          device: () async => (
-            TextTranslationResult(text: await _runOnDevice(request, requestId)),
-            onDevice: true,
-          ),
-          isNeeded: () => _isCurrent(requestId),
-        );
-  }
-
-  Future<TextTranslationResult> _runOnServer(_Request request) async {
-    final api = ref.read(textTranslationApiServiceProvider);
-    Future<TextTranslationResult> send(String? authorizationHeader) =>
-        api.translate(
-          text: request.text,
-          sourceLanguageCode: request.source,
-          targetLanguageCode: request.target,
-          modelId: request.modelId,
-          authorizationHeader: authorizationHeader,
-        );
-    // 로그인하지 않아도 모델을 고르지 않으면 번역할 수 있다(서버가 Google 번역을 쓴다).
-    if (!ref.read(authProvider).isAuthenticated) return send(null);
-
-    Object? translationError;
-    try {
-      return await ref.read(authorizedRequestRunnerProvider)((header) async {
-        try {
-          return await send(header);
-        } on ApiException catch (error) {
-          if (error.statusCode != 401) translationError = error;
-          rethrow;
-        }
-      });
-    } catch (error) {
-      // 번역이 아니라 인증(토큰 읽기·재발급)이 실패했고 정해진 모델이 없으면 로그인 없이 한 번 더 요청한다.
-      // 세션이 끝났거나 바뀐 경우는 입력한 글도 비우므로 다시 보내지 않는다.
-      final canRetry =
-          request.modelId == null &&
-          !identical(error, translationError) &&
-          error is! SessionExpiredException &&
-          error is! SessionChangedException &&
-          !(error is ApiException &&
-              error.connectionFailure == ConnectionFailure.unreachable);
-      if (!canRetry) rethrow;
-      return send(null);
-    }
-  }
-
-  Future<String> _runOnDevice(_Request request, int requestId) async {
-    if (!_isCurrent(requestId)) return '';
-    final service = ref.read(offlinePhotoTranslationProvider);
-    final previous = _offlineQueue;
-    final done = Completer<void>();
-    _offlineQueue = done.future;
-    try {
-      await previous;
-      // 기다리는 사이 글이 바뀌었으면 번역하지 않는다(결과는 호출부가 버린다).
-      if (!_isCurrent(requestId)) return '';
-      return await service.translateText(
-        request.text,
-        request.source,
-        request.target,
-        onStart: () {
-          if (!_isCurrent(requestId)) return;
-          state = TextTranslationState(
-            status: TextTranslationStatus.translating,
-            result: state.result,
-            onDevice: true,
-          );
-        },
-      );
-    } finally {
-      done.complete();
-    }
-  }
-}
-
-@immutable
-class _Request {
-  const _Request({
-    required this.text,
-    required this.source,
-    required this.target,
-    required this.modelId,
-  });
-
-  final String text;
-  final String source;
-  final String target;
-  final String? modelId;
-
-  _Request withModel(String? modelId) =>
-      _Request(text: text, source: source, target: target, modelId: modelId);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Request &&
-      other.text == text &&
-      other.source == source &&
-      other.target == target &&
-      other.modelId == modelId;
-
-  @override
-  int get hashCode => Object.hash(text, source, target, modelId);
 }
 
 final textTranslationProvider =

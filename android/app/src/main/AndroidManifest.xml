@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 음성 번역(docs/voice-translation.md 12절). 기기 음성 인식에 마이크를 쓴다. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 일정 알림(docs/mockups/schedule.md 3-3, 5절). POST_NOTIFICATIONS·VIBRATE는 패키지가 넣는다.
          USE_EXACT_ALARM은 Google Play 정책상 알람·캘린더 앱용이라 쓰지 않는다. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -66,6 +68,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11 이상에서 기기 음성 인식 서비스를 찾는다(speech_to_text). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <!-- 기기 음성 합성 엔진을 찾는다(flutter_tts). -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
     </queries>
 </manifest>
