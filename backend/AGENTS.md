@@ -30,9 +30,15 @@
 - 새 엔드포인트의 인증 필요 여부를 정하고 `SecurityConfig`에 반영한다. 인증 없이 열 때는 이유를 보고한다.
 - 응답 필드를 지우거나 이름·타입을 바꾸면 앱이 깨질 수 있다. 가능하면 필드 추가로 해결하고, 필요하면 앱의 변경 내용과 적용 순서를 함께 보고한다.
 
-## 코드 구조
-- 코드 파일 하나가 450줄을 넘지 않게 한다. 변경으로 450줄을 넘게 되면 같은 작업에서 책임 단위(검증, 업무 규칙, 외부 호출, 변환 등)로 클래스를 나눈다. 이미 450줄을 넘은 파일은 요청 범위 밖이면 바로 나누지 않고 분리를 제안한다. 분리할 때는 API 계약과 동작을 바꾸지 않고, 분리 전후 같은 테스트로 확인한다.
-- 줄 수만 맞추려는 분리는 하지 않는다. 함께 바뀌고 함께 읽히는 코드는 한 파일에 두고, 다른 곳에 넘기기만 하는 얇은 파일이나 클래스를 만들지 않는다. 450줄을 넘어도 책임이 하나뿐이고 나누면 더 읽기 어려워지면 나누지 않고, 그 이유를 보고한다.
+## 파일 구성
+- 코드, 테스트, 설계 문서, 설정 등 직접 관리하는 모든 파일은 줄 수와 상관없이 책임별로 구성한다. 새로 만들 때부터 적용한다.
+- 나누는 기준은 책임(검증, 업무 규칙, 외부 호출, 변환 등)이다. 서로 다른 이유로 바뀌거나 따로 읽고 테스트할 수 있는 내용이 한 파일에 섞여 있으면 짧은 파일이라도 나눈다.
+- 줄 수를 줄이기 위한 분리나 모듈화는 하지 않는다. 함께 바뀌고 함께 읽히는 내용, 나누면 다른 곳에 넘기기만 하는 얇은 파일이나 클래스가 생기는 경우, 한 가지를 고치려고 여러 파일을 오가게 되는 경우에는 나누지 않는다.
+- 코드 파일이 400줄을 넘으면 책임이 섞였는지 점검한다. 400줄은 점검 신호이며 반드시 나눠야 하는 상한이 아니다. 책임이 하나뿐이면 나누지 않고 그 이유를 보고한다.
+- 이번 작업에서 만들거나 크게 바꾸는 파일은 같은 작업에서 나눈다. 요청 범위 밖의 기존 파일은 바로 나누지 않고 분리를 제안한다.
+- 코드를 나눌 때는 API 계약과 동작을 바꾸지 않고, 분리 전후 같은 테스트로 확인한다.
+- 문서를 나눌 때는 원래 파일을 목차로 남기고 세부 내용을 책임별 파일로 옮긴다(예: `../docs/voice-translation.md`). 같은 내용은 한 곳에만 적고 링크하며, 빠진 내용과 깨진 링크가 없는지 확인한다.
+- 생성 파일과 도구가 위치나 형식을 정한 파일은 제외한다.
 
 ## 명령어
 ```bash
@@ -75,4 +81,4 @@
 - `common/chart/HistoryDownsampler`: 기간별 시세 엔드포인트는 `maxPoints`(기본 300, 16~1000)를 받는다. 응답할 때만 샘플링하며 첫·마지막 점과 구간별 최저·최고점을 보존한다.
 - `common/exception`: `BusinessException` + `ErrorCode` → `GlobalExceptionHandler` → `ErrorResponse`. 외부 서비스 실패는 전용 예외(`ExchangeProviderException`, `PlacesProviderException`, `TranslationProviderException`)를 쓴다. 실패 뒤 재시도를 멈춘 동안의 응답은 `RetrySuppressedException`으로 던져 요청마다 ERROR를 남기지 않는다.
 - `common/config/SecurityConfig`: JWT 액세스 토큰을 쓰는 OAuth2 리소스 서버. 리프레시 토큰은 DB(`auth/RefreshToken`)에 저장하고, 인증 없이 열리는 엔드포인트는 여기서 지정한다.
-- 추가 API 설명: `docs/crypto-history-api.md`, `docs/places-api.md`(장소 API 계약, 호출 제한, 필드 마스크 비용 등급, 오류 기준), `docs/places-timezone-api.md`(시간대 조회 계약, 바다 처리, 메모리 실측, ODbL 출처 표시, 데이터 갱신 절차), `docs/auth-logout-api.md`(로그아웃 계약: Refresh Token 본문, 일치하는 토큰만 폐기), `docs/auth-rate-limit-api.md`(공개 인증 API 요청 제한 429·`Retry-After`, 인증코드 5회 오답 폐기), `docs/translation-lines-api.md`(찍기 모드 줄별 번역·발음·가격 원화 계약, 호출 제한, Gemini 연동), `docs/translation-photo-api.md`(사진 번역 계약, 한도·오류, Gemini·GPT 번역·가격 확정 규칙, Tripbler 쪽 비저장 범위와 제공업체 보관 구분), `docs/schedule-backup-api.md`(일정 서버 백업 계약, 한도·오류, 암호화, 키 만들기·등록·보관·교체 절차), `docs/duty-free-rules-api.md`(면세 규칙 계약, 값별 법령 출처·확인 못 한 값, 값 갱신 절차), `docs/deployment-proxy.md`(리버스 프록시를 둘 때 본문 버퍼링·`client_body_timeout`·`client_max_body_size`·`Content-Length` 유지, Tomcat swallow를 프록시에서 막는 이유, 미적용).
+- 추가 API 설명: `docs/crypto-history-api.md`, `docs/places-api.md`(장소 API 계약, 호출 제한, 필드 마스크 비용 등급, 오류 기준, 상세 영업시간 계약(미구현)), `docs/places-timezone-api.md`(시간대 조회 계약, 바다 처리, 메모리 실측, ODbL 출처 표시, 데이터 갱신 절차), `docs/auth-logout-api.md`(로그아웃 계약: Refresh Token 본문, 일치하는 토큰만 폐기), `docs/auth-rate-limit-api.md`(공개 인증 API 요청 제한 429·`Retry-After`, 인증코드 5회 오답 폐기), `docs/translation-lines-api.md`(찍기 모드 줄별 번역·발음·가격 원화 계약, 호출 제한, Gemini 연동), `docs/translation-photo-api.md`(사진 번역 계약, 한도·오류, Gemini·GPT 번역·가격 확정 규칙, Tripbler 쪽 비저장 범위와 제공업체 보관 구분), `docs/schedule-backup-api.md`(일정 서버 백업 계약, 한도·오류, 암호화, 키 만들기·등록·보관·교체 절차), `docs/duty-free-rules-api.md`(면세 규칙 계약, 값별 법령 출처·확인 못 한 값, 값 갱신 절차), `docs/assistant-api.md`(AI 집사 1단계 계약, 미구현), `docs/deployment-proxy.md`(리버스 프록시를 둘 때 본문 버퍼링·`client_body_timeout`·`client_max_body_size`·`Content-Length` 유지, Tomcat swallow를 프록시에서 막는 이유, 미적용).
