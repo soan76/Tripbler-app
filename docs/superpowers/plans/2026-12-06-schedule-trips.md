@@ -10,7 +10,7 @@
 
 **Tech Stack:** Flutter·Riverpod 3, shared_preferences / Spring Boot 4.1·Java 17, AES-256-GCM(기존).
 
-**Spec:** `docs/mockups/schedule.md` 맨 앞 절 "설계·목업 갱신 (2026-12-06): 여행 그룹"(저장 형식 v4 계약 포함), 목업 `docs/mockups/schedule.html` + `schedule-trips.js`·`schedule-archive.js`·`schedule-records.js`. 데이터 규칙 기준은 `node docs/mockups/schedule-archive.test.cjs`.
+**Spec:** `docs/mockups/schedule/trips.md`의 "설계·목업 갱신 (2026-12-06): 여행 그룹"(저장 형식 v4 계약 포함), 목업 `docs/mockups/schedule.html` + `schedule-trips.js`·`schedule-archive.js`·`schedule-records.js`. 데이터 규칙 기준은 `node docs/mockups/schedule-archive.test.cjs`.
 
 ## 시작 전 결정할 것
 
@@ -182,7 +182,7 @@
 - [ ] `design-improver`: F6~F8 화면.
 - [ ] `code-inspector`(sonnet) 전체 점검 → 보고.
 - [ ] `flutter test --no-pub test`, `flutter analyze --no-pub lib test`, `git diff --check`.
-- [ ] `schedule.md` 상태 문구("앱에는 아직 반영하지 않았다") 갱신, `progress.md`·`progress/2026-12.md`.
+- [ ] `schedule/trips.md` 상태 문구("앱에는 아직 반영하지 않았다") 갱신, `progress.md`·`progress/2026-12.md`.
 - [ ] 실기기 확인(미검증으로 기록): v3 저장값이 있는 기기에서 업데이트 후 이전, 서버 저장·되살리기.
 
 ## 순서
