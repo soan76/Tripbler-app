@@ -62,14 +62,17 @@
 
 **메뉴판도 안내판도 찍으면 끝**
 
-글과 사진을 번역하고, 인터넷이 끊기면 내려받은 언어로 기기에서 번역해요.
+글과 사진, 말을 번역하고, 인터넷이 끊기면 내려받은 언어로 기기에서 번역해요.
 
 <table>
   <tr>
     <td><img src="docs/images/readme/translation-text.png" width="240" alt="한국어 글을 영어로 번역한 결과"></td>
     <td><img src="docs/images/readme/translation-photo.png" width="240" alt="영어 메뉴판 사진을 한국어로 번역한 결과"></td>
+    <td><img src="docs/images/readme/translation-voice.png" width="240" alt="한국어와 영어로 주고받은 말을 번역한 음성 번역 목업"></td>
   </tr>
 </table>
+
+*음성 번역 화면은 목업이며 실제와 다를 수 있습니다.*
 
 사용한 API: Google Translation, Gemini, GPT
 
