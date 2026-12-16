@@ -345,14 +345,17 @@ void main() {
     });
   });
 
-  test('말할 차례를 직접 바꿀 수 있고, 듣는 중에는 바뀌지 않는다', () {
+  test('차례가 넘어간 뒤 위쪽 언어를 맞바꾸면 같은 사람이 이어서 말할 수 있다', () {
     runVoice((async, c, speech, api) {
-      voiceOf(c).switchSpeaker();
-      expect(readVoice(c).speakingSource, isFalse);
       startVoice(async, c);
-      expect(speech.localeIds.single, 'en_XX');
-      voiceOf(c).switchSpeaker();
-      expect(readVoice(c).speakingSource, isFalse);
+      speech.finish('안녕');
+      async.flushMicrotasks();
+      c
+          .read(photoTranslationProvider.notifier)
+          .changeLanguages(source: 'en', target: 'ko');
+      async.flushMicrotasks();
+      startVoice(async, c);
+      expect(speech.localeIds, ['ko_XX', 'ko_XX']);
     });
   });
 
@@ -370,8 +373,11 @@ void main() {
       expect(readVoice(c).issueLanguageCode, 'ko');
       expect(speech.localeIds, isEmpty);
 
-      // 말할 언어를 바꾸면 안내를 지우고 영어로 들을 수 있다.
-      voiceOf(c).switchSpeaker();
+      // 위쪽 언어를 맞바꾸면 안내를 지우고 영어로 들을 수 있다.
+      c
+          .read(photoTranslationProvider.notifier)
+          .changeLanguages(source: 'en', target: 'ko');
+      async.flushMicrotasks();
       expect(readVoice(c).issue, isNull);
       startVoice(async, c);
       expect(speech.localeIds, ['en_XX']);

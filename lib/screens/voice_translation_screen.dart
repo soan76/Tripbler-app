@@ -14,7 +14,7 @@ import '../widgets/navigation/navigation_capture_controller.dart';
 import '../widgets/translation/offline_language_packs_dialog.dart';
 import '../widgets/translation/translation_language_picker.dart';
 import '../widgets/translation/translation_language_swap.dart';
-import '../widgets/translation/voice/voice_speaker_toggle.dart';
+import '../widgets/translation/voice/voice_mic_hint.dart';
 import '../widgets/translation/voice/voice_translation_card.dart';
 
 /// 대화형 음성 번역 화면(설계 docs/voice-translation.md). 하단 메뉴의 현재 화면 버튼이 마이크가 된다.
@@ -35,7 +35,7 @@ class VoiceTranslationScreen extends ConsumerStatefulWidget {
   static const String openSettingsLabel = '설정 열기';
   static const String unavailableMessage = '이 기기에서는 음성 인식을 쓸 수 없어요.';
   static String localeUnavailableMessage(String language) =>
-      '이 기기에서는 $language 음성 인식을 쓸 수 없어요. 말할 언어를 바꿔 주세요.';
+      '이 기기에서는 $language 음성 인식을 쓸 수 없어요. 위쪽에서 언어를 바꿔 주세요.';
 
   @override
   ConsumerState<VoiceTranslationScreen> createState() =>
@@ -123,7 +123,7 @@ class _VoiceTranslationScreenState
           content: Text(notice.message),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 2),
-          // 발화 언어 알약과 하단 메뉴 마이크를 가리지 않게 그 위에 띄운다.
+          // 마이크 위 안내와 하단 메뉴 마이크를 가리지 않게 그 위에 띄운다.
           margin: const EdgeInsets.fromLTRB(
             16,
             0,
@@ -176,7 +176,7 @@ class _VoiceTranslationScreenState
         (state) => (state.sourceLanguageCode, state.targetLanguageCode),
       ),
     );
-    final canSpeak = VoiceSpeakerToggle.canSpeak(source, target);
+    final canSpeak = VoiceMicHint.canSpeak(source, target);
     final micReady =
         widget.active &&
         canSpeak &&
@@ -200,6 +200,7 @@ class _VoiceTranslationScreenState
             NavigationCaptureControls(
               controller: widget.navigationCapture,
               child: TranslationLanguageSwap(
+                oneWay: true,
                 sourceLabel: translationLanguageLabel(source),
                 targetLabel: translationLanguageLabel(target),
                 onPickSource: () => unawaited(
@@ -224,14 +225,13 @@ class _VoiceTranslationScreenState
             NavigationCaptureControls(
               controller: widget.navigationCapture,
               child: Center(
-                child: VoiceSpeakerToggle(
+                child: VoiceMicHint(
                   sourceCode: source,
                   targetCode: target,
                   speakingSource: state.speakingSource,
                   listening: state.isListening,
-                  onSwitch: state.listen == VoiceListenStatus.idle
-                      ? _notifier.switchSpeaker
-                      : null,
+                  localeUnavailable:
+                      state.issue == VoiceIssue.localeUnavailable,
                   onFixLanguages: () => unawaited(_fixLanguages(source)),
                 ),
               ),

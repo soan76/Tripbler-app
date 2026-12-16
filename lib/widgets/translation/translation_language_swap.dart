@@ -13,6 +13,7 @@ class TranslationLanguageSwap extends StatefulWidget {
     required this.onPickSource,
     required this.onPickTarget,
     required this.onSwap,
+    this.oneWay = false,
   });
 
   final String sourceLabel;
@@ -22,6 +23,9 @@ class TranslationLanguageSwap extends StatefulWidget {
 
   /// null이면(원문이 자동 감지) 바꿀 수 없다.
   final VoidCallback? onSwap;
+
+  /// true면 양방향 화살표 대신 오른쪽 화살표를 보인다. 늘 오른쪽을 가리키도록 교환해도 돌리지 않는다.
+  final bool oneWay;
 
   static const double height = 48;
 
@@ -90,10 +94,12 @@ class _TranslationLanguageSwapState extends State<TranslationLanguageSwap>
                 tooltip: PhotoLanguagePill.swapTooltip,
                 color: colorScheme.primary,
                 onPressed: widget.onSwap == null ? null : _swap,
-                icon: RotationTransition(
-                  turns: _turns,
-                  child: const Icon(Icons.swap_horiz),
-                ),
+                icon: widget.oneWay
+                    ? const Icon(Icons.arrow_forward)
+                    : RotationTransition(
+                        turns: _turns,
+                        child: const Icon(Icons.swap_horiz),
+                      ),
               ),
             ),
             side(false),

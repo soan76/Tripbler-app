@@ -53,8 +53,6 @@
   .lang .btn { width:100%; height:48px; display:flex; align-items:center; justify-content:center; white-space:nowrap; border-radius:4px; font-size:min(calc(16px * var(--fs)), 17cqw); }
   .lang svg.i { width:22px; height:22px; }
   .swap { width:48px; height:48px; display:grid; place-items:center; color:var(--p); border-radius:50%; position:relative; z-index:1; }
-  .swap svg.i { transition:transform .3s cubic-bezier(.645,.045,.355,1); }
-  .swap.turned svg.i { transform:rotate(180deg); }
   .swap:disabled { color:var(--off-fg); }
   .btn:not(:disabled):active { filter:brightness(.94); }
 
@@ -69,8 +67,8 @@
   .msg.problem svg.i { color:var(--err); }
   .set { text-align:center; margin-top:8px; }
   .outline { min-height:48px; min-width:48px; padding:4px 24px; border:1px solid var(--o); border-radius:4px; color:var(--p); display:inline-flex; align-items:center; justify-content:center; gap:8px; }
-  .outline.icon, .pill { padding:4px 24px 4px 16px; }
-  .outline svg.i, .pill svg.i { width:20px; height:20px; }
+  .outline.icon { padding:4px 24px 4px 16px; }
+  .outline svg.i { width:20px; height:20px; }
   .text { min-height:48px; min-width:48px; padding:4px 12px; border-radius:4px; color:var(--p); }
   .list { flex:1; min-height:0; overflow-y:auto; padding-bottom:8px; display:flex; flex-direction:column; gap:12px; overscroll-behavior:contain; scrollbar-width:none; }
 
@@ -101,11 +99,9 @@
   @keyframes turn { to { transform:rotate(360deg); } }
   @keyframes dash { 0% { stroke-dasharray:3 100; stroke-dashoffset:0; } 50% { stroke-dasharray:70 100; stroke-dashoffset:-20; } 100% { stroke-dasharray:3 100; stroke-dashoffset:-100; } }
 
-  /* 발화 언어 버튼(VoiceSpeakerToggle): 높이 48, 모서리 4 */
+  /* 마이크 위 글자 안내(VoiceMicHint): 높이 48 */
   .speak { flex:none; display:flex; justify-content:center; }
-  .pill { min-height:48px; border-radius:4px; background:var(--sc); color:var(--onsc); display:inline-flex; align-items:center; gap:8px; }
-  .pill:disabled { background:var(--off-bg); color:var(--off-fg); }
-  .pill.on:disabled { background:var(--p); color:var(--onp); }
+  .hint { min-height:48px; display:flex; align-items:center; color:var(--sv); }
   .speak .outline { border-color:var(--err); color:var(--err); }
 
   /* 하단 이동 메뉴(BottomMenuMetrics: 바깥 원 74, 안쪽 55, 그림 22, 고리 63) */
@@ -122,7 +118,7 @@
   .nav .fan.cur { background:none; border-color:transparent; }
   .nav .fan.cur .name { opacity:0; }
 
-  /* 짧은 안내(SnackBar): 하단 메뉴와 발화 언어 버튼 위 */
+  /* 짧은 안내(SnackBar): 하단 메뉴와 마이크 위 안내 위 */
   .snack { position:absolute; left:16px; right:16px; bottom:158px; min-height:48px; display:flex; align-items:center; padding:14px 16px; background:var(--inv); color:var(--oninv); border-radius:4px; box-shadow:0 3px 5px rgba(0,0,0,.2), 0 1px 18px rgba(0,0,0,.12); opacity:0; transition:opacity .25s; pointer-events:none; z-index:3; }
   .snack.show { opacity:1; }
 
@@ -207,8 +203,8 @@
     <table>
       <tr><th>눌러 볼 곳</th><th>동작</th></tr>
       <tr><td>마이크</td><td>누르면 듣기 시작. 말이 3초 멈추거나 다시 누르면 확정하고 번역. 위로 끌면 메뉴</td></tr>
-      <tr><td>마이크 위 버튼</td><td>말할 언어를 바꿈. 발화가 확정되면 저절로 반대 언어로 바뀜. 듣는 중에는 바꿀 수 없음</td></tr>
-      <tr><td>언어 이름 · ⇄</td><td>언어 고르기 · 맞바꾸기. 듣던 말은 버리고, 이미 만든 카드는 그대로 둠</td></tr>
+      <tr><td>마이크 위 글자</td><td>누를 수 없는 안내. 대기 중에는 "탭하여 말하기", 듣는 중에는 "○○로 듣는 중". 말할 언어는 발화가 확정되면 저절로 반대 언어로 바뀜</td></tr>
+      <tr><td>언어 이름 · →</td><td>언어 고르기 · 맞바꾸기. 듣던 말은 버리고, 이미 만든 카드는 그대로 둠</td></tr>
       <tr><td>파란 카드</td><td>상대가 말해 내 언어로 번역을 받은 카드. 내가 말한 카드는 회색</td></tr>
       <tr><td>카드 오른쪽 아래 스피커</td><td>번역문을 번역 언어 발음으로 읽음. 읽는 중에는 정지 아이콘. 한 번에 카드 하나만 읽고, 마이크를 쓰는 동안에는 누를 수 없음</td></tr>
       <tr><td>다시 시도</td><td>실패한 카드만 다시 번역. "번역"을 "성공"으로 바꾼 뒤 누르면 완료됨</td></tr>
@@ -228,7 +224,7 @@ const MIC = 'M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c
 const P = {
   menu: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
   drop: 'M7 10l5 5 5-5z',
-  swap: 'M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
+  forward: 'M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z',
   check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   mic: MIC + 'm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
   micNone: MIC + 'm-1.2-9.1c0-.66.54-1.2 1.2-1.2s1.2.54 1.2 1.2l-.01 6.2c0 .66-.53 1.2-1.19 1.2s-1.2-.54-1.2-1.2V4.9zm6.5 6.1c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
@@ -270,7 +266,7 @@ const TEXT = {
   empty: '마이크를 누르고 말해 보세요.\n말이 끝나면 자동으로 번역해요.',
   permission: '음성 번역을 하려면 마이크와 음성 인식 권한이 필요해요.',
   unavailable: '이 기기에서는 음성 인식을 쓸 수 없어요.',
-  locale: (l) => `이 기기에서는 ${l} 음성 인식을 쓸 수 없어요. 말할 언어를 바꿔 주세요.`,
+  locale: (l) => `이 기기에서는 ${l} 음성 인식을 쓸 수 없어요. 위쪽에서 언어를 바꿔 주세요.`,
   noSpeech: '잘 듣지 못했어요. 다시 말해 주세요.',
   broken: '음성을 인식하지 못했어요. 다시 시도해 주세요.',
   noVoice: '이 기기에는 이 언어의 음성이 없어요. 기기의 음성 설정을 확인해 주세요.',
@@ -389,12 +385,6 @@ function cancelListening(why) {
   listenId++; clearTimeout(stopTimer); speech.cancel(); dropActive(); st.listen = 'idle';
   render(`${why}: 듣던 말을 버리고 서버로 보내지 않음`);
 }
-function switchSpeaker() {
-  if (st.listen !== 'idle') return;
-  st.speakingSource = !st.speakingSource;
-  if (st.issue === 'locale') st.issue = null;
-  render('말할 언어를 직접 바꿈');
-}
 function retry(id) {
   const card = cardOf(id);
   if (!card || card.status !== 'failed') return;
@@ -459,8 +449,8 @@ function issueHtml() {
 }
 function speakHtml() {
   if (!canSpeak()) return `<button class="btn outline icon t-btn" data-act="fix">${ic('translate')}${st.src === 'auto' ? '출발 언어를 골라 주세요' : '두 언어를 다르게 골라 주세요'}</button>`;
-  const name = label(st.speakingSource ? st.src : st.dst), on = listening();
-  return `<button class="btn pill t-btn${on ? ' on' : ''}" data-act="speaker" ${st.listen === 'idle' ? 'aria-description="말할 언어 바꾸기"' : 'disabled'}>${ic(on ? 'mic' : 'swap')}${name}${on ? '로 듣는 중' : '로 말하기'}</button>`;
+  if (st.issue === 'locale') return '<div class="hint"></div>';   // 마이크를 누를 수 없는 동안에는 안내하지 않는다
+  return `<div class="hint t-btn">${listening() ? `${label(st.speakingSource ? st.src : st.dst)}로 듣는 중` : '탭하여 말하기'}</div>`;
 }
 const setHtml = (el, html) => { if (el.drawnHtml !== html) { el.drawnHtml = html; el.innerHTML = html; } };   // 같은 내용이면 초점을 잃지 않게 그대로 둔다
 let before = [0, undefined, undefined], follow = true, scrollFrame;
@@ -536,7 +526,6 @@ scr.addEventListener('click', (e) => {
   switch (el.dataset.act) {
     case 'close': closeOver(); break;
     case 'set': setLanguage(!!el.dataset.source, l); break;
-    case 'speaker': switchSpeaker(); break;
     case 'fix': pick(st.src === 'auto'); break;
     case 'retry': retry(+el.closest('.card').dataset.id); break;
     case 'play': togglePlay(+el.closest('.card').dataset.id); break;
@@ -553,7 +542,6 @@ $('src').onclick = () => pick(true);
 $('dst').onclick = () => pick(false);
 $('swap').onclick = () => {
   const dx = $('dst').getBoundingClientRect().left - $('src').getBoundingClientRect().left;
-  $('swap').classList.toggle('turned');
   changeLanguages(st.dst, st.src);
   if (reduced()) return;
   // 두 이름이 위아래로 6씩 비켜 서로의 자리로 옮겨 간다(0.3초)
@@ -706,7 +694,7 @@ $('font').onchange = () => { const f = +$('font').value; scr.style.setProperty('
 $('dark').onchange = () => scr.classList.toggle('dark', $('dark').checked);
 $('rm').onchange = renderNav;
 addEventListener('resize', renderNav);
-$('menu').innerHTML = ic('menu'); $('swap').innerHTML = ic('swap');
+$('menu').innerHTML = ic('menu'); $('swap').innerHTML = ic('forward');
 render();
 </script>
 </body>

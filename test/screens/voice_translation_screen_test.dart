@@ -12,7 +12,8 @@ import 'package:tripbler/screens/voice_translation_screen.dart';
 import 'package:tripbler/services/speech_recognition_service.dart';
 import 'package:tripbler/services/text_to_speech_service.dart';
 import 'package:tripbler/widgets/navigation/navigation_capture_controller.dart';
-import 'package:tripbler/widgets/translation/voice/voice_speaker_toggle.dart';
+import 'package:tripbler/widgets/translation/photo/photo_language_pill.dart';
+import 'package:tripbler/widgets/translation/voice/voice_mic_hint.dart';
 import 'package:tripbler/widgets/translation/voice/voice_translation_card.dart';
 
 import '../helpers/fake_auth_notifier.dart';
@@ -102,24 +103,55 @@ Future<void> _tapMic(WidgetTester tester, _Harness h) async {
 }
 
 void main() {
-  testWidgets('하단 메뉴에 마이크로 연결하고, 처음에는 안내와 말할 언어를 보인다', (tester) async {
+  testWidgets('하단 메뉴에 마이크로 연결하고, 처음에는 안내와 "탭하여 말하기" 글자를 보인다', (tester) async {
     final h = await _pump(tester);
     expect(h.capture.kind.value, CaptureKind.mic);
     expect(h.capture.cameraScreen.value, isTrue);
     expect(h.capture.action.value, isNotNull);
     expect(find.text(VoiceTranslationScreen.emptyHint), findsOneWidget);
-    expect(find.text(VoiceSpeakerToggle.speakLabel('한국어')), findsOneWidget);
+    expect(find.text('탭하여 말하기'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(VoiceMicHint),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ButtonStyleButton || widget is Icon,
+        ),
+      ),
+      findsNothing,
+      reason: '누를 수 없는 글자만 둔다',
+    );
+    expect(tester.getSize(find.byType(VoiceMicHint)).height, 48);
+  });
 
-    await tester.tap(find.text(VoiceSpeakerToggle.speakLabel('한국어')));
+  testWidgets('기기가 언어를 인식하지 못하면 "탭하여 말하기"를 숨기고, 언어를 맞바꾸면 다시 보인다', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    h.speech.unsupported.add('ko');
+    await _tapMic(tester, h);
     await tester.pump();
-    expect(find.text(VoiceSpeakerToggle.speakLabel('영어')), findsOneWidget);
+    expect(h.state.issue, VoiceIssue.localeUnavailable);
+    expect(
+      find.text('이 기기에서는 한국어 음성 인식을 쓸 수 없어요. 위쪽에서 언어를 바꿔 주세요.'),
+      findsOneWidget,
+    );
+    expect(h.capture.action.value, isNull);
+    expect(find.text(VoiceMicHint.tapLabel), findsNothing);
+    expect(tester.getSize(find.byType(VoiceMicHint)).height, 48);
+
+    h.container
+        .read(photoTranslationProvider.notifier)
+        .changeLanguages(source: 'en', target: 'ko');
+    await tester.pump();
+    expect(find.text(VoiceMicHint.tapLabel), findsOneWidget);
+    expect(h.capture.action.value, isNotNull);
   });
 
   testWidgets('말하면 카드에 원문이 바로 보이고, 끝나면 구분선 아래에 번역이 보인다', (tester) async {
     final h = await _pump(tester);
     await _tapMic(tester, h);
     expect(h.capture.busy.value, isTrue);
-    expect(find.text(VoiceSpeakerToggle.listeningLabel('한국어')), findsOneWidget);
+    expect(find.text(VoiceMicHint.listeningLabel('한국어')), findsOneWidget);
 
     h.speech.say('공항까지');
     await tester.pump();
@@ -138,13 +170,39 @@ void main() {
     final translated = tester.getRect(find.text('통:공항까지 얼마나 걸려요?'));
     expect(original.bottom, lessThan(translated.top));
     expect(h.capture.busy.value, isFalse);
-    expect(find.text(VoiceSpeakerToggle.speakLabel('영어')), findsOneWidget);
+    expect(find.text(VoiceMicHint.tapLabel), findsOneWidget);
+  });
+
+  testWidgets('언어 바꾸기 버튼은 오른쪽 화살표이고, 맞바꿔도 방향이 그대로다', (tester) async {
+    final h = await _pump(tester);
+    final swap = find.byTooltip(PhotoLanguagePill.swapTooltip);
+    final arrow = find.descendant(
+      of: swap,
+      matching: find.byIcon(Icons.arrow_forward),
+    );
+    expect(arrow, findsOneWidget);
+    expect(find.byIcon(Icons.swap_horiz), findsNothing);
+
+    await tester.tap(swap);
+    await tester.pumpAndSettle();
+    final languages = h.container.read(photoTranslationProvider);
+    expect(languages.sourceLanguageCode, 'en');
+    expect(languages.targetLanguageCode, 'ko');
+    expect(
+      tester.getCenter(find.text('영어')).dx,
+      lessThan(tester.getCenter(find.text('한국어')).dx),
+    );
+    expect(arrow, findsOneWidget);
+    expect(
+      find.descendant(of: swap, matching: find.byType(RotationTransition)),
+      findsNothing,
+    );
   });
 
   testWidgets('원문이 자동 감지면 마이크를 막고 출발 언어를 고르게 한다', (tester) async {
     final h = await _pump(tester, source: 'auto', target: 'ko');
     expect(h.capture.action.value, isNull);
-    await tester.tap(find.text(VoiceSpeakerToggle.pickSourceLabel));
+    await tester.tap(find.text(VoiceMicHint.pickSourceLabel));
     await tester.pumpAndSettle();
     expect(
       find.descendant(

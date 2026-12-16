@@ -13,7 +13,7 @@
 - `lib/providers/translation/voice_translation_provider.dart`, `voice_translation_state.dart`
 - `lib/screens/voice_translation_screen.dart`
 - `lib/widgets/translation/voice/voice_translation_card.dart`
-- `lib/widgets/translation/voice/voice_speaker_toggle.dart`: 발화 언어 버튼
+- `lib/widgets/translation/voice/voice_mic_hint.dart`: 마이크 위 안내
 - 언어 선택 공통 함수: 기본 화면의 `_pickLanguage`/`_swapLanguages`를 옮겼다(`lib/widgets/translation/translation_language_picker.dart`).
 - 테스트: `test/providers/translation_runner_test.dart`, `voice_translation_provider_test.dart`, `voice_translation_recovery_test.dart`, `test/services/speech_recognition_service_test.dart`, `test/screens/voice_translation_screen_test.dart`, `test/widgets/translation/translation_language_label_test.dart`
 - 테스트: `test/providers/voice_playback_provider_test.dart`, `test/services/text_to_speech_service_test.dart`
@@ -38,7 +38,7 @@
 | 발화·차례·취소·카드별 번역·재시도·한도·모델 사라짐·세션 변경·언어 변경·권한 | `voice_translation_provider_test` |
 | 멈춤 복구, 4초 제한, 카드 100장 | `voice_translation_recovery_test` |
 | 늦은 끝 알림, 취소 실패, 빈 locale 목록 | `speech_recognition_service_test` |
-| 화면 문구, 자동 감지 차단, 권한 안내, 화면 이탈 취소, 자동 스크롤, 320 × 480 글자 2배와 740 × 340의 긴 카드, 카드와 권한 안내가 함께 있는 작은 화면 | `voice_translation_screen_test` |
+| 화면 문구, 마이크 위 안내, 자동 감지 차단, 권한 안내, 화면 이탈 취소, 자동 스크롤, 320 × 480 글자 2배와 740 × 340의 긴 카드, 카드와 권한 안내가 함께 있는 작은 화면 | `voice_translation_screen_test` |
 | 발음 듣기: 언어, 카드 바꿈, 실패, 마이크·화면 이탈 때 멈춤, 늦은 끝 알림 | `voice_playback_provider_test`, `text_to_speech_service_test`, `voice_translation_screen_test` |
 | 상대가 말한 카드의 색, 언어를 맞바꿔도 색 유지 | `voice_translation_provider_test`, `voice_translation_screen_test` |
 | 언어 이름 표시(모르는 코드 포함) | `translation_language_label_test` |
@@ -55,7 +55,7 @@ Android·iOS 실기기에서 다음을 확인하지 않았다.
 ## 남은 제한
 - 기기 STT의 정확도와 침묵 판정 시간은 기기·OS마다 다르다. Android는 `pauseFor`를 무시하는 기기가 있다.
 - Android 일부 기기는 음성 인식에 네트워크가 필요하다. 오프라인이면 인식부터 실패할 수 있다.
-- 같은 사람이 연달아 말하면 자동 교대가 틀리므로 사용자가 직접 전환해야 한다.
+- 같은 사람이 연달아 말하면 자동 교대가 틀리므로 위쪽 언어 바꾸기 버튼(→)으로 언어를 맞바꿔야 한다.
 - 안내가 카드 목록 위에 뜨면 목록이 그만큼 짧아져 마지막 카드 아래쪽이 가려질 수 있다. 이때는 자동으로 스크롤하지 않는다.
 - 발음의 품질과 지원 언어는 기기에 깔린 음성 엔진에 달려 있다.
 - `flutter_tts`의 Windows 빌드는 `nuget.exe`가 필요하다. 앱의 대상은 Android·iOS다.

@@ -109,15 +109,6 @@ class VoiceTranslationNotifier extends Notifier<VoiceTranslationState> {
     }
   }
 
-  /// 말할 차례(원문 언어 ↔ 번역 언어)를 바꾼다. 듣는 중에는 바꾸지 않는다.
-  void switchSpeaker() {
-    if (state.listen != VoiceListenStatus.idle) return;
-    state = state.copyWith(
-      speakingSource: !state.speakingSource,
-      clearIssue: state.issue == VoiceIssue.localeUnavailable,
-    );
-  }
-
   /// 확정 전 발화를 버린다(화면 이탈·탭 이동·백그라운드). 서버로 보내지 않는다.
   void cancelListening() {
     // 화면보다 provider가 먼저 정리되면(앱 종료) 정리 때 이미 듣기를 취소했다.
