@@ -397,7 +397,7 @@ function sheetHtml() {
   return `<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-label="일정 수정"><div class="bar" style="border:0"><button class="btn ic" data-act="closeSheet" aria-label="뒤로 가기">${ic('back')}</button><span class="ttl">일정 수정</span></div><div class="sh-t">${esc(x.title)}</div><div class="sh-s">${info}\n(제목·날짜·시간·장소·알림·메모 입력칸은 schedule.html과 같음)</div><div class="sh-f"><button class="btn b-err" data-act="askTrashOne">삭제</button><button class="btn b-fill" data-act="editStub">수정</button></div></div>`;
 }
 
-// ---------- 삭제 확인창(하나·전체 공용) ----------
+// ---------- 전체 삭제 확인창(세부 일정 하나는 askDeleteOne) ----------
 function serverBox() {
   let off = '';
   if (!signedIn()) off = '로그인하면 서버에 저장할 수 있어요';
@@ -405,9 +405,16 @@ function serverBox() {
   const hint = off || (consented() ? '지우는 일정만 담은 기록을 서버에 남겨요. 나중에 보관함 › 서버 저장에서 꺼내 쓸 수 있어요.' : '처음 저장할 때 서버 전송 동의를 먼저 받아요.');
   return `<label class="pre${off ? ' off' : ''}"><input type="checkbox" id="saveServer" ${off ? 'disabled' : ''}${st.saveChecked && !off ? ' checked' : ''}> 서버에 저장하기<small>${hint}</small></label>`;
 }
+// 세부 일정 하나는 휴지통·서버 저장 없이 바로 삭제한다(사용자 결정 2026-12-16).
+function askDeleteOne(x) {
+  st.pendingTrash = null;
+  st.dialog = { title: '이 일정을 삭제할까요?', lines: [`${dateLabel(x.date)} · ${timeLabel(x.h, x.m)} "${esc(x.title)}"`, '삭제한 일정은 되돌릴 수 없어요.'], ok: '삭제', danger: true,
+    fn: () => { st.items = st.items.filter((y) => y !== x); toast('일정을 삭제했어요'); } };
+  render();
+}
 function askTrash(list) {
   const n = list.length, s = byTime(list);
-  const title = n === 1 ? '일정을 지울까요?' : `일정 ${n}개를 지울까요?`;
+  const title = `일정 ${n}개를 지울까요?`;
   const save = !!st.saveChecked && signedIn() && !full();
   const what = n === 1 ? `${dateLabel(s[0].date)} · ${timeLabel(s[0].h, s[0].m)} "${esc(s[0].title)}"`
     : (s[0].date === s[n - 1].date ? dateLabel(s[0].date) : `${dateLabel(s[0].date)} ~ ${dateLabel(s[n - 1].date)}`);
@@ -459,7 +466,7 @@ $('screen').addEventListener('click', (e) => {
   if (a === 'editStub') toast('수정은 schedule.html에서 확인해요');
   if (a === 'itemSheet') { st.sheet = { id }; render(); }
   if (a === 'closeSheet') { st.sheet = null; render(); }
-  if (a === 'askTrashOne') { const x = st.items.find((y) => y.id === st.sheet.id); st.sheet = null; st.saveChecked = false; askTrash([x]); return; }
+  if (a === 'askTrashOne') { const x = st.items.find((y) => y.id === st.sheet.id); st.sheet = null; st.saveChecked = false; askDeleteOne(x); return; }
   if (a === 'askTrashAll') { st.saveChecked = false; askTrash([...st.items]); return; }
   // 휴지통
   if (a === 'restoreTrash') {

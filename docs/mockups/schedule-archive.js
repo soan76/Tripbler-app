@@ -39,7 +39,7 @@ function askPermanent(action, title = '삭제할까요?', summary = '') {
   permanentTitle = title; permanentSummary = summary;
   permanentAction = action; ui.dialog = 'permanent'; render();
 }
-// 일정 하나 삭제도 공용 확인창으로 휴지통(기본) 또는 서버 저장을 고른다(사용자 결정 2026-12-06).
+// 일정 하나는 확인 뒤 바로 삭제한다. 휴지통·서버 저장을 거치지 않는다(사용자 결정 2026-12-16).
 function askSingleDeletion() {
   const id = draft?.editId, item = items.find(i => i.id === id);
   if (!item) return;
@@ -53,18 +53,16 @@ dialogHtml = function () {
   const permanent = ui.dialog === 'permanent';
   const count = deletion?.groups.reduce((n, g) => n + g.items.length, 0) || 0;
   const single = !permanent && deletion.single;
-  const title = permanent ? permanentTitle : single ? '일정을 지울까요?' : `${deletion.removeTrips ? `여행 ${deletion.groups.length}개와 ` : ''}일정 ${count}개를 지울까요?`;
-  const message = permanent ? '삭제한 내용은 되돌릴 수 없어요.' : saveOnServer
+  const title = permanent ? permanentTitle : single ? '이 일정을 삭제할까요?' : `${deletion.removeTrips ? `여행 ${deletion.groups.length}개와 ` : ''}일정 ${count}개를 지울까요?`;
+  const message = permanent ? '삭제한 내용은 되돌릴 수 없어요.' : single ? '삭제한 일정은 되돌릴 수 없어요.' : saveOnServer
     ? '서버에 저장하고 타임라인에서 지워요. 휴지통에는 넣지 않아요. 보관함 › 서버 저장에서 되살릴 수 있어요.'
     : '휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.';
   return `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog" aria-label="${title}"><h4>${title}</h4>
     <p>${permanent ? esc(permanentSummary) : single ? `${esc(single.date)} · ${timeLabel(single.hour, single.minute)} · ${esc(single.title)}` : deletion.groups.map(g => `${esc(g.title)} · ${tripDates(g)}`).join('<br>')}</p>
-    ${permanent ? '' : `<label class="archive-choice"><input type="checkbox" data-archive="serverChoice" ${saveOnServer ? 'checked' : ''} ${serverRecords.length + deletion.groups.length > 50 ? 'disabled' : ''}>서버에 저장하기</label><small>목업: 로그인·동의 완료 상태, 실제 전송 없음${serverRecords.length + deletion.groups.length > 50 ? ' · 선택한 여행을 저장할 공간이 부족해요' : ''}</small>`}
-    <p>${message}</p><div class="acts"><button class="btn" data-archive="cancel">취소</button><button class="btn danger" data-archive="confirm">${permanent ? '삭제' : saveOnServer ? '서버에 저장하고 지우기' : '휴지통으로 옮기기'}</button></div></div>`;
+    ${permanent || single ? '' : `<label class="archive-choice"><input type="checkbox" data-archive="serverChoice" ${saveOnServer ? 'checked' : ''} ${serverRecords.length + deletion.groups.length > 50 ? 'disabled' : ''}>서버에 저장하기</label><small>목업: 로그인·동의 완료 상태, 실제 전송 없음${serverRecords.length + deletion.groups.length > 50 ? ' · 선택한 여행을 저장할 공간이 부족해요' : ''}</small>`}
+    <p>${message}</p><div class="acts"><button class="btn" data-archive="cancel">취소</button><button class="btn danger" data-archive="confirm">${permanent || single ? '삭제' : saveOnServer ? '서버에 저장하고 지우기' : '휴지통으로 옮기기'}</button></div></div>`;
 };
-function commitDeletion() {
-  if (!deletion || (saveOnServer && serverRecords.length + deletion.groups.length > 50)) return;
-  const { groups, removeTrips } = deletion;
+function archiveGroups(groups) {
   const titles = (saveOnServer ? serverRecords.flatMap(r => r.groups) : tripTrash).map(g => g.title);
   for (const group of groups) {
     group.baseTitle ??= group.title;
@@ -73,6 +71,11 @@ function commitDeletion() {
   }
   if (saveOnServer) serverRecords.unshift(...groups.map(group => ({ id: 'b' + ++recordSeq, groups: [group], savedAt: Date.now() })));
   else tripTrash.push(...groups);
+}
+function commitDeletion() {
+  if (!deletion || (saveOnServer && serverRecords.length + deletion.groups.length > 50)) return;
+  const { groups, removeTrips, single } = deletion;
+  if (!single) archiveGroups(groups);
   for (const group of groups) {
     const trip = trips.find(t => t.id === group.sourceId);
     if (!trip) continue;

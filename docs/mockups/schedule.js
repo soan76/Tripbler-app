@@ -220,7 +220,7 @@ function dialogHtml() {
   const D = {
     discard: ['작성 중인 내용을 버릴까요?', '취소하면 이 일정은 만들어지지 않아요.', '계속 쓰기', 'discard', '버리기'],
     discardEdit: ['수정한 내용을 버릴까요?', '뒤로 가면 바꾼 내용은 저장되지 않아요.', '계속 수정', 'discard', '버리기'],
-    delete: ['일정을 지울까요?', '휴지통으로 옮겨요. 30일 동안 되살릴 수 있어요.', '취소', 'delete', '휴지통으로 옮기기'],
+    delete: ['이 일정을 삭제할까요?', '삭제한 일정은 되돌릴 수 없어요.', '취소', 'delete', '삭제'],
   }[ui.dialog];
   return `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog"><h4>${D[0]}</h4><p>${D[1]}</p><div class="acts"><button class="btn" data-act="keep">${D[2]}</button><button class="btn" data-act="${D[3]}"${D[3] === 'delete' ? ' style="color:var(--err)"' : ''}>${D[4]}</button></div></div>`;
 }

@@ -154,31 +154,19 @@ void main() {
       );
     });
 
-    test('수정 중 일정 삭제는 휴지통으로 옮기고 작성을 끝낸다', () async {
-      final c = await ready([at('a', 9)]);
+    test('수정 중 일정 삭제는 휴지통에 넣지 않고 바로 지우며 작성을 끝낸다', () async {
+      final old = TrashedScheduleItem(item: at('old', 8), trashedAt: now);
+      final c = await ready([at('a', 9)], [old]);
       final draft = c.read(scheduleDraftProvider.notifier);
       draft.startEdit(storage.stored.single);
       final plan = await draft.prepareDelete();
       expect(plan!.items.single.id, 'a');
       expect(await draft.delete(), isTrue);
       expect(c.read(scheduleDraftProvider), isNull);
-      expect(c.read(scheduleProvider).trashed.single.item.id, 'a');
-    });
-
-    test('수정 중 일정 삭제의 서버 저장이 실패하면 입력값을 그대로 둔다', () async {
-      final c = await ready([at('a', 9)]);
-      final draft = c.read(scheduleDraftProvider.notifier);
-      draft.startEdit(storage.stored.single);
-      await draft.prepareDelete();
-      expect(
-        await draft.delete(saveToServer: () async => throw StateError('x')),
-        isFalse,
-      );
-      final failed = c.read(scheduleDraftProvider)!;
-      expect(failed.deleteFailed, isTrue);
-      expect(failed.deleteFailure, ScheduleDraftDeleteFailure.server);
-      expect(failed.deleteError, isA<StateError>());
-      expect(c.read(scheduleProvider).items.single.id, 'a');
+      expect(c.read(scheduleProvider).items, isEmpty);
+      expect(storage.stored, isEmpty);
+      // 전에 지운 휴지통 일정은 그대로 둔다.
+      expect(storage.trashed.single.item.id, 'old');
     });
 
     test('수정 중 일정 삭제의 실패 이유를 기기 저장 실패·확인 뒤 바뀜으로 나눈다', () async {
@@ -200,7 +188,6 @@ void main() {
       expect(await draft.delete(), isFalse);
       final failed = c.read(scheduleDraftProvider)!;
       expect(failed.deleteFailure, ScheduleDraftDeleteFailure.storage);
-      expect(failed.deleteError, isNull);
       expect(c.read(scheduleProvider).items, hasLength(2));
     });
   });

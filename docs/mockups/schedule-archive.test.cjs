@@ -28,23 +28,22 @@ const trip = trips[0];
 openTrip(trip);
 const original = trip.items[1];
 draft = draftFrom(original);
-// 일정 하나 삭제도 휴지통으로 간다(사용자 결정 2026-12-06).
+// 일정 하나는 휴지통·서버 저장 없이 바로 삭제한다(사용자 결정 2026-12-16).
 remove();
 assert.equal(items.length, 6, '확인 전에는 삭제하지 않음');
 assert.equal(saveOnServer, false);
-assert.match(dialogHtml(), /일정을 지울까요/);
+assert.match(dialogHtml(), /이 일정을 삭제할까요/);
 assert.doesNotMatch(dialogHtml(), /일정 1개를/);
 assert.match(dialogHtml(), new RegExp(original.title));
-assert.match(dialogHtml(), /서버에 저장하기/);
-assert.match(dialogHtml(), /휴지통으로 옮기기/);
-assert.doesNotMatch(dialogHtml(), /되돌릴 수 없어요/);
+assert.doesNotMatch(dialogHtml(), /서버에 저장하기|휴지통/);
+assert.match(dialogHtml(), /되돌릴 수 없어요/);
 commitDeletion();
 assert.equal(serverRecords.length, 0);
 assert.equal(trip.items.length, 5);
-assert.equal(tripTrash.length, 1);
-assert.equal(tripTrash[0].sourceId, trip.id);
-assert.ok(tripTrash[0].trashedAt);
-restoreGroup(tripTrash[0]);
+assert.equal(tripTrash.length, 0);
+// 되살린 일정은 시각 순서 자리에 들어간다.
+const restorable = snapshotGroup({ ...trip, items: [original], order: [original.id] });
+tripTrash.push(restorable); restoreGroup(restorable);
 assert.equal(trip.items.length, 6);
 assert.equal(trip.order[1], original.id, '되살린 일정은 맨 뒤가 아닌 원래 시각 위치');
 assert.equal(tripTrash.length, 0);
@@ -176,15 +175,14 @@ toggleAllServerRecords(); assert.equal(serverSelected.size, serverRecords.length
 clearRecordSelection();
 assert.equal(typeof legacyBackups, 'undefined');
 assert.equal(typeof legacyHtml, 'undefined');
-// 마지막 일정 하나를 지우면 빈 여행을 남기고 휴지통에 들어가며, 저장 공간 부족 시 전체 작업을 유지한다.
+// 마지막 일정 하나를 지우면 빈 여행을 남기고 바로 삭제되며, 저장 공간 부족 시 전체 작업을 유지한다.
 const lastItem = { ...original, id:'last-item' };
 const lastTrip = { id:'last-trip', title:'마지막 여행', items:[lastItem], order:[lastItem.id] };
 trips = [lastTrip]; openTrip(lastTrip); draft = draftFrom(lastItem);
 const oldTrashCount = tripTrash.length, oldServerCount = serverRecords.length;
 askSingleDeletion(); commitDeletion();
 assert.equal(trips.length, 1); assert.equal(lastTrip.items.length, 0);
-assert.equal(tripTrash.length, oldTrashCount + 1); assert.equal(serverRecords.length, oldServerCount);
-assert.equal(tripTrash.at(-1).sourceId, lastTrip.id);
+assert.equal(tripTrash.length, oldTrashCount); assert.equal(serverRecords.length, oldServerCount);
 activeTrip = null;
 serverRecords = Array.from({length:49}, (_,i) => ({id:'capacity'+i, groups:[], savedAt:0}));
 trips = [lastTrip, {id:'another',title:'다른 여행',items:[],order:[]}];

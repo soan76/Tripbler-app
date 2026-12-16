@@ -118,7 +118,7 @@
 - [ ] `createTrip(title, firstItem)`: 제목 검사 후 여행과 첫 일정을 한 번에 저장. 취소하면 아무 것도 남지 않음.
 - [ ] `renameTrip(id, title)`: 자기 제외 중복 검사, `title`·`baseTitle` 함께 변경.
 - [ ] `add/update/move`는 `tripId` 범위 안에서 동작. 일정 순서는 여행별 배열 순서.
-- [ ] `deleteItems(tripId, ids)`: 한 묶음으로 휴지통(여행은 남김). 일정 하나 삭제·여행 상세 전체 삭제가 이것을 쓴다.
+- [ ] `deleteItems(tripId, ids)`: 한 묶음으로 휴지통(여행은 남김). 여행 상세 전체 삭제가 이것을 쓴다. 일정 하나 삭제는 휴지통 없이 바로 지운다(사용자 결정 2026-12-16).
 - [ ] `deleteTrips(ids)`: 여행마다 묶음 하나(빈 여행도 빈 묶음), 여행 제거. 번호는 휴지통 제목 기준.
 - [ ] `restoreGroup(groupId)` / `restoreServerTrip(trip, items)`: 원래 ID 여행이 있으면 합치고, 없으면 같은 ID로 재생성(제목 겹치면 번호). 일정 ID 충돌 → 새 UUID, 삽입 위치 규칙, 귀국 표시는 기존 우선. 휴지통 묶음은 제거.
 - [ ] `deleteFromTrash(groupId, {itemId})`, `emptyTrash()`, `purgeExpiredTrash()`(묶음 단위).
@@ -163,7 +163,7 @@
 
 **Files:** `lib/widgets/schedule/schedule_trash_confirm_dialog.dart`, `schedule_delete_all_action.dart`, 테스트
 
-- [ ] 세 가지 제목: "일정을 지울까요?"(하나, 날짜·시각·제목), "일정 N개를 지울까요?"(상세 전체), "여행 N개와 일정 M개를 지울까요?"(여행 삭제, 여행별 `제목 · 기간`).
+- [ ] 세 가지 제목: "이 일정을 삭제할까요?"(하나, 날짜·시각·제목, 서버 저장 칸 없이 `삭제`), "일정 N개를 지울까요?"(상세 전체), "여행 N개와 일정 M개를 지울까요?"(여행 삭제, 여행별 `제목 · 기간`).
 - [ ] `서버에 저장하기`(기본 꺼짐), 칸 부족 시 비활성 + "선택한 여행을 저장할 공간이 부족해요", 로그아웃·미동의 문구는 기존 규칙.
 - [ ] 버튼: "휴지통으로 옮기기" / "서버에 저장하고 지우기".
 - [ ] 테스트: 세 변형 문구, 칸 부족, 실패 시 아무 것도 안 지움.

@@ -173,9 +173,11 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
   ///
   /// [saveToServer]가 없으면 같은 시각으로 휴지통에 넣는다. 있으면 먼저 부르고, 성공하면
   /// 타임라인에서 빼기만 한다(휴지통에 넣지 않음). [saveToServer]가 실패하면 저장하지 않는다.
+  /// [permanent]면 휴지통에도 넣지 않고 바로 지운다(되돌릴 수 없음).
   Future<void> deleteItems(
     ScheduleDeletePlan plan, {
     Future<void> Function()? saveToServer,
+    bool permanent = false,
   }) => _change((d) {
     if (_timelineRaw(d.items) != plan.currentRaw) {
       throw const ScheduleDeleteChanged();
@@ -184,7 +186,7 @@ class ScheduleNotifier extends Notifier<ScheduleState> {
     final trashedAt = _now();
     return ScheduleData(
       items: d.items.where((i) => !ids.contains(i.id)).toList(),
-      trashed: saveToServer != null
+      trashed: permanent || saveToServer != null
           ? d.trashed
           : [
               ...d.trashed,

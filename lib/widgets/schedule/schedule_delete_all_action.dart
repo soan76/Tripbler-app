@@ -38,11 +38,7 @@ class _ScheduleDeleteAllActionState
       if (!mounted) return;
       ScheduleTrashConfirm.loadServer(ref);
       setState(() => _confirming = true);
-      final saveServer = await showScheduleTrashConfirm(
-        context,
-        plan: plan,
-        single: false,
-      );
+      final saveServer = await showScheduleTrashConfirm(context, plan: plan);
       if (saveServer == null || !mounted) return;
       setState(() => _confirming = false);
       final server = ref.read(scheduleServerBackupProvider.notifier);

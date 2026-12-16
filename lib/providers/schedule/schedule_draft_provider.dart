@@ -24,7 +24,6 @@ class ScheduleDraft {
     this.isSaving = false,
     this.saveFailed = false,
     this.deleteFailure,
-    this.deleteError,
     this.editing,
   });
 
@@ -83,9 +82,6 @@ class ScheduleDraft {
 
   /// 마지막 삭제 시도가 실패한 이유. 실패하지 않았으면 null.
   final ScheduleDraftDeleteFailure? deleteFailure;
-
-  /// [ScheduleDraftDeleteFailure.server]일 때 서버 저장이 던진 오류(화면이 문구를 고른다).
-  final Object? deleteError;
 
   /// 마지막 삭제 시도가 실패했는지.
   bool get deleteFailed => deleteFailure != null;
@@ -156,7 +152,6 @@ class ScheduleDraft {
     bool? isSaving,
     bool? saveFailed,
     ScheduleDraftDeleteFailure? deleteFailure,
-    Object? deleteError,
     bool clearDeleteFailure = false,
   }) {
     return ScheduleDraft(
@@ -176,11 +171,6 @@ class ScheduleDraft {
       deleteFailure: clearDeleteFailure
           ? null
           : deleteFailure ?? this.deleteFailure,
-      deleteError: clearDeleteFailure
-          ? null
-          : deleteFailure != null
-          ? deleteError
-          : this.deleteError,
       editing: editing,
     );
   }
@@ -188,14 +178,11 @@ class ScheduleDraft {
 
 /// 일정 하나 삭제가 실패한 이유.
 enum ScheduleDraftDeleteFailure {
-  /// 기기 저장소에 저장하지 못했다(서버 저장이 있었으면 서버 기록은 남는다).
+  /// 기기 저장소에 저장하지 못했다.
   storage,
 
   /// 확인창을 연 뒤 일정이 바뀌었거나 지울 일정이 없어졌다. 다시 확인해야 한다.
   changed,
-
-  /// 서버에 저장하지 못해 지우지 않았다.
-  server,
 }
 
 /// 작성 중인 일정. 입력 카드가 닫혀 있으면 null.
@@ -383,14 +370,13 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
     return plan;
   }
 
-  /// 고치는 중인 일정을 지운다([ScheduleNotifier.deleteItems]). [saveToServer]가 없으면
-  /// 휴지통으로 옮기고, 있으면 서버 저장이 성공한 뒤 타임라인에서만 뺀다. 고치던 값은 저장하지
-  /// 않는다. 성공하면 작성을 끝내고(state null) true.
+  /// 고치는 중인 일정을 휴지통·서버 저장 없이 바로 지운다([ScheduleNotifier.deleteItems]).
+  /// 고치던 값은 저장하지 않는다. 성공하면 작성을 끝내고(state null) true.
   ///
   /// [prepareDelete]로 확인한 계획을 쓴다(없으면 지금 상태로 만든다). 수정 중이 아니거나,
-  /// 확인 뒤 일정이 바뀌었거나, 서버·기기 저장에 실패하면 false를 돌려주고 입력값은 그대로 둔다.
+  /// 확인 뒤 일정이 바뀌었거나, 기기 저장에 실패하면 false를 돌려주고 입력값은 그대로 둔다.
   /// 실패 이유는 [ScheduleDraft.deleteFailure]에 남긴다.
-  Future<bool> delete({Future<void> Function()? saveToServer}) async {
+  Future<bool> delete() async {
     final draft = state;
     final editing = draft?.editing;
     if (draft == null || editing == null || draft.isSaving) return false;
@@ -403,34 +389,19 @@ class ScheduleDraftNotifier extends Notifier<ScheduleDraft?> {
       saveFailed: false,
       clearDeleteFailure: true,
     );
-    // 서버 저장 실패를 기기 저장 실패와 나눈다(서버 저장이 실패하면 기기에는 저장하지 않는다).
-    Object? serverError;
-    final save = saveToServer == null
-        ? null
-        : () async {
-            try {
-              await saveToServer();
-            } catch (error) {
-              serverError = error;
-              rethrow;
-            }
-          };
     try {
       final schedules = ref.read(scheduleProvider.notifier);
       final plan = prepared != null && prepared.generation == generation
           ? prepared.plan
           : await schedules.prepareDelete({editing.id});
-      await schedules.deleteItems(plan, saveToServer: save);
+      await schedules.deleteItems(plan, permanent: true);
     } catch (error) {
       if (ref.mounted && generation == _generation) {
         state = state?.copyWith(
           isSaving: false,
-          deleteFailure: serverError != null
-              ? ScheduleDraftDeleteFailure.server
-              : error is ScheduleDeleteChanged
+          deleteFailure: error is ScheduleDeleteChanged
               ? ScheduleDraftDeleteFailure.changed
               : ScheduleDraftDeleteFailure.storage,
-          deleteError: serverError,
         );
       }
       return false;

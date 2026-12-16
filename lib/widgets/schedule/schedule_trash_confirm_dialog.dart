@@ -11,9 +11,8 @@ import '../../utils/schedule/schedule_labels.dart';
 import 'schedule_impact_dialog.dart';
 import 'schedule_server_backup_view.dart';
 
-/// 일정 삭제 확인창 문구(설계 2026-12-05 5-2·5-4, docs/mockups/schedule.md 4-2).
+/// 일정 전체 삭제 확인창 문구(설계 2026-12-05 5-2·5-4, docs/mockups/schedule.md 4-2).
 abstract final class ScheduleTrashConfirm {
-  static const String singleTitle = '일정을 지울까요?';
   static String allTitle(int count) => '일정 $count개를 지울까요?';
 
   static const String saveServerLabel = '서버에 저장하기';
@@ -45,24 +44,22 @@ abstract final class ScheduleTrashConfirm {
   }
 }
 
-/// 일정 하나([single])·전체 삭제 공용 확인창. 취소·바깥 누르기·뒤로 가기는 null, 확인하면
+/// 일정 전체 삭제 확인창. 취소·바깥 누르기·뒤로 가기는 null, 확인하면
 /// `서버에 저장하기`를 골랐는지(true면 동의까지 받았다).
 Future<bool?> showScheduleTrashConfirm(
   BuildContext context, {
   required ScheduleDeletePlan plan,
-  required bool single,
 }) {
   return showDialog<bool>(
     context: context,
-    builder: (_) => _ScheduleTrashDialog(plan: plan, single: single),
+    builder: (_) => _ScheduleTrashDialog(plan: plan),
   );
 }
 
 class _ScheduleTrashDialog extends ConsumerStatefulWidget {
-  const _ScheduleTrashDialog({required this.plan, required this.single});
+  const _ScheduleTrashDialog({required this.plan});
 
   final ScheduleDeletePlan plan;
-  final bool single;
 
   @override
   ConsumerState<_ScheduleTrashDialog> createState() =>
@@ -155,32 +152,17 @@ class _ScheduleTrashDialogState extends ConsumerState<_ScheduleTrashDialog> {
         borderRadius: BorderRadius.all(Radius.circular(AppTheme.cornerRadius)),
       ),
       titleTextStyle: text.titleLarge?.copyWith(color: colors.onSurface),
-      title: Text(
-        widget.single
-            ? ScheduleTrashConfirm.singleTitle
-            : ScheduleTrashConfirm.allTitle(plan.items.length),
-      ),
+      title: Text(ScheduleTrashConfirm.allTitle(plan.items.length)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 무엇을 지우는지: 하나는 시각 아래 제목을 크게, 전체는 기간을 보인다.
-          if (widget.single) ...[
-            Text(
-              ScheduleLabels.dateTime(plan.items.first.startsAt),
-              style: muted,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              plan.items.first.title,
-              style: text.titleMedium?.copyWith(color: colors.onSurface),
-            ),
-          ] else
-            Text(
-              '${ScheduleLabels.dateTime(plan.firstAt)}\n'
-              '~ ${ScheduleLabels.dateTime(plan.lastAt)}',
-              style: text.bodyLarge?.copyWith(color: colors.onSurface),
-            ),
+          // 무엇을 지우는지 기간으로 보인다.
+          Text(
+            '${ScheduleLabels.dateTime(plan.firstAt)}\n'
+            '~ ${ScheduleLabels.dateTime(plan.lastAt)}',
+            style: text.bodyLarge?.copyWith(color: colors.onSurface),
+          ),
           const SizedBox(height: 16),
           CheckboxListTile(
             key: const ValueKey('schedule-trash-save-server'),

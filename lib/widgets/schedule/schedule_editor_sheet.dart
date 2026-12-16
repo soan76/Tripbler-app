@@ -6,13 +6,13 @@ import '../../domain/schedule/schedule_return.dart';
 import '../../models/schedule/schedule_item.dart';
 import '../../providers/schedule/schedule_draft_provider.dart';
 import '../../providers/schedule/schedule_provider.dart';
-import '../../providers/schedule/schedule_server_backup_provider.dart';
 import '../../screens/place_picker_screen.dart';
+import '../../utils/schedule/schedule_labels.dart';
 import 'schedule_editor_fields.dart';
 import 'schedule_editor_alarm.dart';
+import 'schedule_impact_dialog.dart';
 import 'schedule_sheet_parts.dart';
 import 'schedule_time_wheel.dart';
-import 'schedule_trash_confirm_dialog.dart';
 
 /// 일정 입력 카드와 수정 화면(docs/mockups/schedule.md 2-3·2-4·3-1절).
 ///
@@ -30,6 +30,8 @@ class ScheduleEditorSheet extends ConsumerStatefulWidget {
   static const String alarmPassedMessage = ScheduleAlarmField.passedMessage;
   static const String discardQuestion = '작성 중인 내용을 버릴까요?';
   static const String discardEditQuestion = '수정한 내용을 버릴까요?';
+  static const String deleteQuestion = '이 일정을 삭제할까요?';
+  static const String deleteWarning = '삭제한 일정은 되돌릴 수 없어요.';
   static const String deleteChangedMessage = '일정이 바뀌었어요. 다시 확인해 주세요';
 
   /// 새 작성을 시작하고 입력 카드를 연다.
@@ -80,9 +82,6 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
   /// 지금 진행 중인 일이 삭제인지. 저장과 삭제는 같은 isSaving을 쓰므로, 진행 표시를
   /// 누른 버튼 쪽에 두려고 화면에서만 따로 기억한다.
   bool _deleting = false;
-
-  /// 마지막 삭제에서 서버 저장이 성공했는지. 그 뒤 기기 저장이 실패하면 서버에는 저장됐다고 알린다.
-  bool _serverSaved = false;
 
   /// 처음 열 때 새 일정이었는지. 새 일정만 제목에 바로 초점을 둔다(수정은 키보드 없이 값을 본다).
   late final bool _isNew;
@@ -151,33 +150,31 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
     Navigator.of(context).pop();
   }
 
-  /// 삭제 확인창(설계 2026-12-05 5-2·5-4). 확인창을 열기 전의 타임라인으로 계획을 만들어
-  /// 두고, 확인 뒤 바뀌었으면 지우지 않는다. 실패 이유는 카드 위 안내로 보인다.
+  /// 확인 뒤 휴지통·서버 저장 없이 바로 지운다(docs/mockups/schedule.md 4-2). 확인창을 열기
+  /// 전의 타임라인으로 계획을 만들어 두고, 확인 뒤 바뀌었으면 지우지 않는다. 실패 이유는 카드
+  /// 위 안내로 보인다.
   Future<void> _delete() async {
     FocusScope.of(context).unfocus();
     _flushTime();
     final plan = await _draft.prepareDelete();
     if (plan == null || !mounted) return;
-    ScheduleTrashConfirm.loadServer(ref);
-    final saveServer = await showScheduleTrashConfirm(
+    final item = plan.items.first;
+    final confirmed = await confirmScheduleImpact(
       context,
-      plan: plan,
-      single: true,
+      title: ScheduleEditorSheet.deleteQuestion,
+      lines: [
+        ScheduleImpactLine(ScheduleLabels.dateTime(item.startsAt)),
+        ScheduleImpactLine(item.title),
+        const ScheduleImpactLine(
+          ScheduleEditorSheet.deleteWarning,
+          warning: true,
+        ),
+      ],
+      confirmLabel: '삭제',
     );
-    if (saveServer == null || !mounted) return;
-    final server = ref.read(scheduleServerBackupProvider.notifier);
-    setState(() {
-      _deleting = true;
-      _serverSaved = false;
-    });
-    final deleted = await _draft.delete(
-      saveToServer: saveServer
-          ? () async {
-              await server.saveRecord(plan.items, consent: true);
-              _serverSaved = true;
-            }
-          : null,
-    );
+    if (!confirmed || !mounted) return;
+    setState(() => _deleting = true);
+    final deleted = await _draft.delete();
     if (!mounted) return;
     setState(() => _deleting = false);
     if (deleted) Navigator.of(context).pop();
@@ -204,21 +201,14 @@ class _ScheduleEditorSheetState extends ConsumerState<ScheduleEditorSheet> {
         .where((i) => i.id != draft.editing?.id);
     final hasOthers = others.isNotEmpty;
     final otherReturn = ScheduleReturn.find(others);
-    final deleteError = draft.deleteError;
     final failure = draft.saveFailed
         ? ScheduleEditorSheet.saveFailedMessage
         : switch (draft.deleteFailure) {
             null => null,
             ScheduleDraftDeleteFailure.storage =>
-              _serverSaved
-                  ? ScheduleTrashConfirm.serverSavedLocalFailedText
-                  : ScheduleEditorSheet.deleteFailedMessage,
+              ScheduleEditorSheet.deleteFailedMessage,
             ScheduleDraftDeleteFailure.changed =>
               ScheduleEditorSheet.deleteChangedMessage,
-            ScheduleDraftDeleteFailure.server =>
-              deleteError == null
-                  ? ScheduleEditorSheet.deleteFailedMessage
-                  : ScheduleTrashConfirm.serverFailureText(deleteError),
           };
 
     return PopScope(
