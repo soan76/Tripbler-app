@@ -55,3 +55,6 @@ packages/*/build/
 
 packages/google_maps_flutter_android/android/.gradle/
 packages/google_maps_flutter/android/.gradle/
+
+packages/*/android/.gradle/
+packages/*/android/build/
