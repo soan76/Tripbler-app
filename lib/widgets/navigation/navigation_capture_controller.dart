@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'bottom_menu_capture_marks.dart' show CaptureKind;
+
+export 'bottom_menu_capture_marks.dart' show CaptureKind;
+
 /// 화면이 소유한 촬영 동작을 메뉴에 연결한다. 카메라 자체는 화면이 관리한다.
 class NavigationCaptureController {
   final action = ValueNotifier<VoidCallback?>(null);
@@ -11,6 +15,9 @@ class NavigationCaptureController {
   /// 카메라를 쓸 수 없는 화면은 false다. 메뉴가 탭을 고른 프레임에 바로 쓰도록 화면은 탭 선택과
   /// 상관없이 알리고, 메뉴 쪽이 탭으로 거른다. 메뉴가 안쪽 버튼을 카메라 아이콘으로, 촬영할 수 없으면 흐리게 보인다.
   final cameraScreen = ValueNotifier<bool>(false);
+
+  /// 등록한 화면의 현재 화면 버튼이 하는 일(촬영·음성 듣기). 메뉴가 아이콘과 낭독 문구를 고른다.
+  final kind = ValueNotifier<CaptureKind>(CaptureKind.camera);
   final expansion = ValueNotifier<double>(0);
   bool _disposed = false;
   Object? _owner;
@@ -21,12 +28,14 @@ class NavigationCaptureController {
     VoidCallback? callback, {
     bool busy = false,
     bool cameraScreen = false,
+    CaptureKind kind = CaptureKind.camera,
   }) {
     if (_disposed) return;
     _owner = owner;
     action.value = callback;
     this.busy.value = busy;
     this.cameraScreen.value = cameraScreen;
+    this.kind.value = kind;
   }
 
   void unregister(Object owner) {
@@ -35,6 +44,7 @@ class NavigationCaptureController {
     action.value = null;
     busy.value = false;
     cameraScreen.value = false;
+    kind.value = CaptureKind.camera;
   }
 
   void dispose() {
@@ -42,6 +52,7 @@ class NavigationCaptureController {
     action.dispose();
     busy.dispose();
     cameraScreen.dispose();
+    kind.dispose();
     expansion.dispose();
   }
 }
@@ -54,6 +65,7 @@ class NavigationCaptureBinding extends StatefulWidget {
     required this.onCapture,
     this.busy = false,
     this.cameraScreen = false,
+    this.kind = CaptureKind.camera,
     required this.child,
   });
 
@@ -63,6 +75,7 @@ class NavigationCaptureBinding extends StatefulWidget {
   final VoidCallback? onCapture;
   final bool busy;
   final bool cameraScreen;
+  final CaptureKind kind;
   final Widget child;
 
   @override
@@ -82,6 +95,7 @@ class _CaptureBindingState extends State<NavigationCaptureBinding> {
         widget.onCapture,
         busy: widget.busy,
         cameraScreen: widget.cameraScreen,
+        kind: widget.kind,
       );
     });
     return widget.child;

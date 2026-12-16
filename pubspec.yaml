@@ -58,6 +58,8 @@ dependencies:
   timezone: ^0.11.2
   google_mlkit_translation: ^0.15.1
   google_mlkit_language_id: 0.15.1
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:
@@ -134,3 +136,7 @@ dependency_overrides:
 
   google_maps_flutter_ios_sdk10:
     path: packages/google_maps_flutter_ios_sdk10
+
+  # 4.2.5의 Android 빌드 설정이 AGP 9 Built-in Kotlin과 맞지 않아 그 부분만 고쳐 쓴다.
+  flutter_tts:
+    path: packages/flutter_tts

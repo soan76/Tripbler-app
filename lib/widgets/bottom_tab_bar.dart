@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../models/tab_item.dart';
+import 'navigation/bottom_menu_capture_marks.dart' show CaptureKind;
 import 'navigation/bottom_menu_surface.dart';
 
 enum _MenuStage { dot, icon, fan }
@@ -22,6 +23,7 @@ class BottomTabBar extends StatefulWidget {
     this.onCurrentScreenTap,
     this.isCapturing = false,
     this.isCaptureScreen = false,
+    this.captureKind = CaptureKind.camera,
     this.alwaysShowIcon = false,
     this.onExpansionChanged,
   });
@@ -40,6 +42,9 @@ class BottomTabBar extends StatefulWidget {
   /// 안쪽 버튼을 카메라 아이콘으로, 흐리게 보이기 위해 따로 받는다. false면 [isCapturing]과
   /// [onCurrentScreenTap]이 있어도 카메라 아이콘·촬영 고리·꼬리표·촬영 낭독 문구를 보이지 않는다.
   final bool isCaptureScreen;
+
+  /// 현재 화면 버튼이 하는 일(촬영·음성 듣기).
+  final CaptureKind captureKind;
 
   /// 점으로 접지 않고 늘 현재 화면 버튼 상태를 보일지(번역 카메라 화면).
   ///
@@ -377,6 +382,7 @@ class _BottomTabBarState extends State<BottomTabBar>
                   canCapture: widget.onCurrentScreenTap != null,
                   capturing: widget.isCapturing,
                   captureScreen: widget.isCaptureScreen,
+                  captureKind: widget.captureKind,
                   canExpand: !_short,
                   pressed: _pressed,
                   tapGroup: _tapGroup,

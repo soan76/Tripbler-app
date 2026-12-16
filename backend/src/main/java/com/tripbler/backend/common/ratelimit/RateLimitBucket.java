@@ -71,6 +71,14 @@ public enum RateLimitBucket {
     TRANSLATION_TEXT_AI_GLOBAL_HOUR(600, Duration.ofMinutes(60), Duration.ZERO, true),
     TRANSLATION_TEXT_AI_GLOBAL_DAY(4000, Duration.ofHours(24), Duration.ZERO, true),
 
+    // 글 번역의 Google 호출(유료). 로그인 없이 부를 수 있어 IP와 서버 전체로만 센다. 개발 초기 설정값이다.
+    // 로그인하지 않은 사진 번역은 문단마다 한 번(최대 50번) 부르고 하나라도 거절되면 사진 전체가 실패하므로,
+    // 1분 한도를 사진 3장분으로 둔다. IP 하루 한도는 서버 전체 1시간 한도보다 작아 IP 하나로 모두를 막지 못한다.
+    TRANSLATION_TEXT_GOOGLE_IP_MINUTE(150, Duration.ofMinutes(1), Duration.ZERO),
+    TRANSLATION_TEXT_GOOGLE_IP_DAY(600, Duration.ofHours(24), Duration.ZERO),
+    TRANSLATION_TEXT_GOOGLE_GLOBAL_HOUR(1500, Duration.ofMinutes(60), Duration.ZERO, true),
+    TRANSLATION_TEXT_GOOGLE_GLOBAL_DAY(4000, Duration.ofHours(24), Duration.ZERO, true),
+
     // 일정 서버 백업(외부 호출 없음, DB·암호화). 키는 JWT sub. 계정당 보관은 3개라 저장 용량은 늘지 않고,
     // 반복 쓰기·읽기만 막는다. 계약: docs/schedule-backup-api.md 3절.
     SCHEDULE_BACKUP_CREATE_USER_MINUTE(5, Duration.ofMinutes(1), Duration.ZERO),

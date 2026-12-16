@@ -53,7 +53,7 @@ public class TranslationService {
 
     /**
      * @param userId 로그인한 사용자. 로그인하지 않았으면 null이고 유료 AI 모델을 쓰지 않는다.
-     * @param clientIp 접속 주소. IP별 한도의 키.
+     * @param clientIp 접속 주소. IP별 한도(AI·Google)의 키.
      */
     public TranslationResponse translate(String userId, String clientIp, TranslationRequest request) {
         String text = request.text().trim();
@@ -82,6 +82,8 @@ public class TranslationService {
                 return translated;
             }
         }
+
+        acquireGoogleLimits(clientIp);
 
         return new TranslationResponse(source, target, googleClient.translate(text, source, target), GOOGLE);
     }
@@ -143,6 +145,16 @@ public class TranslationService {
             new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_AI_IP_DAY, clientIp),
             new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_AI_GLOBAL_HOUR, "global"),
             new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_AI_GLOBAL_DAY, "global")
+        ));
+    }
+
+    /** 로그인 없이도 부를 수 있는 유료 호출이라 IP와 서버 전체로 센다. 넘으면 대체할 번역이 없어 429가 된다. */
+    private void acquireGoogleLimits(String clientIp) {
+        rateLimiter.acquireKeys(List.of(
+            new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_GOOGLE_IP_MINUTE, clientIp),
+            new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_GOOGLE_IP_DAY, clientIp),
+            new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_GOOGLE_GLOBAL_HOUR, "global"),
+            new AuthRateLimiter.Key(RateLimitBucket.TRANSLATION_TEXT_GOOGLE_GLOBAL_DAY, "global")
         ));
     }
 }

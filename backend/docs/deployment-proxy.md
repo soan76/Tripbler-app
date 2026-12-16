@@ -29,7 +29,7 @@ proxy_http_version       1.1;
 - 접근 로그에 요청 본문이나 `Authorization` 헤더를 남기지 않는다.
 
 ## 함께 다시 정할 것
-- IP별 호출 제한은 접속 주소(`getRemoteAddr`)만 쓴다. 프록시 뒤에서는 모든 요청이 프록시 IP 하나로 세지므로 [auth-rate-limit-api.md](auth-rate-limit-api.md), [translation-lines-api.md](translation-lines-api.md), [translation-text-api.md](translation-text-api.md)(글 번역 AI: IP당 1분 40회·하루 900회가 모든 사용자 합산이 됨)의 IP 기준을 다시 정한다(`X-Forwarded-For`를 믿을 프록시 범위 지정 등). 프록시가 없는 지금 이 헤더를 믿으면 누구나 IP를 꾸며 한도를 피할 수 있으므로, 프록시를 둘 때 함께 바꾼다.
+- IP별 호출 제한은 접속 주소(`getRemoteAddr`)만 쓴다. 프록시 뒤에서는 모든 요청이 프록시 IP 하나로 세지므로 [auth-rate-limit-api.md](auth-rate-limit-api.md), [translation-lines-api.md](translation-lines-api.md), [translation-text-api.md](translation-text-api.md)(글 번역 AI: AI는 IP당 1분 40회·하루 900회, Google은 IP당 1분 150회·하루 600회가 모든 사용자 합산이 됨)의 IP 기준을 다시 정한다(`X-Forwarded-For`를 믿을 프록시 범위 지정 등). 프록시가 없는 지금 이 헤더를 믿으면 누구나 IP를 꾸며 한도를 피할 수 있으므로, 프록시를 둘 때 함께 바꾼다.
 
 ## 미검증
 - 2 MiB가 넘는 본문에서 앱이 401·413·429 대신 연결 끊김을 받는 문제(지금 Tomcat 직접 연결에서 실측, 5 MB 사진)가 프록시 버퍼링으로 풀린다는 것은 추정이다. 실제 nginx로 확인하지 않았다.

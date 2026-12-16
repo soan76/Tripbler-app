@@ -5,18 +5,25 @@ import '../../services/online_first.dart';
 import '../../services/text_translation_api_service.dart';
 import '../auth/auth_provider.dart';
 
-/// 번역 탭이 기본 화면 대신 카메라(결과 포함) 화면을 보이는지.
-class TranslationCameraOpen extends Notifier<bool> {
+/// 번역 탭이 보이는 화면: 기본(글 입력), 카메라(결과 포함), 음성 번역.
+enum TranslationTabView { home, camera, voice }
+
+class TranslationTabViewNotifier extends Notifier<TranslationTabView> {
   @override
-  bool build() => false;
+  TranslationTabView build() => TranslationTabView.home;
 
-  void open() => state = true;
+  void openCamera() => state = TranslationTabView.camera;
 
-  void close() => state = false;
+  void openVoice() => state = TranslationTabView.voice;
+
+  /// 기본 화면으로 돌아간다.
+  void close() => state = TranslationTabView.home;
 }
 
-final translationCameraOpenProvider =
-    NotifierProvider<TranslationCameraOpen, bool>(TranslationCameraOpen.new);
+final translationTabViewProvider =
+    NotifierProvider<TranslationTabViewNotifier, TranslationTabView>(
+      TranslationTabViewNotifier.new,
+    );
 
 final textTranslationApiServiceProvider = Provider<TextTranslationApiService>((
   ref,
@@ -38,15 +45,18 @@ final translationModelListProvider = FutureProvider<List<TranslationModel>>(
   (ref) => ref.watch(textTranslationApiServiceProvider).fetchModels(),
 );
 
-/// 번역에 쓸 모델 ID. 고르기 전에는 서버 목록의 첫 모델이다.
-/// 목록이 없거나 로그인하지 않았으면 null이며, 이때는 서버가 번역 방법을 정한다.
+/// 화면에 보이는 모델 ID. 고르기 전에는 서버 목록의 첫 모델이고, 목록이 없거나 로그인하지 않았으면 null이다.
+/// 번역을 요청할 때는 [requestModelId]를 쓴다.
 class TranslationModelChoice extends Notifier<String?> {
   /// 마지막으로 받은 서버 목록.
   List<TranslationModel> _models = const [];
 
   /// 지금 모델이 사용자가 고른 것이 아니라 기본값인지.
-  bool get isDefault => _isDefault;
   bool _isDefault = true;
+
+  /// 번역을 요청할 때 보낼 모델 ID. 사용자가 직접 고른 모델만 보낸다.
+  /// 기본값이면 null이며, 서버가 모델을 정하고 AI가 실패하거나 한도를 넘으면 Google로 번역한다.
+  String? get requestModelId => _isDefault ? null : state;
 
   @override
   String? build() {
@@ -65,7 +75,7 @@ class TranslationModelChoice extends Notifier<String?> {
     return null;
   }
 
-  // 바뀐 값을 듣는 쪽이 [isDefault]를 읽으므로 먼저 정한다.
+  // 바뀐 값을 듣는 쪽이 [requestModelId]를 읽으므로 먼저 정한다.
   void _resetToDefault() {
     _isDefault = true;
     state = ref.read(authProvider).isAuthenticated
@@ -74,8 +84,11 @@ class TranslationModelChoice extends Notifier<String?> {
   }
 
   void select(String modelId) {
+    // 보이던 기본 모델을 직접 고르면 값은 같아도 요청할 모델이 바뀐다.
+    final sameAsDefault = _isDefault && state == modelId;
     _isDefault = false;
     state = modelId;
+    if (sameAsDefault) ref.notifyListeners();
   }
 }
 

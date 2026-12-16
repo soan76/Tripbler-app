@@ -9,14 +9,12 @@ import '../providers/translation/offline_language_packs_provider.dart';
 import '../providers/translation/photo_translation_provider.dart';
 import '../providers/translation/text_translation_provider.dart';
 import '../providers/translation/translation_home_provider.dart';
-import '../providers/translation/translation_provider.dart'
-    show TranslationState;
 import '../widgets/navigation/bottom_menu_capture_marks.dart';
 import '../widgets/navigation/keyboard_visibility.dart';
 import '../widgets/navigation/navigation_capture_controller.dart';
-import '../widgets/translation/photo/photo_language_pill.dart';
 import '../widgets/translation/offline_language_packs_dialog.dart';
 import '../widgets/translation/translation_input_card.dart';
+import '../widgets/translation/translation_language_picker.dart';
 import '../widgets/translation/translation_language_swap.dart';
 import '../widgets/translation/translation_model_picker.dart';
 
@@ -30,7 +28,6 @@ class TranslationHomeScreen extends ConsumerStatefulWidget {
 
   static const String cameraTooltip = '카메라 번역';
   static const String voiceTooltip = '음성 번역';
-  static const String voiceMessage = '음성 번역은 준비 중이에요';
   static const String offlineLabel = '오프라인 번역 중';
   static const String packNeededLabel = '언어팩 다운로드 필요';
 
@@ -40,16 +37,11 @@ class TranslationHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _TranslationHomeScreenState extends ConsumerState<TranslationHomeScreen> {
-  static final _languages = const TranslationState().languages;
-
   // 화면이 이보다 낮으면(가로 화면 등) 줄이지 않고 화면 전체를 스크롤한다.
   static const double _minHeight = 400;
   static const double _minHeightWithKeyboard = 140;
 
   static const double _actionSize = 56;
-
-  // 안내(SnackBar)가 글자 2배에서 두 줄이 되어도 들어가는 높이.
-  static const double _messageSpace = 160;
 
   late final TextEditingController _input = TextEditingController(
     text: ref.read(textTranslationProvider.notifier).text,
@@ -63,61 +55,14 @@ class _TranslationHomeScreenState extends ConsumerState<TranslationHomeScreen> {
     super.dispose();
   }
 
-  String _labelOf(String code) =>
-      _languages.firstWhere((language) => language.code == code).label;
-
   Future<void> _pickLanguage({required bool source}) async {
     _inputFocus.unfocus();
-    final languages = ref.read(photoTranslationProvider);
-    final current = source
-        ? languages.sourceLanguageCode
-        : languages.targetLanguageCode;
-    final other = source
-        ? languages.targetLanguageCode
-        : languages.sourceLanguageCode;
-    final picked = await showTranslationLanguageSheet(
-      context,
-      title: source
-          ? PhotoLanguagePill.sourceLabel
-          : PhotoLanguagePill.targetLabel,
-      current: current,
-      options: source
-          ? _languages
-          : [
-              for (final language in _languages)
-                if (language.code != 'auto') language,
-            ],
-    );
-    if (!mounted || picked == null || picked == current) return;
-    // 반대쪽과 같은 언어를 고르면 맞바꾼다. 자동 감지는 번역 언어가 될 수 없어 다른 언어로 바꾼다.
-    final nextOther = picked != other
-        ? other
-        : current != 'auto'
-        ? current
-        : picked == 'ko'
-        ? 'en'
-        : 'ko';
-    ref
-        .read(photoTranslationProvider.notifier)
-        .changeLanguages(
-          source: source ? picked : nextOther,
-          target: source ? nextOther : picked,
-        );
-  }
-
-  void _swapLanguages() {
-    final languages = ref.read(photoTranslationProvider);
-    ref
-        .read(photoTranslationProvider.notifier)
-        .changeLanguages(
-          source: languages.targetLanguageCode,
-          target: languages.sourceLanguageCode,
-        );
+    await pickTranslationLanguage(context, ref, source: source);
   }
 
   void _openCamera() {
     _inputFocus.unfocus();
-    ref.read(translationCameraOpenProvider.notifier).open();
+    ref.read(translationTabViewProvider.notifier).openCamera();
   }
 
   void _openLanguagePacks() {
@@ -125,30 +70,9 @@ class _TranslationHomeScreenState extends ConsumerState<TranslationHomeScreen> {
     unawaited(showOfflineLanguagePacks(context));
   }
 
-  void _showVoiceMessage() {
-    final keyboardOpen = KeyboardVisibility.of(context);
-    final height = context.size?.height ?? 0;
-    // 카메라·음성 버튼과 언어팩 버튼을 가리지 않게 그 위에 띄운다. 낮은 화면에서는 안내가 놓일 자리를 남겨
-    // 화면 밖으로 나가지 않게 한다. 키보드 위에 오프라인 안내 줄이 있으면 카드가 그만큼 올라간다.
-    final onDevice = ref.read(textTranslationProvider).onDevice;
-    final bottom = math.min(
-      !keyboardOpen
-          ? 238.0
-          : onDevice
-          ? 120.0
-          : 92.0,
-      math.max(height / 2, height - _messageSpace),
-    );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text(TranslationHomeScreen.voiceMessage),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-          margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
-        ),
-      );
+  void _openVoice() {
+    _inputFocus.unfocus();
+    ref.read(translationTabViewProvider.notifier).openVoice();
   }
 
   @override
@@ -211,11 +135,11 @@ class _TranslationHomeScreenState extends ConsumerState<TranslationHomeScreen> {
       ),
     );
     return TranslationLanguageSwap(
-      sourceLabel: _labelOf(source),
-      targetLabel: _labelOf(target),
+      sourceLabel: translationLanguageLabel(source),
+      targetLabel: translationLanguageLabel(target),
       onPickSource: () => unawaited(_pickLanguage(source: true)),
       onPickTarget: () => unawaited(_pickLanguage(source: false)),
-      onSwap: source == 'auto' ? null : _swapLanguages,
+      onSwap: source == 'auto' ? null : () => swapTranslationLanguages(ref),
     );
   }
 
@@ -260,7 +184,7 @@ class _TranslationHomeScreenState extends ConsumerState<TranslationHomeScreen> {
           icon: const Icon(Icons.photo_camera),
         ),
         const SizedBox(width: 12),
-        _VoiceButton(size: _actionSize, onPressed: _showVoiceMessage),
+        _VoiceButton(size: _actionSize, onPressed: _openVoice),
       ],
     );
   }

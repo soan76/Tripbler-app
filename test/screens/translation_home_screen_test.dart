@@ -271,19 +271,21 @@ void main() {
     );
   });
 
-  testWidgets('음성 버튼은 준비 중 안내만 보이고 카메라 버튼은 카메라를 연다', (tester) async {
+  testWidgets('음성 버튼은 음성 번역 화면을, 카메라 버튼은 카메라를 연다', (tester) async {
     final container = await pump(tester);
     await tester.tap(find.byTooltip(TranslationHomeScreen.voiceTooltip));
-    await tester.pumpAndSettle();
-    expect(find.text(TranslationHomeScreen.voiceMessage), findsOneWidget);
+    await tester.pump();
     expect(
-      tester.getRect(find.text(TranslationHomeScreen.voiceMessage)).bottom,
-      lessThan(
-        tester.getRect(find.byTooltip(TranslationHomeScreen.voiceTooltip)).top,
-      ),
+      container.read(translationTabViewProvider),
+      TranslationTabView.voice,
     );
+    container.read(translationTabViewProvider.notifier).close();
+    await tester.pump();
     await tester.tap(find.byTooltip(TranslationHomeScreen.cameraTooltip));
-    expect(container.read(translationCameraOpenProvider), isTrue);
+    expect(
+      container.read(translationTabViewProvider),
+      TranslationTabView.camera,
+    );
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 

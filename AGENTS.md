@@ -50,7 +50,7 @@ flutter test --no-pub --plain-name "<테스트 이름>" <파일>       # 테스�
 ```
 - `TRIPBLER_API_BASE_URL`이 없으면 `ApiConfig.baseUrl`은 Android 에뮬레이터에서 `http://10.0.2.2:8080`, 그 외에는 `http://localhost:8080`을 쓴다.
 - Google Maps 키: Android는 `android/local.properties`의 `GOOGLE_MAPS_ANDROID_API_KEY`, iOS는 `ios/Flutter/Secrets.xcconfig`에서 읽는다.
-- `google_maps_flutter*` 패키지는 `dependency_overrides`로 `packages/`에 내려받아 수정해 쓴다(정적 분석 제외). pub 캐시가 아니라 이 폴더에서 고친다.
+- `google_maps_flutter*`와 `flutter_tts` 패키지는 `dependency_overrides`로 `packages/`에 내려받아 수정해 쓴다(정적 분석 제외). pub 캐시가 아니라 이 폴더에서 고친다.
 - 백엔드 빌드·테스트는 `backend/`에서 `./gradlew` 명령으로 실행한다(`backend/AGENTS.md` 참고).
 - 예전 백엔드 저장소에도 반영하려면 루트에서 `git subtree push --prefix=backend https://github.com/soan76/Tripbler-backend.git main`을 실행한다. 사용자가 요청할 때만 한다.
 

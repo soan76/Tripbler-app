@@ -152,18 +152,49 @@ void main() {
     });
   });
 
-  test('고르기 전에는 서버 목록의 첫 모델로 번역하고, 로그아웃하면 비운다', () {
+  test('고르기 전에는 첫 모델을 보이되 서버가 모델을 정하게 하고, 로그아웃하면 비운다', () {
     run((async, c, service, _) {
       c.listen(translationModelListProvider, (_, _) {});
       async.flushMicrotasks();
       expect(c.read(translationModelProvider), 'gemini-x');
       type(c, 'hello');
       async.elapse(const Duration(seconds: 1));
-      expect(service.modelIds, ['gemini-x']);
+      expect(service.modelIds, [null]);
 
       (c.read(authProvider.notifier) as FakeAuthNotifier).signOut();
       async.flushMicrotasks();
       expect(c.read(translationModelProvider), isNull);
+    });
+  });
+
+  test('기본으로 보이던 모델을 직접 고르면 그 모델로 다시 번역하고, 또 고르면 번역하지 않는다', () {
+    run((async, c, service, _) {
+      c.listen(translationModelListProvider, (_, _) {});
+      async.flushMicrotasks();
+      type(c, 'hello');
+      async.elapse(const Duration(seconds: 1));
+      expect(service.modelIds, [null]);
+
+      for (var i = 0; i < 2; i++) {
+        c.read(translationModelProvider.notifier).select('gemini-x');
+        async.elapse(const Duration(seconds: 1));
+        expect(service.modelIds, [null, 'gemini-x']);
+      }
+    });
+  });
+
+  test('번역 중에 목록을 받아 기본 모델이 정해져도 다시 요청하지 않는다', () {
+    run((async, c, service, _) {
+      service.hold = true;
+      type(c, 'hello');
+      async.elapse(const Duration(seconds: 1));
+      c.listen(translationModelListProvider, (_, _) {});
+      async.elapse(const Duration(seconds: 1));
+      expect(c.read(translationModelProvider), 'gemini-x');
+      expect(service.modelIds, [null]);
+      service.pending['hello']!.complete('안녕');
+      async.flushMicrotasks();
+      expect(read(c).result, '안녕');
     });
   });
 
@@ -212,7 +243,7 @@ void main() {
     });
   });
 
-  test('고른 모델이 서버에서 사라지면 목록을 다시 받고 첫 모델로 번역한다', () {
+  test('고른 모델이 서버에서 사라지면 목록을 다시 받고 기본값으로 번역한다', () {
     run((async, c, service, _) {
       c.listen(translationModelListProvider, (_, _) {});
       async.flushMicrotasks();
@@ -227,7 +258,7 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(service.modelsCalls, 2);
       expect(c.read(translationModelProvider), 'gemini-x');
-      expect(service.modelIds, ['gpt-x', 'gemini-x']);
+      expect(service.modelIds, ['gpt-x', null]);
       expect(read(c).status, TextTranslationStatus.completed);
     });
   });
