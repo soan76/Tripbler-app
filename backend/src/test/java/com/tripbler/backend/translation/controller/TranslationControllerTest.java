@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +25,7 @@ import com.tripbler.backend.common.config.SecurityConfig;
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
 import com.tripbler.backend.common.exception.GlobalExceptionHandler;
+import com.tripbler.backend.common.exception.TooManyRequestsException;
 import com.tripbler.backend.common.exception.TranslationProviderException;
 import com.tripbler.backend.common.security.CustomAccessDeniedHandler;
 import com.tripbler.backend.common.security.CustomAuthenticationEntryPoint;
@@ -119,6 +121,18 @@ class TranslationControllerTest {
                 """))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("TRANSLATION_MODEL_NOT_AVAILABLE"));
+    }
+
+    @Test
+    void 로그인_없는_번역도_한도를_넘으면_429와_기다릴_시간을_반환한다() throws Exception {
+        given(translationService.translate(any(), any(), any())).willThrow(new TooManyRequestsException(30));
+
+        mockMvc.perform(post("/api/v1/translation").contentType(MediaType.APPLICATION_JSON).content("""
+                {"text": "Hello", "sourceLanguageCode": "en", "targetLanguageCode": "ko", "modelId": "auto"}
+                """))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "30"))
+            .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
     }
 
     @Test
