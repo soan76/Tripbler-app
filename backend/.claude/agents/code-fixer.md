@@ -39,6 +39,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 - 응답 크기: 기간별 시세는 `maxPoints` 샘플링(`HistoryDownsampler`)과 gzip 압축 설정을 활용한다.
 
 ## 지켜야 할 것
+- 파일을 만들거나 고칠 때 `AGENTS.md`의 "파일 구성"을 따른다. 지정된 범위를 벗어나는 분리는 하지 않고 나눌 책임 단위를 보고한다.
 - `controller → service → client` 구조와 `BusinessException` + `ErrorCode` 예외 처리를 따른다.
 - 외부 시세 캐시는 일시적 장애(시간 초과, 연결 실패, 429·5xx)일 때만 마지막 값을 `stale: true`와 원래 `fetchedAt`으로 돌려준다. 다른 오류를 성공으로 바꾸지 않는다.
 - 캐시 TTL·허용 기간·타임아웃 값을 바꾸면 `docs/market-network-resilience.md`도 함께 고친다.
