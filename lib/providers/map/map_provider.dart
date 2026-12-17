@@ -38,7 +38,7 @@ class MapNotifier extends Notifier<MapState> {
   /// 상세 결과를 기억해 두는 최대 장소 수. 넘으면 가장 오래 안 쓴 것부터 지운다.
   static const int maxCachedPlaceDetails = PlaceDetailsCache.maxEntries;
 
-  /// 상세 결과(영업 여부 등)를 재사용하는 시간. 지나면 다시 조회한다.
+  /// 상세 결과(영업 여부 등)를 재사용하는 최대 시간. 지나면 다시 조회한다.
   static const Duration placeDetailsCacheTtl = PlaceDetailsCache.ttl;
 
   late AuthorizedRequestRunner _authorizedRequest;
@@ -522,7 +522,7 @@ class MapNotifier extends Notifier<MapState> {
 
   /// 선택한 장소의 상세 표시가 다음에 바뀌는 순간 화면에 알리도록 타이머를 맞춘다.
   ///
-  /// - 아직 유효하면 원래 만료 시각(받은 시각 + 30분)에 알린다.
+  /// - 아직 유효하면 원래 만료 시각(받은 시각 + [PlaceDetailsCache.ttlFor])에 알린다.
   /// - 오래된 정보이고 받은 날이 오늘이면 다음 현지 자정에 알린다. 자정이 지나면
   ///   "22:00 기준"이 "11월 10일 22:00 기준"으로 바뀌어야 하기 때문이다. 날짜가
   ///   이미 붙었으면 더 바뀌지 않으므로 타이머를 두지 않는다.
@@ -542,7 +542,9 @@ class MapNotifier extends Notifier<MapState> {
     final Duration delay;
 
     if (!_detailsCache.isExpired(entry)) {
-      delay = entry.storedAt.add(placeDetailsCacheTtl).difference(now);
+      delay = entry.storedAt
+          .add(PlaceDetailsCache.ttlFor(entry.place))
+          .difference(now);
     } else {
       final fetched = entry.storedAt.toLocal();
       final today = now.toLocal();
@@ -577,7 +579,7 @@ class MapNotifier extends Notifier<MapState> {
 
   // 상세 결과로 선택한 장소와, 같은 id의 검색 결과 항목을 함께 갱신한다.
   //
-  // 상세 조회는 평점·영업 여부만 쓴다. 이름·주소·분류·좌표는 검색 결과 값을 그대로
+  // 상세 조회는 평점·영업 여부·영업시간만 쓴다. 이름·주소·분류·좌표는 검색 결과 값을 그대로
   // 둔다(상세 응답은 언어 설정이 달라 이름·주소가 영어로 올 수 있다).
   void _applyPlaceDetails(PlaceModel detailPlace) {
     PlaceModel replace(PlaceModel place) =>
@@ -592,7 +594,7 @@ class MapNotifier extends Notifier<MapState> {
     _searchResults = _searchResults.map(replace).toList();
   }
 
-  /// [place]에 상세 결과의 평점·영업 여부만 덮는다. 상세 값이 null이면 null로 바꾼다
+  /// [place]에 상세 결과의 평점·영업 정보만 덮는다. 상세 값이 null이면 null로 바꾼다
   /// ("정보 없음"으로 표시).
   static PlaceModel _withDetails(PlaceModel place, PlaceModel details) {
     return PlaceModel(
@@ -604,6 +606,7 @@ class MapNotifier extends Notifier<MapState> {
       rating: details.rating,
       category: place.category,
       openNow: details.openNow,
+      openingHours: details.openingHours,
     );
   }
 

@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -34,6 +35,8 @@ import com.tripbler.backend.common.exception.GlobalExceptionHandler;
 import com.tripbler.backend.common.exception.PlacesProviderException;
 import com.tripbler.backend.common.security.CustomAccessDeniedHandler;
 import com.tripbler.backend.common.security.CustomAuthenticationEntryPoint;
+import com.tripbler.backend.place.dto.OpeningHoursResponse;
+import com.tripbler.backend.place.dto.OpeningHoursResponse.LocalTimePoint;
 import com.tripbler.backend.place.dto.PlaceResponse;
 import com.tripbler.backend.place.service.PlaceService;
 
@@ -108,10 +111,42 @@ class PlaceControllerTest {
     }
 
     @Test
+    void 상세는_영업시간을_계약_형식으로_내려보낸다() throws Exception {
+        when(placeService.getPlaceDetails("user", "place-1")).thenReturn(
+            new PlaceResponse(
+                "place-1", "식당", 35.68, 139.76, "도쿄", 4.2, "restaurant", false,
+                new OpeningHoursResponse(
+                    OpeningHoursResponse.Status.ON_BREAK,
+                    "Asia/Tokyo",
+                    null,
+                    new LocalTimePoint("2026-12-16", "17:00", 0),
+                    new LocalTimePoint("2026-12-17", "02:00", 1),
+                    3600L
+                )
+            )
+        );
+
+        mockMvc.perform(get("/api/v1/places/place-1").with(jwt()))
+            .andExpect(status().isOk())
+            .andExpect(content().json(
+                """
+                {"id":"place-1","name":"식당","latitude":35.68,"longitude":139.76,
+                 "address":"도쿄","rating":4.2,"category":"restaurant","openNow":false,
+                 "openingHours":{"status":"on_break","timeZoneId":"Asia/Tokyo",
+                  "nextCloseAt":null,
+                  "nextOpenAt":{"date":"2026-12-16","time":"17:00","dayOffset":0},
+                  "lastCloseAt":{"date":"2026-12-17","time":"02:00","dayOffset":1},
+                  "validForSeconds":3600}}
+                """,
+                JsonCompareMode.STRICT
+            ));
+    }
+
+    @Test
     void 검색은_공백을_제거한_검색어와_좌표로_서비스를_호출한다() throws Exception {
         PlaceResponse place = new PlaceResponse(
             "place-1", "경복궁", 37.5796, 126.977,
-            "서울특별시 종로구 사직로 161", null, "tourist_attraction", null
+            "서울특별시 종로구 사직로 161", null, "tourist_attraction", null, null
         );
 
         when(
@@ -132,7 +167,9 @@ class PlaceControllerTest {
             .andExpect(jsonPath("$[0]", hasKey("rating")))
             .andExpect(jsonPath("$[0]", hasKey("openNow")))
             .andExpect(jsonPath("$[0].rating").value(nullValue()))
-            .andExpect(jsonPath("$[0].openNow").value(nullValue()));
+            .andExpect(jsonPath("$[0].openNow").value(nullValue()))
+            .andExpect(jsonPath("$[0]", hasKey("openingHours")))
+            .andExpect(jsonPath("$[0].openingHours").value(nullValue()));
 
         verify(placeService).searchText("user", "경복궁", 37.5665, 126.978);
     }
@@ -158,7 +195,7 @@ class PlaceControllerTest {
     void 검색_결과의_위치가_없으면_좌표를_null로_내려보낸다() throws Exception {
         PlaceResponse place = new PlaceResponse(
             "place-1", "경복궁", null, null,
-            "서울특별시 종로구 사직로 161", null, "tourist_attraction", null
+            "서울특별시 종로구 사직로 161", null, "tourist_attraction", null, null
         );
 
         when(

@@ -13,7 +13,7 @@ class CachedPlaceDetails {
 /// 장소별 상세 결과(평점·영업 여부)를 기억해 둔다.
 ///
 /// 순서는 마지막으로 저장하거나 쓴 순서다. [maxEntries]를 넘으면 가장 오래 안 쓴
-/// 것부터 지운다. 만료([ttl])는 저장 시각으로만 판단한다.
+/// 것부터 지운다. 만료([ttlFor])는 저장 시각으로만 판단한다.
 class PlaceDetailsCache {
   /// [now]는 만료 판단·저장 시각에 쓰는 시계다. 쓸 때마다 다시 부른다.
   PlaceDetailsCache(this._now);
@@ -21,8 +21,15 @@ class PlaceDetailsCache {
   /// 상세 결과를 기억해 두는 최대 장소 수. 넘으면 가장 오래 안 쓴 것부터 지운다.
   static const int maxEntries = 50;
 
-  /// 상세 결과(영업 여부 등)를 재사용하는 시간. 지나면 다시 조회한다.
+  /// 상세 결과(영업 여부 등)를 재사용하는 최대 시간. 지나면 다시 조회한다.
   static const Duration ttl = Duration(minutes: 30);
+
+  /// [place]의 상세 결과를 재사용하는 시간. [ttl]과 서버가 알려 준 영업시간의 유효
+  /// 시간 중 짧은 쪽이다. 그사이 영업이 끝났는데 "영업 중"으로 보이지 않게 한다.
+  static Duration ttlFor(PlaceModel place) {
+    final validFor = place.openingHours?.validFor;
+    return validFor != null && validFor < ttl ? validFor : ttl;
+  }
 
   final DateTime Function() _now;
 
@@ -49,9 +56,9 @@ class PlaceDetailsCache {
     return entry.place;
   }
 
-  /// 저장한 지 [ttl] 이상 지났는지.
+  /// 저장한 지 [ttlFor] 이상 지났는지.
   bool isExpired(CachedPlaceDetails entry) {
-    return _now().difference(entry.storedAt) >= ttl;
+    return _now().difference(entry.storedAt) >= ttlFor(entry.place);
   }
 
   /// [place]를 지금 시각으로 저장하고 맨 뒤로 옮긴다. 상한을 넘으면 앞에서부터 지운다.

@@ -9,6 +9,8 @@ public record PlaceResponse(
     String address,
     Double rating,
     String category,
-    Boolean openNow
+    Boolean openNow,
+    // 상세 조회에만 있다. 검색·주변 응답에서는 null이다.
+    OpeningHoursResponse openingHours
 ) {
 }

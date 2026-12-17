@@ -31,9 +31,7 @@ Google은 요청한 필드 중 가장 높은 등급으로 과금한다. `rating`
 | --- | --- | --- |
 | 검색 | `places.id,places.displayName,places.location,places.formattedAddress,places.primaryType` | Pro |
 | 주변(차단 중) | 위 필드 + `places.rating,places.currentOpeningHours.openNow` | Enterprise |
-| 상세 | `id,displayName,location,formattedAddress,rating,primaryType,currentOpeningHours.openNow` | Enterprise |
-
-상세는 영업시간 필드 네 개를 더할 예정이며(구현 전, [영업시간](opening-hours.md)) 등급은 Enterprise 그대로다.
+| 상세 | `id,displayName,location,formattedAddress,rating,primaryType,currentOpeningHours.openNow`와 [영업시간](opening-hours.md) 필드 네 개 | Enterprise |
 
 검색은 평점과 영업 여부를 요청하지 않는다. 필요하면 선택한 장소만 상세 API로 조회한다.
 

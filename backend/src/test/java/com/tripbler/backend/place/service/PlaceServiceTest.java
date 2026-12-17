@@ -44,7 +44,7 @@ class PlaceServiceTest {
     }
 
     private static PlaceResponse place() {
-        return new PlaceResponse("p1", "경복궁", 37.5, 126.9, "서울", null, "tourist_attraction", null);
+        return new PlaceResponse("p1", "경복궁", 37.5, 126.9, "서울", null, "tourist_attraction", null, null);
     }
 
     @Test

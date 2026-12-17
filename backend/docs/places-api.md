@@ -17,7 +17,7 @@ Google Places API (New)를 서버에서 호출해 장소 정보를 돌려준다.
 | 문서 | 담당 범위 |
 | --- | --- |
 | [엔드포인트 계약](places-api/endpoints.md) | 공통 응답(`PlaceResponse`), 검색·주변·상세 요청과 응답, 앱 연동 |
-| [영업시간](places-api/opening-hours.md) | `openingHours` 형식, 계산 규칙, 정보 부족 처리, 카드 문구(구현 전) |
+| [영업시간](places-api/opening-hours.md) | `openingHours` 형식, 계산 규칙, 정보 부족 처리, 카드 문구 |
 | [호출 제한](places-api/rate-limits.md) | 사용자별·서버 전체 한도, 남용 위험, 배포 전 조건 |
 | [Google 호출](places-api/google.md) | Google 검색 요청, 필드 마스크와 비용 등급, 타임아웃 |
 | [입력 검증과 오류](places-api/errors.md) | 입력 검증 규칙, 상태 코드와 오류 응답 |
@@ -32,5 +32,6 @@ Google Places API (New)를 서버에서 호출해 장소 정보를 돌려준다.
 
 Google 호출은 `MockRestServiceServer`와 로컬 HTTP 서버로 대체하므로 실제 API 키와 외부 네트워크 없이 검증한다.
 - `GooglePlacesClientTest`: Google 요청 본문·헤더(필드 마스크), 응답 변환, 오류별 예외, 타임아웃 연결
+- `OpeningHoursCalculatorTest`: 영업시간 계산 규칙, 정보 부족, 모순된 값, 시간대와 서머타임
 - `PlaceControllerTest`: 입력 검증, 상태 코드, 오류 응답
 - `PlaceControllerSecurityTest`: 실제 `SecurityConfig`로 검색 401과 나머지 공개 API 확인

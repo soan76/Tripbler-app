@@ -45,6 +45,6 @@
 - 컨트롤러 테스트: 401(세 엔드포인트 모두), 400, 404(만료와 다른 사용자가 같은 응답), 413, 429와 `Retry-After`, 503.
 - 서비스 테스트(가짜 LLM): [3절의 상태별 응답 모양, 4절의 대기 작업](assistant-api/messages.md), [8절의 재전송·취소·대체](assistant-api/lifecycle.md). 같은 `requestId` 두 번에도 도구 호출은 한 번이다.
 - 대화·응답 보관소에 개수 상한을 두고, 가득 찼을 때의 동작을 테스트한다.
-- 영업시간: 장소 상세 API의 `openingHours`를 먼저 구현한다([places-api.md](places-api/opening-hours.md) "구현할 때 확인할 것"). 집사 쪽은 `place.hours`의 상태별 문구, 정보 부족 안내, 상세 조회 1회를 테스트한다.
+- 영업시간: 장소 상세 API의 `openingHours`는 구현돼 있다([영업시간](places-api/opening-hours.md)). 집사 쪽은 `place.hours`의 상태별 문구, 정보 부족 안내, 상세 조회 1회를 테스트한다.
 - 앱: `ApiConfig`에 경로를 추가하고, 모르는 `status`·`type`·`templateId` 처리와 만료·탭 이동을 테스트한다.
 - `SecurityConfig`를 바꾸므로 `code-inspector`와 함께 `security-reviewer`로 점검한다.

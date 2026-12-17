@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:tripbler/core/network/api_exception.dart';
+import 'package:tripbler/models/map/place_opening_hours.dart';
 import 'package:tripbler/models/place_model.dart';
 import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
@@ -21,6 +22,7 @@ PlaceModel _place(
   double? longitude = 126.9,
   double? rating,
   bool? openNow,
+  PlaceOpeningHours? openingHours,
 }) {
   return PlaceModel(
     id: id,
@@ -31,6 +33,7 @@ PlaceModel _place(
     rating: rating,
     category: 'tourist_attraction',
     openNow: openNow,
+    openingHours: openingHours,
   );
 }
 
@@ -1844,6 +1847,43 @@ void main() {
       expect(provider.selectedPlace?.openNow, isTrue);
 
       // 오래된 정보가 남아 자정 타이머가 걸려 있으므로 카드를 닫아 정리한다.
+      provider.clearSelectedPlace();
+    });
+
+    testWidgets('영업 상태가 30분보다 먼저 바뀌면 그때 오래된 정보로 알리고 자동으로 다시 조회하지 않는다', (
+      tester,
+    ) async {
+      clock = DateTime(2026, 11, 11, 14, 5);
+      await searchAndSucceed('경복궁', [_place('a')]);
+      provider.selectSearchResult(provider.searchResults.single);
+      await loadDetailsNow(
+        _place(
+          'a',
+          openNow: true,
+          openingHours: const PlaceOpeningHours(
+            status: OpeningStatus.open,
+            validFor: Duration(minutes: 10),
+          ),
+        ),
+      );
+      expect(
+        provider.searchResults.single.openingHours?.status,
+        OpeningStatus.open,
+      );
+
+      var notified = 0;
+      provider.addListener(() => notified++);
+
+      await advance(tester, const Duration(minutes: 9, seconds: 59));
+      expect(notified, 0);
+      expect(provider.selectedPlaceDetailsStale, isFalse);
+
+      await advance(tester, const Duration(seconds: 1));
+      expect(notified, 1);
+      expect(provider.selectedPlaceDetailsStale, isTrue);
+      expect(provider.selectedPlace?.openingHours?.status, OpeningStatus.open);
+      expect(service.detailCalls, ['a']);
+
       provider.clearSelectedPlace();
     });
 

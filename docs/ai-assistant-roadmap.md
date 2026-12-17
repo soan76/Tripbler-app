@@ -66,7 +66,7 @@ Tripbler AI는 **실행형 AI가 중심이고 기억형 AI가 보조**한다. 1~
 
 | 도구 | 기존 기능 | 단계 |
 |---|---|---|
-| 장소 검색·주변 장소·상세(영업시간 포함) | `place` (`/api/v1/places/search`, `/{placeId}`). 상세에 영업시간을 추가해야 한다(구현 전, [places-api.md](../backend/docs/places-api/opening-hours.md) "영업시간" 절). 주변 장소도 좌표를 넣은 텍스트 검색(`PlaceService.searchText`)으로 처리한다. `/nearby`는 외부 접근이 막혀 있고 사용자별 호출 제한이 없어 막힌 채로 두고 쓰지 않는다([3-5](ai-assistant/03-tool-execution.md)). | 1 |
+| 장소 검색·주변 장소·상세(영업시간 포함) | `place` (`/api/v1/places/search`, `/{placeId}`). 상세의 영업시간은 구현돼 있다([places-api.md](../backend/docs/places-api/opening-hours.md) "영업시간" 절). 주변 장소도 좌표를 넣은 텍스트 검색(`PlaceService.searchText`)으로 처리한다. `/nearby`는 외부 접근이 막혀 있고 사용자별 호출 제한이 없어 막힌 채로 두고 쓰지 않는다([3-5](ai-assistant/03-tool-execution.md)). | 1 |
 | 환율 조회(금액 계산은 앱, [3-5](ai-assistant/03-tool-execution.md)) | `exchange` (`/api/v1/exchange/rates`), 필요하면 `crypto` | 1 |
 | 텍스트 번역 | `translation` | 1 |
 | 면세 규칙 조회 | `dutyfree` (`/api/v1/duty-free/rules`) | 3 |
