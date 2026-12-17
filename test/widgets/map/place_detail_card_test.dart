@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripbler/models/map/place_opening_hours.dart';
 import 'package:tripbler/models/place_model.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/widgets/map/place_detail_card.dart';
@@ -7,6 +8,7 @@ import 'package:tripbler/widgets/map/place_detail_card.dart';
 PlaceModel _place({
   double? rating,
   bool? openNow,
+  PlaceOpeningHours? openingHours,
   String category = 'museum',
   String name = '국립중앙박물관',
 }) {
@@ -19,6 +21,7 @@ PlaceModel _place({
     rating: rating,
     category: category,
     openNow: openNow,
+    openingHours: openingHours,
   );
 }
 
@@ -203,6 +206,119 @@ void main() {
       await pumpCard(tester, place: _place(), loaded: true);
       expect(find.text(PlaceDetailCard.noRatingLabel), findsOneWidget);
       expect(find.text(PlaceDetailCard.noOpenNowLabel), findsOneWidget);
+    });
+  });
+
+  group('영업시간', () {
+    const lunchOpen = PlaceOpeningHours(
+      status: OpeningStatus.open,
+      nextCloseAt: PlaceLocalTime(
+        month: 12,
+        day: 16,
+        time: '15:00',
+        dayOffset: 0,
+      ),
+      nextOpenAt: PlaceLocalTime(
+        month: 12,
+        day: 16,
+        time: '17:00',
+        dayOffset: 0,
+      ),
+      lastCloseAt: PlaceLocalTime(
+        month: 12,
+        day: 17,
+        time: '02:00',
+        dayOffset: 1,
+      ),
+    );
+
+    testWidgets('영업 여부 대신 종료 시각과 브레이크 타임을 보인다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(openNow: true, openingHours: lunchOpen),
+        loaded: true,
+      );
+
+      expect(find.text('영업 중 · 15:00까지'), findsOneWidget);
+      expect(find.text('브레이크 타임 뒤 17:00에 다시 열고 내일 02:00까지'), findsOneWidget);
+      expect(find.text('영업 중'), findsNothing);
+    });
+
+    testWidgets('조회 전에는 표시하지 않는다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(openNow: true, openingHours: lunchOpen),
+      );
+
+      expect(find.textContaining('15:00'), findsNothing);
+    });
+
+    testWidgets('영업시간을 모르면 확인 불가로 보인다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(
+          openingHours: const PlaceOpeningHours(status: OpeningStatus.unknown),
+        ),
+        loaded: true,
+      );
+
+      expect(find.text('영업시간 확인 불가'), findsOneWidget);
+      expect(find.text(PlaceDetailCard.noOpenNowLabel), findsNothing);
+    });
+
+    testWidgets('브레이크 타임과 확인 불가는 아이콘 모양으로도 구분한다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(
+          openingHours: const PlaceOpeningHours(status: OpeningStatus.onBreak),
+        ),
+        loaded: true,
+      );
+      expect(find.byIcon(Icons.schedule_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.help_outline), findsNothing);
+
+      // 영업시간을 보내지 않는 예전 서버의 "영업 정보 없음"도 같은 모양을 쓴다.
+      for (final hours in [
+        const PlaceOpeningHours(status: OpeningStatus.unknown),
+        null,
+      ]) {
+        await pumpCard(
+          tester,
+          place: _place(openingHours: hours),
+          loaded: true,
+        );
+        expect(find.byIcon(Icons.help_outline), findsOneWidget);
+        expect(find.byIcon(Icons.schedule_outlined), findsNothing);
+      }
+    });
+
+    testWidgets('오래된 값도 그대로 두고 받은 시각을 함께 보인다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(openNow: true, openingHours: lunchOpen),
+        loaded: true,
+        stale: true,
+        fetchedAt: DateTime(2026, 11, 11, 14, 5),
+      );
+
+      expect(find.text('영업 중 · 15:00까지'), findsOneWidget);
+      expect(find.text('오래된 정보 · 14:05 기준'), findsOneWidget);
+      expect(find.text(PlaceDetailCard.refreshLabel), findsOneWidget);
+    });
+
+    testWidgets('폭 320·큰 글자에서도 넘치지 않고 전부 보인다', (tester) async {
+      await pumpCard(
+        tester,
+        place: _place(rating: 4.6, openNow: true, openingHours: lunchOpen),
+        loaded: true,
+        stale: true,
+        fetchedAt: DateTime(2026, 11, 11, 14, 5),
+        width: 320,
+        textScale: 2,
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('브레이크 타임 뒤'), findsOneWidget);
     });
   });
 

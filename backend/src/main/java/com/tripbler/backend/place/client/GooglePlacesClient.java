@@ -21,6 +21,7 @@ import com.tripbler.backend.common.exception.PlacesProviderException;
 import com.tripbler.backend.place.dto.GoogleNearbySearchRequest;
 import com.tripbler.backend.place.dto.GoogleNearbySearchResponse;
 import com.tripbler.backend.place.dto.GoogleTextSearchRequest;
+import com.tripbler.backend.place.dto.OpeningHoursResponse;
 import com.tripbler.backend.place.dto.PlaceResponse;
 
 import tools.jackson.core.JacksonException;
@@ -51,6 +52,18 @@ public class GooglePlacesClient implements PlaceClient {
         + "places.location,"
         + "places.formattedAddress,"
         + "places.primaryType";
+
+    // 상세 전용 필드 마스크. rating, currentOpeningHours 때문에 Enterprise SKU이며
+    // 영업시간 필드와 timeZone을 더해도 등급과 호출 수는 그대로다.
+    static final String DETAILS_FIELD_MASK =
+        "id,displayName,location,"
+        + "formattedAddress,rating,"
+        + "primaryType,"
+        + "currentOpeningHours.openNow,"
+        + "currentOpeningHours.nextCloseTime,"
+        + "currentOpeningHours.nextOpenTime,"
+        + "currentOpeningHours.periods,"
+        + "timeZone.id";
 
     // 검색 결과를 우선할 주변 반경(m). 결과를 이 범위로 제한하지는 않는다.
     static final double SEARCH_LOCATION_BIAS_RADIUS_METERS = 5000;
@@ -91,18 +104,21 @@ public class GooglePlacesClient implements PlaceClient {
 
     private final RestClient restClient;
     private final String apiKey;
+    private final OpeningHoursCalculator openingHoursCalculator;
 
     @Autowired
     public GooglePlacesClient(
         RestClient.Builder restClientBuilder,
-        @Value("${google.places.api-key}") String apiKey
+        @Value("${google.places.api-key}") String apiKey,
+        OpeningHoursCalculator openingHoursCalculator
     ) {
         this(
             restClientBuilder,
             GOOGLE_PLACES_BASE_URL,
             apiKey,
             CONNECT_TIMEOUT,
-            READ_TIMEOUT
+            READ_TIMEOUT,
+            openingHoursCalculator
         );
     }
 
@@ -113,7 +129,8 @@ public class GooglePlacesClient implements PlaceClient {
         String baseUrl,
         String apiKey,
         Duration connectTimeout,
-        Duration readTimeout
+        Duration readTimeout,
+        OpeningHoursCalculator openingHoursCalculator
     ) {
         SimpleClientHttpRequestFactory requestFactory =
             new SimpleClientHttpRequestFactory();
@@ -127,15 +144,18 @@ public class GooglePlacesClient implements PlaceClient {
             .build();
 
         this.apiKey = apiKey;
+        this.openingHoursCalculator = openingHoursCalculator;
     }
 
     // 테스트에서 MockRestServiceServer에 연결된 RestClient를 주입한다.
     GooglePlacesClient(
         RestClient restClient,
-        String apiKey
+        String apiKey,
+        OpeningHoursCalculator openingHoursCalculator
     ) {
         this.restClient = restClient;
         this.apiKey = apiKey;
+        this.openingHoursCalculator = openingHoursCalculator;
     }
 
     @Override
@@ -198,10 +218,7 @@ public class GooglePlacesClient implements PlaceClient {
                     )
                     .header(
                         "X-Goog-FieldMask",
-                        "id,displayName,location,"
-                            + "formattedAddress,rating,"
-                            + "primaryType,"
-                            + "currentOpeningHours.openNow"
+                        DETAILS_FIELD_MASK
                     )
                     .retrieve()
                     .body(
@@ -217,7 +234,15 @@ public class GooglePlacesClient implements PlaceClient {
                 );
             }
 
-            return toPlaceResponse(place);
+            return toPlaceResponse(
+                place,
+                openingHoursCalculator.calculate(
+                    place.currentOpeningHours(),
+                    place.timeZone() != null
+                        ? place.timeZone().id()
+                        : null
+                )
+            );
 
         } catch (RestClientException exception) {
             throw toPlaceDetailsException(exception);
@@ -300,7 +325,7 @@ public class GooglePlacesClient implements PlaceClient {
         return response
             .places()
             .stream()
-            .map(this::toPlaceResponse)
+            .map(place -> toPlaceResponse(place, null))
             .toList();
     }
 
@@ -419,7 +444,8 @@ public class GooglePlacesClient implements PlaceClient {
     }
 
     private PlaceResponse toPlaceResponse(
-        GoogleNearbySearchResponse.GooglePlace place
+        GoogleNearbySearchResponse.GooglePlace place,
+        OpeningHoursResponse openingHours
     ) {
         String name =
             place.displayName() != null
@@ -455,7 +481,8 @@ public class GooglePlacesClient implements PlaceClient {
             address,
             place.rating(),
             place.primaryType(),
-            openNow
+            openNow,
+            openingHours
         );
     }
 }

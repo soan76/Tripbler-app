@@ -1,18 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripbler/models/map/place_opening_hours.dart';
 import 'package:tripbler/models/place_model.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/map/place_details_cache.dart';
 
-PlaceModel _place(String id, {double? rating}) => PlaceModel(
-  id: id,
-  name: id,
-  latitude: 37.5,
-  longitude: 127.0,
-  address: '',
-  rating: rating,
-  category: '',
-  openNow: null,
-);
+PlaceModel _place(String id, {double? rating, Duration? validFor}) =>
+    PlaceModel(
+      id: id,
+      name: id,
+      latitude: 37.5,
+      longitude: 127.0,
+      address: '',
+      rating: rating,
+      category: '',
+      openNow: null,
+      openingHours: validFor == null
+          ? null
+          : PlaceOpeningHours(status: OpeningStatus.open, validFor: validFor),
+    );
 
 void main() {
   late DateTime clock;
@@ -43,6 +48,24 @@ void main() {
     expect(cache.isExpired(cache['a']!), isTrue);
     // 만료돼도 항목은 남아 있다.
     expect(cache['a']!.place, same(place));
+  });
+
+  test('영업시간의 유효 시간이 30분보다 짧으면 그때 만료된다', () {
+    cache.store(_place('a', validFor: const Duration(minutes: 10)));
+
+    clock = clock.add(const Duration(minutes: 9, seconds: 59));
+    expect(cache.fresh('a'), isNotNull);
+
+    clock = clock.add(const Duration(seconds: 1));
+    expect(cache.fresh('a'), isNull);
+    expect(cache['a'], isNotNull);
+  });
+
+  test('영업시간의 유효 시간이 30분보다 길어도 30분에 만료된다', () {
+    cache.store(_place('a', validFor: const Duration(hours: 5)));
+
+    clock = clock.add(PlaceDetailsCache.ttl);
+    expect(cache.fresh('a'), isNull);
   });
 
   test('시계를 호출할 때마다 다시 읽는다', () {

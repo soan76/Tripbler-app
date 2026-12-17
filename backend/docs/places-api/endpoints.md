@@ -13,7 +13,8 @@
   "address": "서울특별시 종로구 사직로 161",
   "rating": 4.6,
   "category": "tourist_attraction",
-  "openNow": true
+  "openNow": true,
+  "openingHours": null
 }
 ```
 
@@ -21,7 +22,7 @@
 - `name`이 없으면 `"이름 없는 장소"`, `address`가 없으면 `"주소 정보 없음"`이다.
 - Google 응답에 위치가 없거나, 빈 `location {}`이거나, 위도·경도 중 하나만 있으면 `latitude`, `longitude`는 필드를 빼지 않고 둘 다 `null`로 내려간다. 앱은 이 장소를 목록에는 표시하고 지도 마커와 카메라 범위 계산에서는 뺀다.
 - `category`는 Google `primaryType` 값이다.
-- 상세 응답에 영업시간(`openingHours`)을 추가하기로 확정했다(구현 전). [영업시간](opening-hours.md).
+- `openingHours`는 상세 API에만 있고 검색·주변에서는 항상 `null`이다. 형식과 규칙은 [영업시간](opening-hours.md)에 있다.
 
 ## 장소 검색
 
@@ -61,7 +62,7 @@
 `GET /api/v1/places/{placeId}`
 
 - 로그인 필요. 사용자별 호출 제한이 있다([호출 제한](rate-limits.md)).
-- Google Place Details를 `languageCode=ko`로 호출한다. 평점과 영업 여부를 포함한다(Enterprise 등급). 검색·주변·상세 모두 한국어로 받아 이름·주소 언어가 섞이지 않는다.
+- Google Place Details를 `languageCode=ko`로 호출한다. 평점, 영업 여부, 영업시간을 포함한다(Enterprise 등급). 검색·주변·상세 모두 한국어로 받아 이름·주소 언어가 섞이지 않는다.
 - 응답: `200 PlaceResponse`.
 
 ## 앱 연동 시 확인할 것
@@ -69,4 +70,4 @@
 - 검색과 상세 요청에는 `Authorization: Bearer <액세스 토큰>`을 붙인다. 없거나 만료되면 401이다(앱은 재발급 후 다시 시도).
 - 429를 받으면 서버 `message`를 보여 주고 로그인 상태는 유지한다.
 - 좌표는 둘 다 보내거나 둘 다 생략한다.
-- 검색 결과의 `rating`, `openNow`는 `null`이다. 필요하면 장소를 고른 뒤 상세 API로 다시 조회한다.
+- 검색 결과의 `rating`, `openNow`, `openingHours`는 `null`이다. 필요하면 장소를 고른 뒤 상세 API로 다시 조회한다.

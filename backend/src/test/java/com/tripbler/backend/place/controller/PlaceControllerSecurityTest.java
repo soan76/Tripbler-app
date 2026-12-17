@@ -186,7 +186,7 @@ class PlaceControllerSecurityTest {
         ).thenReturn(
             new PlaceResponse(
                 "place-1", "경복궁", 37.5796, 126.977,
-                "서울특별시 종로구 사직로 161", 4.6, "tourist_attraction", true
+                "서울특별시 종로구 사직로 161", 4.6, "tourist_attraction", true, null
             )
         );
 

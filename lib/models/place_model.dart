@@ -1,3 +1,5 @@
+import 'map/place_opening_hours.dart';
+
 class PlaceModel {
   final String id;
   final String name;
@@ -8,6 +10,9 @@ class PlaceModel {
   final String category;
   final bool? openNow;
 
+  /// 상세 조회에만 있다. 검색 결과와 예전 서버 응답에서는 null이다.
+  final PlaceOpeningHours? openingHours;
+
   const PlaceModel({
     required this.id,
     required this.name,
@@ -17,6 +22,7 @@ class PlaceModel {
     required this.rating,
     required this.category,
     required this.openNow,
+    this.openingHours,
   });
 
   /// 좌표가 있는지 여부.
@@ -45,6 +51,7 @@ class PlaceModel {
       rating: _parseRating(json['rating']),
       category: json['category']?.toString() ?? 'place',
       openNow: json['openNow'] is bool ? json['openNow'] as bool : null,
+      openingHours: PlaceOpeningHours.tryParse(json['openingHours']),
     );
   }
 

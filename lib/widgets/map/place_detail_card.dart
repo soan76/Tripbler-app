@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../models/map/place_opening_hours.dart';
 import '../../models/place_model.dart';
 import '../../providers/map/map_provider.dart';
+import '../../utils/map/opening_hours_labels.dart';
 import '../../utils/map/place_category_labels.dart';
 
 /// 검색 결과나 지도의 장소 아이콘을 골랐을 때 지도 아래에 열리는 장소 카드.
@@ -9,7 +11,7 @@ import '../../utils/map/place_category_labels.dart';
 /// 기기 위치에서의 거리([distanceLabel])는 조회 없이 분류 옆에 바로 보여준다("카페 · 350m").
 /// 평점·영업 여부는 "평점·영업 정보" 버튼을 눌러 조회를 마친 뒤에만 보여준다.
 /// 조회 전에는 값이 없어도 "정보 없음"으로 단정하지 않는다.
-/// 받은 지 30분이 지난 값은 지우지 않고 받은 시각과 함께 "오래된 정보"로 보여주며,
+/// 받은 지 30분이 지났거나 영업 상태가 바뀔 시각이 지난 값은 지우지 않고 받은 시각과 함께 "오래된 정보"로 보여주며,
 /// 새로 고침하는 동안과 새로 고침이 실패했을 때도 그대로 둔다.
 /// 부모가 높이를 제한하면 카드 안을 스크롤해 모든 버튼에 닿을 수 있다.
 ///
@@ -65,7 +67,7 @@ class PlaceDetailCard extends StatelessWidget {
   /// true면 평점·영업 여부를 표시한다.
   final bool detailsLoaded;
 
-  /// 받아 둔 결과가 30분이 지나 오래됐는지. true면 받은 시각과 새로 고침 버튼을 보인다.
+  /// 받아 둔 결과의 유효 시간이 지나 오래됐는지. true면 받은 시각과 새로 고침 버튼을 보인다.
   final bool detailsStale;
 
   /// 결과를 받은 시각(기기 현지 시간).
@@ -226,10 +228,10 @@ class PlaceDetailCard extends StatelessWidget {
     );
   }
 
-  /// 조회한 평점과 영업 여부. 칩 대신 아이콘과 글자로 본문과 같은 결에 둔다.
+  /// 조회한 평점과 영업시간. 칩 대신 아이콘과 글자로 본문과 같은 결에 둔다.
   Widget _buildDetails(BuildContext context) {
     final rating = place.rating;
-    final openNow = place.openNow;
+    final hours = place.openingHours;
 
     return Wrap(
       spacing: 16,
@@ -241,19 +243,39 @@ class PlaceDetailCard extends StatelessWidget {
               ? '평점 ${rating.toStringAsFixed(1)}'
               : noRatingLabel,
         ),
-        _DetailItem(
-          icon: switch (openNow) {
-            true => Icons.check_circle_outline,
-            false => Icons.highlight_off_outlined,
-            null => Icons.schedule_outlined,
-          },
-          label: switch (openNow) {
-            true => '영업 중',
-            false => '영업 종료',
-            null => noOpenNowLabel,
-          },
-        ),
+        if (hours != null) _buildOpeningHours(hours) else _buildOpenNow(),
       ],
+    );
+  }
+
+  Widget _buildOpeningHours(PlaceOpeningHours hours) {
+    return _DetailItem(
+      icon: switch (hours.status) {
+        OpeningStatus.open ||
+        OpeningStatus.open24Hours => Icons.check_circle_outline,
+        OpeningStatus.closed => Icons.highlight_off_outlined,
+        OpeningStatus.onBreak => Icons.schedule_outlined,
+        // 시계는 다시 여는 시각이 있는 브레이크 타임에만 써서 모르는 상태와 구분한다.
+        OpeningStatus.unknown => Icons.help_outline,
+      },
+      label: OpeningHoursLabels.summary(hours),
+      detail: OpeningHoursLabels.detail(hours),
+    );
+  }
+
+  /// 영업시간을 보내지 않는 예전 서버의 응답. 영업 여부만 표시한다.
+  Widget _buildOpenNow() {
+    return _DetailItem(
+      icon: switch (place.openNow) {
+        true => Icons.check_circle_outline,
+        false => Icons.highlight_off_outlined,
+        null => Icons.help_outline,
+      },
+      label: switch (place.openNow) {
+        true => '영업 중',
+        false => '영업 종료',
+        null => noOpenNowLabel,
+      },
     );
   }
 
@@ -418,17 +440,23 @@ class PlaceDetailCard extends StatelessWidget {
 }
 
 class _DetailItem extends StatelessWidget {
-  const _DetailItem({required this.icon, required this.label});
+  const _DetailItem({required this.icon, required this.label, this.detail});
 
   final IconData icon;
   final String label;
 
+  /// [label] 아래에 덧붙이는 설명.
+  final String? detail;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final detail = this.detail;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           icon,
@@ -438,11 +466,26 @@ class _DetailItem extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Flexible(
-          child: Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                // 가운뎃점은 낭독기에서 어색하게 읽히므로 쉼표로 끊어 읽힌다.
+                semanticsLabel: label.replaceAll(' · ', ', '),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              if (detail != null)
+                Text(
+                  detail,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
           ),
         ),
       ],

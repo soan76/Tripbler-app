@@ -13,7 +13,9 @@ public record GoogleNearbySearchResponse(
         String formattedAddress,
         Double rating,
         String primaryType,
-        OpeningHours currentOpeningHours
+        OpeningHours currentOpeningHours,
+        // 상세 조회에서만 요청한다.
+        TimeZone timeZone
     ) {
     }
 
@@ -31,8 +33,40 @@ public record GoogleNearbySearchResponse(
     ) {
     }
 
+    // openNow 외의 값은 상세 조회에서만 요청한다.
+    // 시각은 RFC 3339 문자열 그대로 받는다. 형식이 틀려도 조회 전체를 실패시키지 않는다.
     public record OpeningHours(
-        Boolean openNow
+        Boolean openNow,
+        String nextCloseTime,
+        String nextOpenTime,
+        List<Period> periods
+    ) {
+
+        public record Period(
+            Point open,
+            Point close
+        ) {
+        }
+
+        // truncated: 조회 범위(7일)에서 잘린 자리라 실제 시작·종료 시각이 아니다.
+        public record Point(
+            Date date,
+            Integer hour,
+            Integer minute,
+            Boolean truncated
+        ) {
+        }
+
+        public record Date(
+            Integer year,
+            Integer month,
+            Integer day
+        ) {
+        }
+    }
+
+    public record TimeZone(
+        String id
     ) {
     }
 }

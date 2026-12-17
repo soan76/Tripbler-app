@@ -27,7 +27,7 @@
 - 결과 데이터 상태를 그대로 넘긴다: 환율은 `ExchangeRateResponse`의 `rateDate`·`fetchedAt`·`stale`·`source`, 시세는 `CryptoPriceResponse`의 `fetchedAt`·`stale`. 앱은 환율 화면과 같은 방식으로 기준 시각, 오래된 값, 대체 출처를 표시한다. 기준 시각을 응답 받은 시각으로 바꾸지 않는다. 외부 제공자의 일시적 장애(시간 초과, 연결 실패, 429·5xx, `common/cache/ProviderFailures`)일 때만 캐시 값이 `stale: true`로 오는 서버 규칙도 그대로다.
 
 ### 장소 영업시간
-2026-12-16 사용자 결정, 구현 전. 형식과 계산 규칙은 [places-api.md](../../../backend/docs/places-api/opening-hours.md) "영업시간" 절을 따른다.
+2026-12-16 사용자 결정. 장소 상세 API와 지도 상세 카드에는 구현했고, 집사 연결은 구현 전이다. 형식과 계산 규칙은 [places-api.md](../../../backend/docs/places-api/opening-hours.md) "영업시간" 절을 따른다.
 - 기존 Google Places 상세 조회에 `nextCloseTime`, `nextOpenTime`, `periods`, `timeZone.id`를 더해 받는다. 영업시간을 찾으려고 인터넷을 검색하거나 API를 더 부르지 않는다.
 - 종료·재개 시각, 브레이크 타임, 24시간 영업, 자정 이후 영업은 **백엔드가 장소 현지 시간으로 계산**한다. LLM과 앱은 시각을 계산하지 않는다.
 - 정보가 부족하면 추측하지 않고 모르는 부분만 확인할 수 없다고 안내한다.

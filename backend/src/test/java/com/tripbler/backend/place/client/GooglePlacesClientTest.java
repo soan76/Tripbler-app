@@ -21,7 +21,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -43,6 +46,9 @@ import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
 import com.tripbler.backend.common.exception.PlacesProviderException;
 import com.tripbler.backend.place.dto.GoogleNearbySearchResponse;
+import com.tripbler.backend.place.dto.OpeningHoursResponse;
+import com.tripbler.backend.place.dto.OpeningHoursResponse.LocalTimePoint;
+import com.tripbler.backend.place.dto.OpeningHoursResponse.Status;
 import com.tripbler.backend.place.dto.PlaceResponse;
 
 class GooglePlacesClientTest {
@@ -70,6 +76,10 @@ class GooglePlacesClientTest {
             "reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}
         """;
 
+    // 도쿄 현지 2026-12-16 13:30
+    private static final Clock CLOCK =
+        Clock.fixed(Instant.parse("2026-12-16T04:30:00Z"), ZoneOffset.UTC);
+
     private MockRestServiceServer mockServer;
     private GooglePlacesClient client;
 
@@ -92,7 +102,8 @@ class GooglePlacesClientTest {
         client =
             new GooglePlacesClient(
                 builder.build(),
-                "test-api-key"
+                "test-api-key",
+                new OpeningHoursCalculator(CLOCK)
             );
     }
 
@@ -153,6 +164,69 @@ class GooglePlacesClientTest {
             ));
 
         assertEquals("경복궁", client.getPlaceDetails("some-id").name());
+
+        mockServer.verify();
+    }
+
+    @Test
+    void 상세_조회는_한_번의_호출로_영업시간을_함께_받는다() {
+        // MockRestServiceServer는 예상하지 않은 두 번째 호출이 오면 실패한다.
+        mockServer.expect(requestTo(BASE_URL + "/v1/places/some-id?languageCode=ko"))
+            .andExpect(header(
+                "X-Goog-FieldMask",
+                "id,displayName,location,formattedAddress,rating,primaryType,"
+                    + "currentOpeningHours.openNow,currentOpeningHours.nextCloseTime,"
+                    + "currentOpeningHours.nextOpenTime,currentOpeningHours.periods,"
+                    + "timeZone.id"
+            ))
+            .andRespond(withSuccess(
+                """
+                {"id":"some-id","displayName":{"text":"식당"},
+                  "timeZone":{"id":"Asia/Tokyo"},
+                  "currentOpeningHours":{"openNow":true,
+                    "nextCloseTime":"2026-12-16T06:00:00Z",
+                    "periods":[
+                      {"open":{"day":3,"hour":11,"minute":0,
+                        "date":{"year":2026,"month":12,"day":16}},
+                       "close":{"day":3,"hour":15,"minute":0,
+                        "date":{"year":2026,"month":12,"day":16}}},
+                      {"open":{"day":3,"hour":17,"minute":0,
+                        "date":{"year":2026,"month":12,"day":16}},
+                       "close":{"day":4,"hour":2,"minute":0,
+                        "date":{"year":2026,"month":12,"day":17}}}]}}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+
+        PlaceResponse place = client.getPlaceDetails("some-id");
+
+        assertEquals(true, place.openNow());
+        assertEquals(
+            new OpeningHoursResponse(
+                Status.OPEN,
+                "Asia/Tokyo",
+                new LocalTimePoint("2026-12-16", "15:00", 0),
+                new LocalTimePoint("2026-12-16", "17:00", 0),
+                new LocalTimePoint("2026-12-17", "02:00", 1),
+                5400L
+            ),
+            place.openingHours()
+        );
+
+        mockServer.verify();
+    }
+
+    @Test
+    void 상세_응답에_영업시간이_없어도_조회는_성공하고_unknown이다() {
+        mockServer.expect(requestTo(BASE_URL + "/v1/places/some-id?languageCode=ko"))
+            .andRespond(withSuccess(
+                "{\"id\":\"some-id\"}", MediaType.APPLICATION_JSON
+            ));
+
+        PlaceResponse place = client.getPlaceDetails("some-id");
+
+        assertNull(place.openNow());
+        assertEquals(Status.UNKNOWN, place.openingHours().status());
 
         mockServer.verify();
     }
@@ -405,7 +479,8 @@ class GooglePlacesClientTest {
                 baseUrl,
                 "test-api-key",
                 Duration.ofMillis(300),
-                Duration.ofMillis(300)
+                Duration.ofMillis(300),
+                new OpeningHoursCalculator(CLOCK)
             );
 
         PlacesProviderException exception = assertThrows(
@@ -499,6 +574,7 @@ class GooglePlacesClientTest {
                     "서울특별시 종로구 사직로 161",
                     null,
                     "tourist_attraction",
+                    null,
                     null
                 )
             ),

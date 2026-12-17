@@ -108,15 +108,17 @@ class MapState {
   /// [selectedPlaceDetailsStale]로 구분한다.
   bool get selectedPlaceDetailsLoaded => selectedPlaceDetailsFetchedAt != null;
 
-  /// 선택한 장소의 상세 결과가 30분이 지나 오래된 정보인지. 읽는 순간의 [clock]으로
-  /// 판단한다.
+  /// 선택한 장소의 상세 결과가 유효 시간([PlaceDetailsCache.ttlFor])이 지나 오래된
+  /// 정보인지. 읽는 순간의 [clock]으로 판단한다.
   ///
   /// 오래돼도 값은 지우지 않는다. 새로 고침하는 동안과 새로 고침이 실패했을 때도
   /// 마지막 성공값과 [selectedPlaceDetailsFetchedAt]을 그대로 보여준다.
   bool get selectedPlaceDetailsStale {
     final fetchedAt = selectedPlaceDetailsFetchedAt;
+    final place = selectedPlace;
     return fetchedAt != null &&
-        clock().difference(fetchedAt) >= PlaceDetailsCache.ttl;
+        place != null &&
+        clock().difference(fetchedAt) >= PlaceDetailsCache.ttlFor(place);
   }
 
   MapState copyWith({
