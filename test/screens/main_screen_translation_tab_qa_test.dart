@@ -14,6 +14,7 @@ import 'package:tripbler/screens/main_screen.dart';
 import 'package:tripbler/screens/photo_translation_screen.dart';
 import 'package:tripbler/screens/translation_home_screen.dart';
 import 'package:tripbler/screens/translation_screen.dart';
+import 'package:tripbler/screens/voice_translation_screen.dart';
 import 'package:tripbler/widgets/bottom_tab_bar.dart';
 import 'package:tripbler/widgets/navigation/app_top_bar.dart';
 import 'package:tripbler/widgets/translation/photo/photo_capture_view.dart';
@@ -182,6 +183,29 @@ void main() {
     await tester.tap(find.byTooltip(PhotoCaptureView.backTooltip));
     await flush(tester);
     expect(find.byType(TranslationHomeScreen), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('음성 번역 화면에서 뒤로 버튼과 기기 뒤로 가기로 기본 화면에 돌아온다', (tester) async {
+    final container = await _pumpMain(tester, tab: 2, permission: 1);
+    for (final useButton in [true, false]) {
+      await tester.tap(find.byTooltip(TranslationHomeScreen.voiceTooltip));
+      await flush(tester);
+      expect(
+        container.read(translationTabViewProvider),
+        TranslationTabView.voice,
+      );
+      if (useButton) {
+        await tester.tap(find.byTooltip(VoiceTranslationScreen.backTooltip));
+      } else {
+        await tester.binding.handlePopRoute();
+      }
+      await flush(tester);
+      expect(
+        container.read(translationTabViewProvider),
+        TranslationTabView.home,
+      );
+    }
     await unmount(tester);
   });
 

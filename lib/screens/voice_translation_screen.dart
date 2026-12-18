@@ -23,9 +23,13 @@ class VoiceTranslationScreen extends ConsumerStatefulWidget {
     super.key,
     this.navigationCapture,
     this.active = true,
+    this.onBack,
   });
 
   final NavigationCaptureController? navigationCapture;
+
+  /// 번역 기본 화면으로 돌아간다. null이면 뒤로 버튼을 보이지 않는다.
+  final VoidCallback? onBack;
 
   /// 화면이 보이는지(번역 탭에서 음성 화면을 열었고 번역 탭이 선택됨). 꺼지면 듣던 발화를 버린다.
   final bool active;
@@ -33,6 +37,7 @@ class VoiceTranslationScreen extends ConsumerStatefulWidget {
   static const String emptyHint = '마이크를 누르고 말해 보세요.\n말이 끝나면 자동으로 번역해요.';
   static const String permissionMessage = '음성 번역을 하려면 마이크와 음성 인식 권한이 필요해요.';
   static const String openSettingsLabel = '설정 열기';
+  static const String backTooltip = '뒤로';
   static const String unavailableMessage = '이 기기에서는 음성 인식을 쓸 수 없어요.';
   static String localeUnavailableMessage(String language) =>
       '이 기기에서는 $language 음성 인식을 쓸 수 없어요. 위쪽에서 언어를 바꿔 주세요.';
@@ -199,24 +204,36 @@ class _VoiceTranslationScreenState
             const SizedBox(height: 8),
             NavigationCaptureControls(
               controller: widget.navigationCapture,
-              child: TranslationLanguageSwap(
-                oneWay: true,
-                sourceLabel: translationLanguageLabel(source),
-                targetLabel: translationLanguageLabel(target),
-                onPickSource: () => unawaited(
-                  pickTranslationLanguage(
-                    context,
-                    ref,
-                    source: true,
-                    allowAuto: false,
+              child: Row(
+                children: [
+                  if (widget.onBack case final onBack?)
+                    IconButton(
+                      tooltip: VoiceTranslationScreen.backTooltip,
+                      onPressed: onBack,
+                      icon: const Icon(Icons.arrow_back),
+                    ),
+                  Expanded(
+                    child: TranslationLanguageSwap(
+                      oneWay: true,
+                      sourceLabel: translationLanguageLabel(source),
+                      targetLabel: translationLanguageLabel(target),
+                      onPickSource: () => unawaited(
+                        pickTranslationLanguage(
+                          context,
+                          ref,
+                          source: true,
+                          allowAuto: false,
+                        ),
+                      ),
+                      onPickTarget: () => unawaited(
+                        pickTranslationLanguage(context, ref, source: false),
+                      ),
+                      onSwap: source == 'auto'
+                          ? null
+                          : () => swapTranslationLanguages(ref),
+                    ),
                   ),
-                ),
-                onPickTarget: () => unawaited(
-                  pickTranslationLanguage(context, ref, source: false),
-                ),
-                onSwap: source == 'auto'
-                    ? null
-                    : () => swapTranslationLanguages(ref),
+                ],
               ),
             ),
             const SizedBox(height: 12),
