@@ -15,6 +15,7 @@ import '../utils/map/place_markers.dart';
 import '../utils/map/point_of_interest_place.dart';
 import '../utils/map/search_query_normalizer.dart';
 import 'auth/login_screen.dart';
+import '../widgets/map/assistant_map_notice.dart';
 import '../widgets/map/map_camera.dart';
 import '../widgets/map/map_controls.dart';
 import '../widgets/map/map_overlay_layout.dart';
@@ -728,14 +729,28 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 // 실제 높이만큼 올라간다. 빈 영역의 터치는 지도로 간다.
                 Positioned.fill(
                   child: MapOverlayLayout(
-                    searchBar: PlaceSearchBar(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      availability: searchAvailability,
-                      isSearching: mapState.isSearching,
-                      onSubmitted: _submitSearch,
-                      onCleared: _clearSearch,
-                      onUnavailable: _onSearchUnavailable,
+                    // AI 집사가 띄운 결과면 그 안내를 검색창 바로 아래에 붙인다.
+                    searchBar: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PlaceSearchBar(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          availability: searchAvailability,
+                          isSearching: mapState.isSearching,
+                          onSubmitted: _submitSearch,
+                          onCleared: _clearSearch,
+                          onUnavailable: _onSearchUnavailable,
+                        ),
+                        if (mapState.assistantNotice case final notice?) ...[
+                          const SizedBox(height: 8),
+                          AssistantMapNotice(
+                            message: notice,
+                            onDismissed: mapNotifier.dismissAssistantNotice,
+                          ),
+                        ],
+                      ],
                     ),
                     mapControlsHeight: MapControls.height,
                     mapControls: MapControls(

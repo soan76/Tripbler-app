@@ -2,7 +2,7 @@
 
 2026-12-14 · 계획 문서 · 관련: [여행 집사 AI 설계](mockups/ai-butler.md), [체험용 HTML](mockups/ai-butler.html)
 
-상태: 계획만 있다. 앱과 서버 모두 구현하지 않았다. 개발은 사용자가 명시적으로 구현을 요청할 때 시작한다. 이는 `AGENTS.md`의 기존 규칙과 같으며, 개발을 시작하려고 `AGENTS.md`를 바꾸지 않는다.
+상태: 1단계(대화 에이전트 MVP)를 서버(`backend/.../assistant/`)와 앱(AI 버튼 화면, `lib/providers/assistant/`)에 구현했다(2026-12-17, 브랜치 `feat/ai-assistant-stage1`, 미커밋). 가짜 LLM 테스트만 했고 실제 Gemini 호출과 평가(6절)는 사용자 승인 뒤에 한다. 2~7단계는 계획만 있으며, 개발은 사용자가 명시적으로 구현을 요청할 때 시작한다. 이는 `AGENTS.md`의 기존 규칙과 같으며, 개발을 시작하려고 `AGENTS.md`를 바꾸지 않는다.
 
 ## 문서 구성
 

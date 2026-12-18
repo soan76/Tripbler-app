@@ -14,8 +14,8 @@ import '../widgets/navigation/keyboard_visibility.dart';
 import '../widgets/navigation/navigation_capture_controller.dart';
 import '../widgets/schedule/schedule_delete_all_action.dart';
 
+import 'assistant_screen.dart';
 import 'auth/login_screen.dart';
-import 'coming_soon_screen.dart';
 import 'duty_free_screen.dart';
 import 'exchange_screen.dart';
 import 'map_screen.dart';
@@ -201,8 +201,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                         TranslationTabScreen(navigationCapture: _capture),
                         const ScheduleScreen(),
                         const DutyFreeScreen(),
-                        // AI 버튼(홈)은 화면을 정하기 전까지 준비 중 화면을 보여 준다.
-                        const ComingSoonScreen(title: 'AI'),
+                        // AI 버튼(홈)은 AI 집사 화면이다.
+                        const AssistantScreen(),
                       ],
                     ),
                   ),

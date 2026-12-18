@@ -299,6 +299,20 @@ public enum ErrorCode {
         "면세 규칙을 제공하지 않는 나라입니다."
     ),
 
+    // AI 집사: 없는·만료된·다른 사용자의 대화(구분하지 않음). 계약: docs/assistant-api/limits-and-errors.md
+    ASSISTANT_CONVERSATION_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "ASSISTANT_CONVERSATION_NOT_FOUND",
+        "대화를 찾을 수 없습니다. 새 대화로 다시 시도해 주세요."
+    ),
+
+    // AI 집사 기능이 꺼졌거나 LLM 키가 없음.
+    ASSISTANT_UNAVAILABLE(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "ASSISTANT_UNAVAILABLE",
+        "지금은 AI 집사를 사용할 수 없습니다."
+    ),
+
     INTERNAL_SERVER_ERROR(
         HttpStatus.INTERNAL_SERVER_ERROR,
         "INTERNAL_SERVER_ERROR",

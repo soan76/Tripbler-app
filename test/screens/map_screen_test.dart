@@ -6,6 +6,7 @@ import 'package:tripbler/providers/auth/auth_provider.dart';
 import 'package:tripbler/providers/map/map_provider.dart';
 import 'package:tripbler/providers/tab_provider.dart';
 import 'package:tripbler/screens/map_screen.dart';
+import 'package:tripbler/widgets/map/assistant_map_notice.dart';
 import 'package:tripbler/widgets/map/place_search_bar.dart';
 import 'package:tripbler/widgets/map/place_search_results_panel.dart';
 
@@ -71,6 +72,44 @@ void main() {
       find.byType(PlaceSearchResultsPanel),
     );
   }
+
+  testWidgets('AI 집사 안내는 검색창 아래에 보이고 닫아도 결과는 남는다', (tester) async {
+    await pumpMapScreen(tester);
+    const notice = '학교 1곳을 지도에 표시했어요.';
+    container
+        .read(mapProvider.notifier)
+        .showAssistantPlaces([testPlace('a')], label: '학교', notice: notice);
+    await tester.pump();
+
+    expect(find.text(notice), findsOneWidget);
+    final searchBarBottom = tester
+        .getBottomLeft(find.byType(PlaceSearchBar))
+        .dy;
+    expect(
+      tester.getTopLeft(find.byType(AssistantMapNotice)).dy,
+      greaterThan(searchBarBottom),
+    );
+
+    await tester.tap(find.byTooltip('안내 닫기'));
+    await tester.pump();
+    expect(find.byType(AssistantMapNotice), findsNothing);
+    expect(container.read(mapProvider).searchResults, hasLength(1));
+  });
+
+  testWidgets('직접 검색하면 AI 집사 안내가 사라진다', (tester) async {
+    await pumpMapScreen(tester);
+    container.read(mapProvider.notifier).showAssistantPlaces([
+      testPlace('a'),
+    ], notice: '학교 1곳을 지도에 표시했어요.');
+    await tester.pump();
+    expect(find.byType(AssistantMapNotice), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '경복궁');
+    await tester.pump();
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.search));
+    await tester.pump();
+    expect(find.byType(AssistantMapNotice), findsNothing);
+  });
 
   testWidgets('검색어를 입력하거나 지우면 뒤로가기 판정이 바로 바뀐다', (tester) async {
     await pumpMapScreen(tester);

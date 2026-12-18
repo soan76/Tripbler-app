@@ -1,6 +1,6 @@
 # AI 집사 API (1단계)
 
-2026-12-16 · 계약 확정 · 상태: **구현 전**. 서버와 앱 모두 코드가 없다.
+2026-12-16 · 계약 확정 · 상태: **서버 구현(2026-12-17, 미커밋)**. 코드는 `assistant/` 패키지. 실제 Gemini 호출과 평가는 사용자 승인 뒤에 한다(가짜 LLM 테스트만 실행).
 
 여행 집사 AI의 앱·서버 계약이다. 배경과 내부 규칙은 설계 문서를 따르고, 요청·응답 형식은 이 문서와 `assistant-api/`의 세부 문서를 기준으로 한다.
 설계: [로드맵](../../docs/ai-assistant-roadmap.md), [자연어 이해](../../docs/ai-assistant/01-natural-language-understanding.md), [단기 기억](../../docs/ai-assistant/02-short-term-memory.md), [도구 실행](../../docs/ai-assistant/03-tool-execution.md), [평가](../../docs/ai-assistant/06-evaluation.md)

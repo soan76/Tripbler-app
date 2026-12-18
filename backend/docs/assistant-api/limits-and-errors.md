@@ -10,6 +10,7 @@
 | 사용자 하루 | 50번 | `text` 입력만 |
 | 서버 전체 하루 | 1,000번 | `text` 입력만 |
 | 동시 처리 | 사용자 2개, 전체 8개 | `messages` 요청 |
+| 재전송 대기 | 사용자 2개 | 처리 중인 같은 `requestId`를 기다리는 재전송(넘으면 429) |
 | 요청 본문 | 16KB | 넘으면 `413 PAYLOAD_TOO_LARGE` |
 | 집사 LLM 호출 | 요청당 3번 | 출력 오류 재요청 포함 |
 | LLM 답변 | 800자 | `answer.text` |
@@ -31,7 +32,7 @@
 | 토큰 없음·만료 | 401 | `UNAUTHORIZED` | 기존 토큰 재발급 뒤 같은 `requestId`로 재시도. 실패하면 로그인 안내 |
 | 없는·만료된·다른 사용자의 대화(구분하지 않음) | 404 | `ASSISTANT_CONVERSATION_NOT_FOUND` (신규) | [8절](lifecycle.md) |
 | 본문이 너무 큼 | 413 | `PAYLOAD_TOO_LARGE` | 다시 보내지 않음 |
-| 집사 호출 한도, 동시 처리 초과 | 429 | `TOO_MANY_REQUESTS` | `Retry-After`(초)로 안내. 자동 재시도하지 않음 |
+| 집사 호출 한도, 동시 처리·재전송 대기 초과 | 429 | `TOO_MANY_REQUESTS` | `Retry-After`(초)로 안내. 자동 재시도하지 않음 |
 | 서버 내부 오류 | 500 | `INTERNAL_SERVER_ERROR` | 다시 시도 안내 |
 | 집사 기능이 꺼졌거나 LLM 키가 없음 | 503 | `ASSISTANT_UNAVAILABLE` (신규) | 지금 사용할 수 없음 안내 |
 

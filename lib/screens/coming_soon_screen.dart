@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 아직 만들지 않은 화면의 자리. 지금은 하단 메뉴의 AI 버튼(홈)이 쓴다(bottom-nav.md 10-5절).
+/// 아직 만들지 않은 화면의 자리. AI 버튼(홈)은 AI 집사 화면으로 바뀌어 지금은 쓰는 곳이 없다.
 class ComingSoonScreen extends StatelessWidget {
   const ComingSoonScreen({super.key, required this.title});
 
