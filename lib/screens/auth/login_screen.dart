@@ -8,7 +8,15 @@ import 'find_id_screen.dart';
 import 'find_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.onSkip});
+
+  /// 앱 시작 로그인 화면일 때 [AuthGate]가 넘기는 건너뛰기 동작.
+  ///
+  /// 있으면 시작 화면으로 보인다: 뒤로 가기 대신 '로그인 없이 둘러보기'를 두고,
+  /// 로그인에 성공해도 화면을 닫지 않는다(인증 상태를 보고 [AuthGate]가 메인으로 바꾼다).
+  final VoidCallback? onSkip;
+
+  bool get _isStartScreen => onSkip != null;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -70,7 +78,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     if (success) {
-      Navigator.of(context).pop();
+      if (!widget._isStartScreen) {
+        Navigator.of(context).pop();
+      }
     } else {
       // 로그인 인증 실패 시 어느 값이 틀렸는지는
       // 보안상 구분하지 않으므로 두 입력칸 모두 오류 표시
@@ -106,14 +116,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       appBar: AppBar(
         backgroundColor: colorScheme.surface,
         elevation: 0,
-        leading: IconButton(
-          onPressed: isLoading
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                },
-          icon: const Icon(Icons.arrow_back),
-        ),
+        automaticallyImplyLeading: false,
+        leading: widget._isStartScreen
+            ? null
+            : IconButton(
+                onPressed: isLoading
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                      },
+                icon: const Icon(Icons.arrow_back),
+              ),
         // 로그인하지 않아도 설정(자릿수, 화면 모드 등)을 바꿀 수 있게 한다.
         actions: [
           IconButton(
@@ -132,6 +145,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
+          // 키보드가 아래쪽 버튼(둘러보기 등)을 가리면 화면을 끌어 키보드를 내릴 수 있게 한다.
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           child: Center(
             child: ConstrainedBox(
@@ -372,6 +387,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ],
                   ),
+
+                  // 시작 화면에서는 로그인보다 한 단계 낮은 두 번째 선택지다.
+                  // 폭 전체·높이 48로 한 손으로도 누르기 쉽게 하고, 글자는
+                  // onSurface로 밝은 야외에서도 읽히게 한다(강조색은 로그인 버튼에만).
+                  if (widget.onSkip case final onSkip?) ...[
+                    const SizedBox(height: 16),
+                    TextButton(
+                      key: const ValueKey('login-skip'),
+                      onPressed: isLoading ? null : onSkip,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: colorScheme.onSurface,
+                      ),
+                      child: const Text(
+                        '로그인 없이 둘러보기',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
 
                   const SizedBox(height: 24),
                 ],

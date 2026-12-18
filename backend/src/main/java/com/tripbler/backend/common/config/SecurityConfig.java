@@ -135,6 +135,13 @@ public class SecurityConfig {
                         "/api/v1/users/me/**"
                     ).authenticated()
 
+                    // AI 집사는 유료 LLM 호출이라 로그인 사용자만 쓴다(사용자는 JWT sub로만 정함).
+                    // 아래 anyRequest().permitAll()보다 먼저 와야 한다. 빠뜨리면 로그인 없이 열린다.
+                    .requestMatchers(
+                        "/api/v1/assistant",
+                        "/api/v1/assistant/**"
+                    ).authenticated()
+
                     // 일정 서버 백업은 로그인 사용자 자신의 백업만 다룬다(사용자는 JWT sub로만 정함).
                     .requestMatchers(
                         "/api/v1/schedule-backups",

@@ -84,7 +84,14 @@ public enum RateLimitBucket {
     SCHEDULE_BACKUP_CREATE_USER_MINUTE(5, Duration.ofMinutes(1), Duration.ZERO),
     SCHEDULE_BACKUP_CREATE_USER_DAY(30, Duration.ofHours(24), Duration.ZERO),
     SCHEDULE_BACKUP_READ_USER_MINUTE(60, Duration.ofMinutes(1), Duration.ZERO),
-    SCHEDULE_BACKUP_WRITE_USER_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO);
+    SCHEDULE_BACKUP_WRITE_USER_MINUTE(20, Duration.ofMinutes(1), Duration.ZERO),
+
+    // AI 집사(유료 LLM 호출). 키는 JWT sub와 서버 전체. 1분 한도는 메시지 요청 전부, 하루 한도는 문장 입력만 센다
+    // (선택지·위치 답은 한 번만 쓰는 pendingId가 필요해 따로 세지 않는다). 계약: docs/assistant-api/limits-and-errors.md
+    // 서버 전체 하루 한도는 개발·시험용 시작값이며 실제 토큰 사용량을 잰 뒤 공개 전에 다시 정한다.
+    ASSISTANT_USER_MINUTE(10, Duration.ofMinutes(1), Duration.ZERO),
+    ASSISTANT_TEXT_USER_DAY(50, Duration.ofHours(24), Duration.ZERO),
+    ASSISTANT_TEXT_GLOBAL_DAY(1000, Duration.ofHours(24), Duration.ZERO, true);
 
     private final int maxRequests;
     private final Duration window;

@@ -132,6 +132,32 @@ class GooglePlacesClientTest {
     }
 
     @Test
+    void 장소_이름과_주소의_방향_제어와_보이지_않는_문자를_지운다() {
+        // 가게 주인이 정한 이름에 RLO(U+202E)·폭 없는 공백을 넣어 글자 순서를 뒤집어 보이게 할 수 있다.
+        mockServer.expect(requestTo(SEARCH_TEXT_URL))
+            .andRespond(withSuccess(
+                """
+                {"places":[
+                  {"id":"bidi","displayName":{"text":"\\u202E카페\\u200B 우메다"},
+                   "formattedAddress":"\\u2066오사카\\u2069 기타구\\u0007"},
+                  {"id":"hidden","displayName":{"text":"\\u200B\\u202E"},
+                   "formattedAddress":" \\uFEFF "}]}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+
+        var places = client.searchText("카페", null, null);
+
+        assertEquals("카페 우메다", places.get(0).name());
+        assertEquals("오사카 기타구", places.get(0).address());
+        // 정리 뒤 비면 원래 대체 문구를 쓴다.
+        assertEquals("이름 없는 장소", places.get(1).name());
+        assertEquals("주소 정보 없음", places.get(1).address());
+
+        mockServer.verify();
+    }
+
+    @Test
     void 주변_검색_응답_본문이_없으면_503_예외를_던진다() {
         mockServer.expect(requestTo(NEARBY_URL))
             .andRespond(withSuccess());

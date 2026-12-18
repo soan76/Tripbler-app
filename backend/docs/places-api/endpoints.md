@@ -20,6 +20,7 @@
 
 - `rating`, `openNow`는 값이 없으면 필드를 빼지 않고 `null`로 내려간다. 검색 API는 항상 `null`이다(아래 비용 참고).
 - `name`이 없으면 `"이름 없는 장소"`, `address`가 없으면 `"주소 정보 없음"`이다.
+- `name`·`address`는 서버가 제어 문자, 양방향 제어 문자, 폭 없는 공백 같은 보이지 않는 서식 문자를 지워 보낸다(규칙은 AI 집사와 같은 `common/text/DisplayText`, [assistant-api/results.md](../assistant-api/results.md) 6절). 정리 뒤 비면 위 대체 문구를 쓴다. `category`는 Google의 장소 유형 값이라 정리하지 않는다.
 - Google 응답에 위치가 없거나, 빈 `location {}`이거나, 위도·경도 중 하나만 있으면 `latitude`, `longitude`는 필드를 빼지 않고 둘 다 `null`로 내려간다. 앱은 이 장소를 목록에는 표시하고 지도 마커와 카메라 범위 계산에서는 뺀다.
 - `category`는 Google `primaryType` 값이다.
 - `openingHours`는 상세 API에만 있고 검색·주변에서는 항상 `null`이다. 형식과 규칙은 [영업시간](opening-hours.md)에 있다.

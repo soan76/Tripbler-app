@@ -110,6 +110,32 @@ class ApiConfig {
     baseUrl,
   ).replace(path: dutyFreeRulesPath, queryParameters: {'country': country});
 
+  /// AI 집사 1단계(로그인 필요, backend/docs/assistant-api.md).
+  static const String assistantPath = '/api/v1/assistant';
+
+  static Uri get assistantMessagesUri =>
+      Uri.parse(baseUrl).replace(path: '$assistantPath/messages');
+
+  /// [requestId]는 앱이 만든 UUID다. 경로 조각으로 넣어 인코딩한다.
+  static Uri assistantCancelUri(String requestId) => Uri.parse(baseUrl).replace(
+    pathSegments: [
+      ...assistantPath.split('/').skip(1),
+      'requests',
+      requestId,
+      'cancel',
+    ],
+  );
+
+  /// [conversationId]는 서버가 준 값이다. 경로 조각으로 넣어 인코딩한다.
+  static Uri assistantConversationUri(String conversationId) =>
+      Uri.parse(baseUrl).replace(
+        pathSegments: [
+          ...assistantPath.split('/').skip(1),
+          'conversations',
+          conversationId,
+        ],
+      );
+
   static const String placesPath = '/api/v1/places';
   static const String placesSearchPath = '$placesPath/search';
 

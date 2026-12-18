@@ -6,6 +6,8 @@
 
 서버는 문장 대신 `templateId`와 `values`를 보내고, 앱이 한국어 문구와 숫자 형식, 조사를 맞춘다. `values`의 숫자·이름·시각은 도구 결과에서만 채운다.
 
+`values`의 문자열(장소 이름·라벨, 번역문, `answer.text` 등)은 서버가 제어 문자, 양방향 제어 문자, 폭 없는 공백 같은 보이지 않는 서식 문자를 지워 보낸다. 줄바꿈 `\n`과 이모지·문자 조합용 ZWJ·ZWNJ는 남긴다. 태그 문자(U+E0020–U+E007F)는 깃발 U+1F3F4 바로 뒤의 RGI 지역 깃발 3종(잉글랜드 `gbeng`·스코틀랜드 `gbsct`·웨일스 `gbwls`, 종결 U+E007F까지)일 때만 남기고, 형식이 맞더라도 그 밖의 태그 문자는 모두 지운다. 답변을 800자로 자른 뒤에도 같은 정리를 한 번 더 한다. 번역문(`translatedText`)만 방향 표시 LRM·RLM·ALM(U+200E, U+200F, U+061C)을 남기고, 내장·재정의·격리 제어(U+202A–U+202E, U+2066–U+2069)는 지운다. 정리 뒤 빈 문자열은 `null`로 보낸다. `actions[].data`의 장소 이름·주소는 장소 API가 같은 규칙으로 정리한 값이다([places-api/endpoints.md](../places-api/endpoints.md)).
+
 | `templateId` | `values` | 쓰는 때 |
 | --- | --- | --- |
 | `answer.text` | `text` | LLM이 쓴 답변(일반 질문, 결과 설명) |
@@ -17,7 +19,7 @@
 | `exchange.converted` / `exchange.calculateFailed` | 없음(앱이 `data`와 계산 값으로 채움) / 없음 | 환산 성공 / 실패 |
 | `exchange.rate` | `base`, `target`, `rate`, `rateDate`, `fetchedAt`, `stale`, `source` | 환율 조회 |
 | `crypto.price` | `symbol`, `currency`, `price`, `fetchedAt`, `stale` | 시세 조회 |
-| `translation.result` | `sourceLanguageCode`, `targetLanguageCode`, `translatedText`, `usedModelName` | 번역. 번역문을 고치지 않는다 |
+| `translation.result` | `sourceLanguageCode`, `targetLanguageCode`, `translatedText`, `usedModelName` | 번역. 번역문은 제어·방향 재정의 문자는 지우되 LRM·RLM·ALM은 남긴다(위 정리 규칙) |
 | `app.opened` / `app.openFailed` | `target` / `target` | 화면 열기 성공 / 실패 |
 | `ask.region`, `ask.placeType`, `ask.place`, `ask.amount`, `ask.currency`, `ask.coin`, `ask.translationText`, `ask.targetLanguage`, `ask.target`, `ask.location`, `ask.reference`, `ask.rephrase` | `text`(사용자가 쓴 표현, 없으면 `null`) | 되묻기 |
 | `ask.continue`, `ask.openScreen` | `intent` / `target` | 남은 작업, 대안 제안 |

@@ -75,6 +75,7 @@ class TranslationTabScreen extends ConsumerWidget {
           VoiceTranslationScreen(
             navigationCapture: voice ? navigationCapture : null,
             active: voice && selected,
+            onBack: () => ref.read(translationTabViewProvider.notifier).close(),
           ),
         ],
       ),

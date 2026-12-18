@@ -44,6 +44,7 @@ class MapState {
     this.searchResultsOrigin,
     this.searchError,
     this.lastSearchQuery,
+    this.assistantNotice,
     this.canRetrySearch = false,
     this.hasSessionExpiryNotice = false,
     this.detailsStatus = PlaceDetailsStatus.idle,
@@ -66,6 +67,10 @@ class MapState {
   final LatLng? searchResultsOrigin;
   final MapSearchError? searchError;
   final String? lastSearchQuery;
+
+  /// AI 집사가 지금 결과를 띄우며 남긴 안내(예: "학교 1곳을 지도에 표시했어요."). 검색창 아래에
+  /// 보여 준다. 사용자가 새로 검색하거나 검색을 지우면, 또는 안내를 닫으면 사라진다.
+  final String? assistantNotice;
 
   /// 마지막으로 실패한 검색이 있어 [MapNotifier.retrySearch]를 쓸 수 있는지.
   final bool canRetrySearch;
@@ -130,6 +135,8 @@ class MapState {
     bool clearSearchError = false,
     String? lastSearchQuery,
     bool clearLastSearchQuery = false,
+    String? assistantNotice,
+    bool clearAssistantNotice = false,
     bool? canRetrySearch,
     bool? hasSessionExpiryNotice,
     PlaceDetailsStatus? detailsStatus,
@@ -154,6 +161,9 @@ class MapState {
       lastSearchQuery: clearLastSearchQuery
           ? null
           : lastSearchQuery ?? this.lastSearchQuery,
+      assistantNotice: clearAssistantNotice
+          ? null
+          : assistantNotice ?? this.assistantNotice,
       canRetrySearch: canRetrySearch ?? this.canRetrySearch,
       hasSessionExpiryNotice:
           hasSessionExpiryNotice ?? this.hasSessionExpiryNotice,

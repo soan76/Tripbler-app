@@ -72,6 +72,9 @@ class MapNotifier extends Notifier<MapState> {
   MapSearchError? _searchError;
   String? _lastSearchQuery;
 
+  /// AI 집사가 지금 결과에 붙인 안내([MapState.assistantNotice]).
+  String? _assistantNotice;
+
   /// 지금 화면에 있는 검색 결과의 조건.
   MapSearchRequest? _resultsRequest;
 
@@ -135,6 +138,7 @@ class MapNotifier extends Notifier<MapState> {
       searchResultsOrigin: _resultsRequest?.origin,
       searchError: _searchError,
       lastSearchQuery: _lastSearchQuery,
+      assistantNotice: _assistantNotice,
       canRetrySearch: _lastFailedRequest != null,
       hasSessionExpiryNotice: _sessionExpiryNotice.isPending,
       detailsStatus: _detailsStatus,
@@ -208,6 +212,7 @@ class MapNotifier extends Notifier<MapState> {
     _currentSearchRequest = request;
 
     _lastSearchQuery = request.query;
+    _assistantNotice = null;
     _searchStatus = MapSearchStatus.loading;
     _searchError = null;
     _clearSelectionState();
@@ -283,6 +288,54 @@ class MapNotifier extends Notifier<MapState> {
     } finally {
       _sessionExpiryNotice.searchFinished(requestId);
     }
+  }
+
+  /// AI 집사가 찾은 장소 목록을 검색 결과로 보여 준다(`map.showPlaces`). 다시 검색하지 않는다.
+  ///
+  /// 진행 중인 검색과 선택을 끝내고, [label]을 검색어 자리에, [notice]를 검색창 아래 안내로 둔다.
+  /// 서버가 준 순서를 그대로 쓴다. 로그인이 풀렸으면 반영하지 않고 false를 돌려준다.
+  bool showAssistantPlaces(
+    List<PlaceModel> places, {
+    String? label,
+    String? notice,
+  }) {
+    if (!_isSignedIn || places.isEmpty) {
+      return false;
+    }
+
+    _resetSearchState();
+    _clearSelectionState();
+    _searchResults = List.of(places);
+    _lastSearchQuery = label;
+    _assistantNotice = notice;
+    _searchStatus = MapSearchStatus.success;
+    _notify();
+    return true;
+  }
+
+  /// 검색창 아래 AI 집사 안내를 닫는다. 결과는 그대로 둔다.
+  void dismissAssistantNotice() {
+    if (_assistantNotice == null) return;
+    _assistantNotice = null;
+    _notify();
+  }
+
+  /// AI 집사가 받은 장소 상세(`map.showPlaceDetail`)를 상세 캐시와 같은 장소의 카드·목록에
+  /// 반영한다. 다시 조회하지 않고 선택이나 탭은 바꾸지 않는다.
+  void applyAssistantPlaceDetail(PlaceModel detail) {
+    if (!_isSignedIn) {
+      return;
+    }
+
+    _detailsCache.store(detail);
+    _applyPlaceDetails(detail);
+
+    if (_selectedPlace?.id == detail.id) {
+      _detailsRevealedPlaceId = detail.id;
+      _resetDetailsState();
+    }
+
+    _notify();
   }
 
   /// 지금 로그인돼 있는지. 화면 밖에서 구독이 멈춰 있어도 현재 값을 읽는다.
@@ -374,6 +427,7 @@ class MapNotifier extends Notifier<MapState> {
     _searchResults = const [];
     _searchError = null;
     _lastSearchQuery = null;
+    _assistantNotice = null;
     _resultsRequest = null;
     _lastFailedRequest = null;
   }
