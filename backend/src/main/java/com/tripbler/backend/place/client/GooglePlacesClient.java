@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClientResponseException;
 import com.tripbler.backend.common.exception.BusinessException;
 import com.tripbler.backend.common.exception.ErrorCode;
 import com.tripbler.backend.common.exception.PlacesProviderException;
+import com.tripbler.backend.common.text.DisplayText;
 import com.tripbler.backend.place.dto.GoogleNearbySearchRequest;
 import com.tripbler.backend.place.dto.GoogleNearbySearchResponse;
 import com.tripbler.backend.place.dto.GoogleTextSearchRequest;
@@ -447,10 +448,12 @@ public class GooglePlacesClient implements PlaceClient {
         GoogleNearbySearchResponse.GooglePlace place,
         OpeningHoursResponse openingHours
     ) {
-        String name =
-            place.displayName() != null
-                ? place.displayName().text()
-                : "이름 없는 장소";
+        // 장소 이름·주소는 가게 주인이 정한 외부 문자열이라, 글자 순서를 뒤집거나 숨은 글을 넣는 문자를 지운다.
+        // 정리 뒤 비면 원래처럼 대체 문구를 쓴다. 장소 API와 AI 집사가 같은 값을 쓴다.
+        String name = displayTextOr(
+            place.displayName() != null ? place.displayName().text() : null,
+            "이름 없는 장소"
+        );
 
         // 위치가 없거나 위도·경도 중 하나라도 비면 둘 다 null로 둔다.
         // 앱은 목록에는 표시하고 지도 마커와 카메라 범위에서는 뺀다.
@@ -463,10 +466,7 @@ public class GooglePlacesClient implements PlaceClient {
         Double latitude = hasCoordinates ? location.latitude() : null;
         Double longitude = hasCoordinates ? location.longitude() : null;
 
-        String address =
-            place.formattedAddress() != null
-                ? place.formattedAddress()
-                : "주소 정보 없음";
+        String address = displayTextOr(place.formattedAddress(), "주소 정보 없음");
 
         Boolean openNow =
             place.currentOpeningHours() != null
@@ -484,5 +484,10 @@ public class GooglePlacesClient implements PlaceClient {
             openNow,
             openingHours
         );
+    }
+
+    private static String displayTextOr(String value, String fallback) {
+        String cleaned = DisplayText.clean(value);
+        return cleaned == null || cleaned.isEmpty() ? fallback : cleaned;
     }
 }
